@@ -1,0 +1,10 @@
+/* The generic list of records and what the drawer adds to it. */
+.records { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+.records__bar { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
+.records__filter { flex: 0 1 280px; min-width: 160px; }
+.records__counter { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.records__actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.records__sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+.records__grid { flex: 1 1 auto; min-height: 220px; display: flex; flex-direction: column; }
+.records--embedded .records__grid { min-height: 260px; height: 360px; flex: none; }
+.drawer__tabs { margin: -6px 0 14px; }

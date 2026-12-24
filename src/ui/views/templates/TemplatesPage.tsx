@@ -1,0 +1,37 @@
+// "Modèles": the reference lists a project is built from (the entities the
+// pack places in the templates area), each one as the generic list.
+import type { JSX } from 'preact';
+import { EmptyState } from '../../kit/EmptyState';
+import { Tabs } from '../../kit/Tabs';
+import { useApp, useDataVersion } from '../../shell/app-context';
+import type { Route } from '../../shell/routing';
+import { RecordList } from '../records/RecordList';
+
+export function TemplatesPage({ route }: { route: Extract<Route, { page: 'templates' }> }): JSX.Element {
+  const app = useApp();
+  const { t, ws } = app;
+  useDataVersion();
+  const entities = ws.store.schema().filter((def) => def.options?.area === 'templates');
+  const def = entities.find((candidate) => candidate.key === route.entity) ?? entities[0];
+  return (
+    <div class="page" data-testid="templates-page">
+      <header class="page__header">
+        <div class="page__titles">
+          <h1 class="page__title">{t('nav.templates')}</h1>
+          <p class="page__lead">{t('templates.lead')}</p>
+        </div>
+      </header>
+      {!def ? <EmptyState icon="templates" title={t('templates.none')} /> : (
+        <>
+          {entities.length > 1 ? (
+            <Tabs
+              tabs={entities.map((candidate) => ({ id: candidate.key, label: candidate.labelPlural }))} active={def.key} label={t('nav.templates')}
+              class="page__tabs" onChange={(entity) => app.navigate({ page: 'templates', entity })}
+            />
+          ) : <h2 class="page__subtitle">{def.labelPlural}</h2>}
+          <div class="page__body"><RecordList key={def.key} entity={def.key} /></div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+// Which channel carries a message (R-APP-39): a discreet note for a gesture
+// that succeeded, a dialog for a short message or question, the copyable
+// report window for anything long.
+
+/** Thresholds of the Tracker (C-APP-25). */
+export const LONG_QUESTION_LINES = 8;
+export const LONG_QUESTION_CHARS = 400;
+export const DIALOG_TEXT_LIMIT = 1000;
+export const NOTE_LIMIT = 250;
+
+export type MessageKind = 'message' | 'question';
+export type MessageChannel = 'dialog' | 'report';
+
+export function lineCount(text: string): number {
+  return text.length === 0 ? 0 : text.split('\n').length;
+}
+
+/** A question of more than 8 lines or 400 characters, a message of more than 1000 characters: the report window. */
+export function messageChannel(kind: MessageKind, text: string): MessageChannel {
+  if (kind === 'question') {
+    return lineCount(text) > LONG_QUESTION_LINES || text.length > LONG_QUESTION_CHARS ? 'report' : 'dialog';
+  }
+  return text.length > DIALOG_TEXT_LIMIT ? 'report' : 'dialog';
+}
+
+/** A discreet note is one line, cut at 250 characters. */
+export function noteText(text: string): string {
+  const line = text.replace(/\s*\n\s*/g, ' ').trim();
+  return line.length > NOTE_LIMIT ? `${line.slice(0, NOTE_LIMIT - 1)}…` : line;
+}
+
+/** At most `max` lines, then "… and N more" (R-APP-69: bounded lists of examples). */
+export function boundedLines(lines: readonly string[], max: number, more: (count: number) => string): string[] {
+  if (lines.length <= max) return lines.slice();
+  return [...lines.slice(0, max), more(lines.length - max)];
+}

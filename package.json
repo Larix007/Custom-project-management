@@ -1,0 +1,26 @@
+{
+  "name": "jalons",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jalons - generic, configuration-driven project management (single-file web app)",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "parity": "node tools/parity.mjs check",
+    "parity:mark": "node tools/parity.mjs mark",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

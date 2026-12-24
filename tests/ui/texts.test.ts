@@ -1,0 +1,72 @@
+// Every text the interface asks for exists in both languages: a missing key
+// would show its own name on screen.
+import { describe, expect, it } from 'vitest';
+import { DICTIONARIES, type Locale } from '../../src/core/i18n';
+import { GENERIC_PACK } from '../../src/packs/generic';
+import { KIT_TEXTS } from '../../src/ui/kit/texts';
+import { SHELL_TEXTS } from '../../src/ui/shell/texts';
+
+const SOURCES = import.meta.glob('../../src/ui/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const LOCALES: Locale[] = ['fr', 'en'];
+
+/** The keys written in the code: t('a.b'), and both branches of t(x ? 'a.b' : 'c.d'). */
+function keysUsed(): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const [path, text] of Object.entries(SOURCES)) {
+    if (path.endsWith('/texts.ts')) continue;
+    for (const call of text.matchAll(/\bt\(\s*([^,)]*)/g)) {
+      for (const literal of call[1]!.matchAll(/'([a-zA-Z][\w]*(?:\.[\w]+)+)'/g)) found.set(literal[1]!, path.replace(/^.*\/src\/ui\//, ''));
+    }
+  }
+  return found;
+}
+
+function defined(locale: Locale): Set<string> {
+  return new Set(Object.keys({ ...DICTIONARIES[locale], ...KIT_TEXTS[locale], ...SHELL_TEXTS[locale], ...GENERIC_PACK.labels }));
+}
+
+/** A plural text is stored as key_one / key_other. */
+const has = (keys: Set<string>, key: string): boolean => keys.has(key) || (keys.has(`${key}_one`) && keys.has(`${key}_other`));
+
+describe('texts of the interface', () => {
+  const used = keysUsed();
+
+  it('finds the keys the code uses', () => {
+    expect(used.size).toBeGreaterThan(150);
+    expect(used.has('records.selectOne')).toBe(true);
+    expect(used.has('records.deleteForGood')).toBe(true);
+  });
+
+  for (const locale of LOCALES) {
+    it(`defines every key used, in ${locale}`, () => {
+      const keys = defined(locale);
+      const missing = [...used].filter(([key]) => !has(keys, key)).map(([key, file]) => `${key} (${file})`);
+      expect(missing).toEqual([]);
+    });
+  }
+
+  it('defines the same keys in both languages', () => {
+    for (const texts of [KIT_TEXTS, SHELL_TEXTS]) {
+      const onlyEn = Object.keys(texts.en).filter((key) => !(key in texts.fr));
+      // English is the wording the kernel already carries for its refusals: French alone translates those.
+      const onlyFr = Object.keys(texts.fr).filter((key) => !(key in texts.en) && !key.startsWith('refusal.'));
+      expect({ onlyEn, onlyFr }).toEqual({ onlyEn: [], onlyFr: [] });
+    }
+  });
+
+  it('keeps the same placeholders in both languages', () => {
+    const holes = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!).sort();
+    for (const texts of [KIT_TEXTS, SHELL_TEXTS]) {
+      for (const [key, english] of Object.entries(texts.en)) {
+        const french = texts.fr[key];
+        if (french !== undefined) expect([key, holes(french)]).toEqual([key, holes(english)]);
+      }
+    }
+  });
+
+  it('names a gesture for every kind the screens record', () => {
+    for (const kind of ['create', 'edit', 'delete', 'activate', 'deactivate', 'moveUp', 'moveDown', 'paste', 'clear', 'demo']) {
+      for (const locale of LOCALES) expect(SHELL_TEXTS[locale][`gesture.${kind}`]).toBeTruthy();
+    }
+  });
+});

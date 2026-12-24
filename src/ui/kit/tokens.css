@@ -1,0 +1,67 @@
+/* Design tokens (architecture § 7): light theme by default, dark theme by
+   variables. Phase and status colours come from the pack, never from here. */
+:root {
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size: 13px;
+  --ink: #111318;
+  --text-2: #3f4550;
+  --muted: #636a76;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --line: #e6e7ea;
+  --line-soft: #f0f1f3;
+  --border-strong: #d3d6db;
+  --fill: #edeef0;
+  --accent: #4338ca;
+  --accent-dark: #3730a3;
+  --accent-tint: #eef0fe;
+  --on-accent: #ffffff;
+  --green: #17794a;
+  --green-dark: #115c38;
+  --green-tint: #e4f3ea;
+  --orange: #b4530a;
+  --orange-dark: #8f3f06;
+  --orange-tint: #fcefe2;
+  --red: #b42318;
+  --red-dark: #8f1c13;
+  --red-tint: #fdeceb;
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-control-lg: 8px;
+  --shadow-float: 0 8px 28px rgba(17, 19, 24, 0.16), 0 1px 3px rgba(17, 19, 24, 0.1);
+  --scrim: rgba(17, 19, 24, 0.32);
+  --focus: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+  --rail-width: 72px;
+  --topbar-height: 52px;
+  --control-height: 30px;
+  --row-height: 34px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --ink: #ecedef;
+  --text-2: #c3c7ce;
+  --muted: #9aa1ac;
+  --bg: #101114;
+  --surface: #18191d;
+  --line: #2a2c32;
+  --line-soft: #212329;
+  --border-strong: #3d4049;
+  --fill: #26282e;
+  --accent: #8f97f9;
+  --accent-dark: #aab0fb;
+  --accent-tint: #22244a;
+  --on-accent: #101114;
+  --green: #4cc38a;
+  --green-dark: #7adba9;
+  --green-tint: #143524;
+  --orange: #f0a05a;
+  --orange-dark: #f6bd8b;
+  --orange-tint: #3d2610;
+  --red: #f97066;
+  --red-dark: #fda29b;
+  --red-tint: #40191a;
+  --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --scrim: rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}

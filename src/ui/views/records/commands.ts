@@ -1,0 +1,182 @@
+// The commands of a list of records (R-CFG-22): Add, Edit, Delete or
+// Activate / Deactivate following the removal policy, Move Up / Down. The
+// toolbar, the context menu, the row actions and the palette all run these.
+import type { Command, Ctx } from '../../../core/commands';
+import type { Rec, Refusal } from '../../../core/model/records';
+import type { EntityDef } from '../../../core/model/schema';
+import {
+  childPreset, containerField, deleteRecords, editTargetProblem, isActiveRecord, listPolicy, moveRecord, recordTitle,
+  selfParentField, setRecordsActive, type MassReport,
+} from '../../../core/records';
+import type { App } from '../../shell/app-model';
+
+interface Target {
+  def: EntityDef;
+  ids: string[];
+}
+
+function targetOf(app: App, ctx: Ctx): Target | undefined {
+  const entity = typeof ctx.args?.entity === 'string' ? ctx.args.entity : ctx.selection?.entity;
+  const def = entity ? app.ws.store.entityDef(entity) : undefined;
+  if (!def) return undefined;
+  const ids = Array.isArray(ctx.args?.ids) ? (ctx.args.ids as string[]) : ctx.selection?.entity === def.key ? ctx.selection.ids : [];
+  return { def, ids };
+}
+
+/** The records a record is ordered among: same container, same parent. */
+export function siblingsOf(app: App, def: EntityDef, rec: Rec): Rec[] {
+  const container = containerField(def, app.projectEntity);
+  const parent = selfParentField(def);
+  const others = (Array.isArray(def.parent) ? def.parent : def.parent ? [def.parent] : [])
+    .map((link) => link.field).filter((field) => field !== container && field !== parent);
+  const same = (a: unknown, b: unknown): boolean => (a ?? null) === (b ?? null);
+  return app.ws.store.table(def.key).all().filter((other) =>
+    !app.ws.store.isHidden(def.key, other.id)
+    && (!container || same(other[container], rec[container]))
+    && (!parent || same(other[parent], rec[parent]))
+    && others.every((field) => same(other[field], rec[field])));
+}
+
+export function recordCommands(app: App): Command[] {
+  const { t, notifier } = app;
+  const store = app.ws.store;
+  const reason = (refusal: Refusal): string => app.say(refusal);
+  const none = (): string => t('records.noList');
+  const some = (target: Target | undefined): true | string =>
+    !target ? none() : target.ids.length > 0 ? true : t('records.selectSome', { item: target.def.label.toLowerCase() });
+  const one = (target: Target | undefined): true | string => {
+    if (!target) return none();
+    const problem = editTargetProblem(target.def, target.ids);
+    return problem ? t('records.selectOne', { item: target.def.label.toLowerCase() }) : true;
+  };
+
+  /** A mass gesture that went through partly says what was left as it was (R-CFG-22). */
+  const report = (result: MassReport, verb: 'changed' | 'deleted'): void => {
+    if (result.failures.length === 0) return;
+    const lines = result.failures.map((failure) => `- ${failure.label} : ${reason(failure.refusal)}`).join('\n');
+    const head = verb === 'deleted'
+      ? t('records.deletedPartly', { done: result.done })
+      : t('records.changedPartly', { done: result.done, total: result.total });
+    void notifier.inform(`${head}\n${lines}`, { level: 'warning' });
+  };
+
+  const undoAction = { label: t('shell.undo'), run: () => void app.run('core.undo') };
+
+  return [
+    {
+      id: 'record.add', label: (ctx) => { const def = targetOf(app, ctx)?.def; return def ? app.newLabel(def) : t('common.add'); }, writes: true, group: 'records',
+      enabled: (ctx) => (targetOf(app, ctx) ? true : none()),
+      run(ctx) {
+        const target = targetOf(app, ctx);
+        if (!target) return;
+        app.openCreate(target.def.key, (ctx.args?.preset as Record<string, unknown> | undefined) ?? {}, ctx.args?.hidden as string[] | undefined);
+      },
+    },
+    {
+      id: 'record.addChild',
+      label: (ctx) => {
+        const def = targetOf(app, ctx)?.def;
+        return t('records.addChild', { label: typeof def?.options?.subItemLabel === 'string' ? def.options.subItemLabel : def?.label ?? '' });
+      },
+      writes: true, group: 'records',
+      enabled: (ctx) => {
+        const target = targetOf(app, ctx);
+        if (!target || !selfParentField(target.def)) return t('records.noChildren');
+        return one(target);
+      },
+      run(ctx) {
+        const target = targetOf(app, ctx)!;
+        const parentField = selfParentField(target.def)!;
+        const parent = store.table(target.def.key).get(target.ids[0]!);
+        if (!parent) return;
+        const preset = childPreset(target.def, parentField, target.def, parent);
+        app.openCreate(target.def.key, preset, Object.keys(preset).filter((key) => key !== parentField));
+      },
+    },
+    {
+      id: 'record.edit', label: () => t(store.readOnly().on ? 'records.open' : 'records.edit'), writes: false, group: 'records',
+      enabled: (ctx) => one(targetOf(app, ctx)),
+      run(ctx) {
+        const target = targetOf(app, ctx)!;
+        app.openRecord(target.def.key, target.ids[0]!, ctx.args?.siblings as string[] | undefined);
+      },
+    },
+    {
+      id: 'record.delete', label: () => t('records.delete'), writes: true, group: 'records', shortcut: 'Ctrl+Delete',
+      enabled: (ctx) => {
+        const target = targetOf(app, ctx);
+        if (!target) return none();
+        if (!listPolicy(target.def).canDelete) return t('refusal.LIST_NO_DELETE');
+        return some(target);
+      },
+      async run(ctx) {
+        const target = targetOf(app, ctx)!;
+        const { def, ids } = target;
+        const policy = listPolicy(def);
+        const impact = policy.restorable ? store.deleteImpact(def.key, ids) : { total: ids.length, counts: {}, hidden: {} };
+        const first = store.table(def.key).get(ids[0]!);
+        const lines = [ids.length === 1 && first
+          ? t('records.deleteOne', { item: def.label.toLowerCase(), title: recordTitle(def, first) })
+          : t('records.deleteMany', { count: ids.length, items: def.labelPlural.toLowerCase() })];
+        const more = impact.total - ids.length;
+        if (more > 0) lines.push(t('records.deleteWith', { count: more }));
+        lines.push(t(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood'));
+        const yes = await notifier.confirm(lines.join('\n'), { title: t('records.delete'), destructive: true, yes: t('records.delete'), no: t('kit.cancel') });
+        if (!yes) return;
+        const result = deleteRecords(store, def.key, ids, app.gesture('delete', def));
+        if (!result.ok) {
+          void notifier.inform(reason(result.refusal), { level: 'warning' });
+          return;
+        }
+        if (result.value.done > 0) {
+          const drawer = app.ui.get().drawer;
+          if (drawer?.mode === 'record' && drawer.entity === def.key && ids.includes(drawer.id)) app.ui.set({ drawer: null });
+          notifier.note(t('delete.marked', { count: result.value.done }), { action: undoAction });
+        }
+        report(result.value, 'deleted');
+      },
+    },
+    ...([true, false] as const).map((active): Command => ({
+      id: active ? 'record.activate' : 'record.deactivate', label: () => t(active ? 'records.activate' : 'records.deactivate'),
+      writes: true, group: 'records',
+      enabled: (ctx) => {
+        const target = targetOf(app, ctx);
+        if (!target) return none();
+        if (!listPolicy(target.def).canActivate) return t('refusal.LIST_NO_ACTIVE');
+        const ready = some(target);
+        if (ready !== true) return ready;
+        const recs = target.ids.map((id) => store.table(target.def.key).get(id)).filter((rec): rec is Rec => rec !== undefined);
+        // Nothing to do when the whole selection is already in that state.
+        return recs.some((rec) => isActiveRecord(target.def, rec) !== active) ? true : t(active ? 'records.allActive' : 'records.allInactive');
+      },
+      run(ctx) {
+        const target = targetOf(app, ctx)!;
+        const result = setRecordsActive(store, target.def.key, target.ids, active, app.gesture(active ? 'activate' : 'deactivate', target.def));
+        if (!result.ok) {
+          void notifier.inform(reason(result.refusal), { level: 'warning' });
+          return;
+        }
+        report(result.value, 'changed');
+      },
+    })),
+    ...([-1, 1] as const).map((direction): Command => ({
+      id: direction < 0 ? 'record.moveUp' : 'record.moveDown', label: () => t(direction < 0 ? 'records.moveUp' : 'records.moveDown'),
+      writes: true, group: 'records', shortcut: direction < 0 ? 'Alt+ArrowUp' : 'Alt+ArrowDown',
+      enabled: (ctx) => {
+        const target = targetOf(app, ctx);
+        if (!target) return none();
+        if (!listPolicy(target.def).canMove) return t('refusal.LIST_NO_ORDER');
+        return one(target);
+      },
+      run(ctx) {
+        const target = targetOf(app, ctx)!;
+        const rec = store.table(target.def.key).get(target.ids[0]!);
+        if (!rec) return;
+        const moved = moveRecord(store, target.def.key, rec.id, direction, siblingsOf(app, target.def, rec),
+          app.gesture(direction < 0 ? 'moveUp' : 'moveDown', target.def));
+        // "Already at the top" is said in one discreet line, as the original does.
+        if (!moved.ok) notifier.note(reason(moved.refusal), { level: 'info' });
+      },
+    })),
+  ];
+}
