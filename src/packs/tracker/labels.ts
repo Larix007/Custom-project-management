@@ -1,6 +1,8 @@
 // The English vocabulary of the Tracker (architecture § 4, principle 9): the pack
 // is in English; these labels override the generic interface texts and name the
 // views, the levels and the notions the screens of the Tracker show.
+import { TRACKER_MATRIX_LABELS } from './features/matrix-messages';
+
 export const labels: Record<string, string> = {
   'app.name': 'Tracker',
   'nav.projects': 'Projects',
@@ -75,4 +77,34 @@ export const labels: Record<string, string> = {
   'tracker.scheduleBaseline': 'Schedule Baseline',
   'tracker.scheduleBaseline.none': 'Baseline: (none)',
   'tracker.restoreDeleted': 'Restore Deleted',
+  // The exact wording of the Tracker for the refusals of the work engine (docs/tracker-v2/inventaire/04).
+  'refusal.WORK_LINE_MISSING': "Validation failed: The selected {level} '{line}' does not exist.",
+  'refusal.WORK_LINE_DETACHED': 'Part no longer in its project (PN Level removed): {line}',
+  'refusal.WORK_TYPE_UNKNOWN': 'Activity type not in the catalogue: {type}',
+  'refusal.WORK_TYPE_INACTIVE': "The activity catalogue has no active type '{type}'.",
+  'refusal.WORK_TYPE_LEVEL.PROJECT': "Validation failed: '{type}' is a project step. Create it on the Project Schedule, on the row of its project (without a part).",
+  'refusal.WORK_TYPE_LEVEL.TRANSITION': "Validation failed: '{type}' is a part step. Create it on the PN Level Schedule, on the row of the part it belongs to.",
+  'refusal.WORK_ITEM_EXISTS': 'Existing activity cannot be overwritten: {label}',
+  'refusal.WORK_TITLE_REQUIRED': 'Validation failed: The task title is required.',
+  'refusal.WORK_TITLE_TAKEN': "Validation failed: this activity already has a task titled '{title}'. A task title must be unique on its activity.",
+  'refusal.WORK_REQUIRED_BY_MILESTONE': 'This activity is required by the Milestone "{milestone}" of its project: it cannot be deleted. If it is not needed, set it to Cancelled with a justification (the Milestone counts it as closed), or set the project\'s Milestone Template to (none) first.',
+  'refusal.WORK_PREDECESSOR_UNKNOWN': 'Predecessor {code} is not an activity type of the catalogue: nothing was saved.',
+  'refusal.WORK_SUPPLIER_INACTIVE': 'the {role} supplier {supplier} is inactive: activate it first (Home > Data > Suppliers), or choose another one.',
+  'refusal.WORK_EMPLOYEE_NAME': 'A first name or a last name is required.',
+  'refusal.WORK_MASS_NO_TYPE': 'No activity type was chosen.',
+  'refusal.WORK_MASS_NO_OPEN_ITEM': "{project} has no open '{type}' activity.",
+  'refusal.WORK_MASS_LINE_GONE': 'A PN Level of the list no longer exists.',
+  'refusal.WORK_MASS_SUBSET': "Unknown Substantiation Type: '{value}'. Nothing was changed.",
+  'refusal.WORK_STATUS_UNKNOWN': "Unknown status '{status}'.",
+  'refusal.WORK_LEVEL_RESTORE.PROJECT': '{label} cannot come back: its activity type is now a project step, and this activity is on PN Levels. Set the level of the type back first (Home > Data > Activity Types > Edit).',
+  'refusal.WORK_LEVEL_RESTORE.TRANSITION': '{label} cannot come back: its activity type is now a PN Level step, and this activity is on the project rows. Set the level of the type back first (Home > Data > Activity Types > Edit).',
+  'refusal.WORK_TEMPLATE_NAME': 'A Phase Template needs a name.',
+  // Smx_MenuSpec, Gnt_Menu: "Dependencies..." shows what the activity of the cell waits for.
+  'work.predecessors': 'Dependencies...',
+  'work.predecessors.select': 'Select the cell of an activity first.',
+  'work.levelChange.convert': 'Convert the activities (recommended)',
+  'work.levelChange.delete': 'Delete the activities',
+  'work.levelChange.leave': 'Leave them as they are',
+  // The Schedule (matrix views): the exact sentences of the original.
+  ...TRACKER_MATRIX_LABELS,
 };

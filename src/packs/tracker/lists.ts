@@ -65,8 +65,9 @@ const RECORD_STATUS = closed('RECORD_STATUS', 'Status', [v('Active', ['default',
 // C-DAT-84: PN Levels, activities and tasks (Dom_Rules.ActivityStatuses); empty
 // reads OPEN; the spellings COMPLETE and CANCELED of old workbooks are still read.
 const WORK_STATUS = closed('WORK_STATUS', 'Status', [
-  v('OPEN', ['open', 'default', 'reopen-target']),
-  v('IN PROGRESS', ['open']),
+  // C-SCH-04: a closed activity that gets a date again becomes IN PROGRESS.
+  v('OPEN', ['open', 'default']),
+  v('IN PROGRESS', ['open', 'reopen-target']),
   v('BLOCKED', ['open', 'blocked']),
   v('COMPLETED', ['closed', 'done', 'archivable'], { aliases: ['COMPLETE'] }),
   v('CANCELLED', ['closed', 'cancelled', 'archivable'], { aliases: ['CANCELED'] }),

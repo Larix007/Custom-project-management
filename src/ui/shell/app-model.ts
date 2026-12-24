@@ -18,6 +18,17 @@ import { containerField, refOptions, refTitle, type DraftProblem, type RefOption
 import type { DisplayFormats, Translate } from '../kit/context';
 import { createGridHub, type GridHub } from '../kit/grid/hub';
 import type { Notifier } from '../kit/notify';
+import { AGENDA_TEXTS } from '../../application/agenda/texts';
+import { CHECKPOINT_TEXTS } from '../../application/checkpoints/texts';
+import { GANTT_TEXTS } from '../../application/gantt/texts';
+import { MATRIX_TEXTS } from '../../application/matrix/texts';
+import { COMMENT_TEXTS } from '../../application/comments/texts';
+import { OUTLINE_TEXTS } from '../../application/outline/texts';
+import { OVERVIEW_TEXTS } from '../../application/overview/texts';
+import { PROJECTS_TEXTS } from '../../application/projects/texts';
+import { PLANNING_TEXTS } from '../../application/planning/texts';
+import { TEMPLATE_TEXTS } from '../../application/templates/texts';
+import { WORK_TEXTS } from '../../application/work/texts';
 import { KIT_TEXTS } from '../kit/texts';
 import type { ShellPlugins } from './plugins';
 import { routeHash, type Route } from './routing';
@@ -126,7 +137,10 @@ export function createApp(parts: AppParts): App {
   const language = prefs.language();
   const i18n = createI18n({
     locale: language === 'auto' ? pack().locale : language, labels: () => pack().labels,
-    extra: { en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en }, fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr } },
+    extra: {
+      en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en, ...WORK_TEXTS.en, ...MATRIX_TEXTS.en, ...PLANNING_TEXTS.en, ...GANTT_TEXTS.en, ...CHECKPOINT_TEXTS.en, ...AGENDA_TEXTS.en, ...TEMPLATE_TEXTS.en, ...OUTLINE_TEXTS.en, ...OVERVIEW_TEXTS.en, ...COMMENT_TEXTS.en, ...PROJECTS_TEXTS.en },
+      fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr, ...WORK_TEXTS.fr, ...MATRIX_TEXTS.fr, ...PLANNING_TEXTS.fr, ...GANTT_TEXTS.fr, ...CHECKPOINT_TEXTS.fr, ...AGENDA_TEXTS.fr, ...TEMPLATE_TEXTS.fr, ...OUTLINE_TEXTS.fr, ...OVERVIEW_TEXTS.fr, ...COMMENT_TEXTS.fr, ...PROJECTS_TEXTS.fr },
+    },
   });
   const t: Translate = (key, params) => i18n.t(key, params);
   const projectEntity = pack().levels.find((level) => !level.parent)?.entity ?? pack().entities[0]?.key ?? '';

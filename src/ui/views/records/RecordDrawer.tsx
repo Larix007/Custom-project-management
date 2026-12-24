@@ -90,7 +90,7 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
             if (!created.ok) return refused(created.refusal);
             dirty.current = false;
             app.ui.set({ drawer: null });
-            notifier.note(t('records.created', { label: def.label, title: recordTitle(def, created.value) }));
+            notifier.note(t('records.created', { label: def.label, title: recordTitle(def, created.value, ws.store) }));
             // A new project is opened at once: that is where its content is entered.
             if (def.key === app.projectEntity) app.navigate({ page: 'project', projectId: created.value.id });
           }}
@@ -109,20 +109,24 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
   const children = childLists(app, def);
   const count = (child: { def: EntityDef; field: string }): number =>
     ws.store.table(child.def.key).find(child.field, record.id).filter((rec) => !ws.store.isHidden(child.def.key, rec.id)).length;
+  // The tabs features plug in (dependencies, comments, history) come after the lists of what the record contains.
+  const panels = Array.from(app.plugins.recordPanels.entries()).filter(([, panel]) => panel.applies?.(app, def.key) ?? true);
   const tabs = [
     { id: 'details', label: t('records.details') },
     ...children.map((child) => ({
       id: `${child.def.key}.${child.field}`, count: count(child),
       label: child.def.key === def.key && typeof def.options?.subItemLabel === 'string' ? `${def.options.subItemLabel}s` : child.def.labelPlural,
     })),
+    ...panels.map(([id, panel]) => ({ id: `panel:${id}`, label: t(panel.title), count: panel.count?.(app, def.key, record.id) })),
   ];
   const active = tabs.some((item) => item.id === tab) ? tab : 'details';
   const shownChild = children.find((child) => `${child.def.key}.${child.field}` === active);
+  const shownPanel = panels.find(([id]) => `panel:${id}` === active)?.[1];
   const container = containerField(def, app.projectEntity);
 
   return (
     <Drawer
-      title={recordTitle(def, record)} eyebrow={`${def.label} · ${record.id}`} testId="drawer" wide={children.length > 0}
+      title={recordTitle(def, record, ws.store)} eyebrow={`${def.label} · ${record.id}`} testId="drawer" wide={children.length > 0 || panels.length > 0}
       onClose={() => app.closeDrawer()}
       onPrevious={siblings.length > 1 ? () => step(-1) : undefined} onNext={siblings.length > 1 ? () => step(1) : undefined}
       previousDisabled={index <= 0} nextDisabled={index < 0 || index >= siblings.length - 1}
@@ -131,7 +135,7 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
         : undefined}
     >
       {tabs.length > 1 ? <Tabs tabs={tabs} active={active} onChange={setTab} label={def.label} class="drawer__tabs" /> : null}
-      {shownChild ? (
+      {shownPanel ? <shownPanel.component entity={def.key} id={record.id} /> : shownChild ? (
         <RecordList
           entity={shownChild.def.key} embedded testId={`children-${shownChild.def.key}`}
           scope={{ field: shownChild.field, id: record.id, preset: childPreset(shownChild.def, shownChild.field, def, record) }}

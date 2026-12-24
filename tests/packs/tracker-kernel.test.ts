@@ -15,9 +15,17 @@ const open = (adapter = new MemoryAdapter()) =>
     .then((ws) => ({ ws, adapter }));
 
 describe('Tracker pack: loaded by the kernel', () => {
-  it('is sound, in English, plain data, with empty views, import profiles and feature options', () => {
+  it('is sound, in English, plain data, with its two Schedule views, empty import profiles and feature options', () => {
     expect(packProblems(pack)).toEqual([]);
-    expect(pack).toMatchObject({ id: 'tracker', version: 1, locale: 'en', views: [], importProfiles: [], features: {} });
+    expect(pack).toMatchObject({ id: 'tracker', version: 1, locale: 'en', importProfiles: [], features: {} });
+    // Adapted with the Schedule lot: the pack was delivered without views; it now declares exactly the two matrix views of the Schedule.
+    expect(pack.views.map((view) => [view.id, view.kind, view.label])).toEqual([['pnSchedule', 'matrix', 'PN Level Schedule'], ['projectSchedule', 'matrix', 'Project Schedule'],
+      // Adapted with the Gantt lot: the Gantt chart of the project, drawn by the gantt view kind.
+      ['gantt', 'gantt', 'Gantt Chart'],
+      // Adapted with the Milestones and Agenda lot: the two views of that lot, configured on the shared grid.
+      ['agenda', 'agenda', 'Agenda'], ['milestones', 'checkpoints', 'Milestones'],
+      // Adapted with the project views lot: the tree of the activities, the WBS diagram and the overview, on the generic engine.
+      ['activityTree', 'tree', 'Activity Tree'], ['wbs', 'wbs', 'WBS'], ['overview', 'dashboard', 'Overview']]);
     expect(JSON.parse(JSON.stringify(pack))).toEqual(pack);
     for (const key of ['tracker.level.transition', 'tracker.milestone.closingActivity', 'tracker.schedule.mode.nextDeadline',
       'tracker.view.documents', 'tracker.view.partSchedule', 'tracker.field.nextDeadlineDate']) {

@@ -24,13 +24,22 @@ import type { PackOption } from './ui/shell/pack-choice';
 import { createShellPlugins, type Register } from './ui/shell/plugins';
 import { register as registerShell } from './ui/shell/register';
 import './ui/shell/shell.css';
+import { register as registerAgenda } from './ui/views/agenda/register';
+import { register as registerCheckpoints } from './ui/views/checkpoints/register';
 import { register as registerConfiguration } from './ui/views/configuration/register';
 import { register as registerDashboard } from './ui/views/dashboard/register';
+import { register as registerGantt } from './ui/views/gantt/register';
+import { register as registerMatrix } from './ui/views/matrix/register';
+import { register as registerComments } from './ui/views/comments/register';
+import { register as registerOutline } from './ui/views/outline/register';
+import { register as registerOverview } from './ui/views/overview/register';
+import { register as registerPlanning } from './ui/views/planning/register';
 import { register as registerPreferences } from './ui/views/preferences/register';
 import { register as registerProjects } from './ui/views/projects/register';
 import { register as registerRecords } from './ui/views/records/register';
 import { register as registerSettings } from './ui/views/settings/register';
 import { register as registerTemplates } from './ui/views/templates/register';
+import { register as registerWork } from './ui/views/work/register';
 
 /** The adapters of the outside world: this application runs in a browser, on the storage of the device. */
 const env: Environment = {
@@ -55,6 +64,15 @@ const FEATURES: Register[] = [
   registerDashboard,
   registerPreferences,
   registerConfiguration,
+  registerWork,
+  registerMatrix,
+  registerPlanning,
+  registerGantt,
+  registerOutline,
+  registerOverview,
+  registerComments,
+  registerCheckpoints,
+  registerAgenda,
 ];
 
 const plugins = createShellPlugins();

@@ -14,7 +14,8 @@ describe('removing a view folder', () => {
 
   it('concerns every view folder but the shared ones', () => {
     // Adapted with the personalisation lot: the dashboards, the preferences and the configuration screens are view folders too.
-    expect(removable).toEqual(['configuration', 'dashboard', 'preferences', 'projects', 'settings', 'templates']);
+    // Adapted with the project views lot: the breakdown (outline), the overview widgets and the comments are view folders too.
+    expect(removable).toEqual(['agenda', 'checkpoints', 'comments', 'configuration', 'dashboard', 'gantt', 'matrix', 'outline', 'overview', 'planning', 'preferences', 'projects', 'settings', 'templates', 'work']);
   });
 
   it.each(removable)('still type-checks and bundles without ui/views/%s, two lines of src/main.tsx aside', async (view) => {

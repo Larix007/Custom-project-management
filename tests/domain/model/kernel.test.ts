@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  KERNEL_ENTITIES, LIST_VALUE_DEF, LIST_VALUE_ENTITY, META, SAVED_VIEW_ENTITY, SETTING_DEF, SETTING_ENTITY, USER_ENTITY,
+  COMMENT_ENTITY, KERNEL_ENTITIES, LIST_VALUE_DEF, LIST_VALUE_ENTITY, META, SAVED_VIEW_ENTITY, SETTING_DEF, SETTING_ENTITY, USER_ENTITY,
 } from '../../../src/domain/model/kernel';
 import { isRefusalError, ok, refusal, refused, RefusalError, SYSTEM_FIELDS } from '../../../src/domain/model/records';
 import { BASE_ROLES, FIELD_KINDS } from '../../../src/domain/model/schema';
@@ -9,8 +9,8 @@ import { harness } from '../../support/store';
 describe('kernel entities: what the engine needs whatever the pack', () => {
   it('are definitions a store accepts', () => {
     const h = harness({ entities: [...KERNEL_ENTITIES] });
-    // Adapted: the profiles of the users and their saved views joined the kernel (architecture § 8 bis D).
-    expect(h.store.schema().map((e) => e.key)).toEqual([LIST_VALUE_ENTITY, SETTING_ENTITY, USER_ENTITY, SAVED_VIEW_ENTITY]);
+    // Adapted: the profiles of the users and their saved views joined the kernel (architecture § 8 bis D), then the comments on any record.
+    expect(h.store.schema().map((e) => e.key)).toEqual([LIST_VALUE_ENTITY, SETTING_ENTITY, USER_ENTITY, SAVED_VIEW_ENTITY, COMMENT_ENTITY]);
   });
 
   it('use only field kinds of the schema, and keys that are unique', () => {

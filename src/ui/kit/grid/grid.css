@@ -197,3 +197,15 @@
 .columns-panel__options { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--text-2); }
 .columns-panel__options .input { width: 72px; height: 26px; }
 .columns-panel__footer { display: flex; justify-content: space-between; gap: 8px; }
+
+/* The conditional formats of the user, in the panel of the columns. */
+.format-rules { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.format-rules__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; color: var(--text-2); }
+.format-rules__help { color: var(--muted); margin: 0; }
+.format-rules__list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow: auto; }
+.format-rules__rule { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.format-rules__rule .input { height: 24px; padding: 0 4px; font-size: 12px; min-width: 0; width: 100%; }
+.format-rules__look { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+.format-rules__look input[type="color"] { width: 26px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+.format-rules__look .btn--icon { width: 22px; }
+.format-rules__look label { display: flex; align-items: center; gap: 4px; }

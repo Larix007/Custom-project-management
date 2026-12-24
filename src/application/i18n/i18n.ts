@@ -251,5 +251,8 @@ export function createI18n(options: I18nOptions): I18nApi {
  */
 export function refusalText(i18n: I18n, refusal: Refusal): string {
   const key = `refusal.${refusal.code}`;
+  // A refusal may carry a variant (the level it speaks of...): a text written for it wins.
+  const variant = refusal.params?.variant;
+  if ((typeof variant === 'string' || typeof variant === 'number') && i18n.has(`${key}.${variant}`)) return i18n.t(`${key}.${variant}`, refusal.params ?? {});
   return i18n.has(key) ? i18n.t(key, refusal.params ?? {}) : refusal.message;
 }

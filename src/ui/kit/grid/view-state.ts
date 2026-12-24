@@ -5,6 +5,7 @@
 // state; nothing here touches the DOM.
 import { AGGREGATE_KINDS, type AggregateKind } from './aggregate';
 import type { ColumnFilter, ConditionOp, ConditionRule, Filters } from './filter';
+import { readFormatRules, type FormatRule } from './format-rules';
 import { MIN_COLUMN_WIDTH } from './layout';
 import type { GridSort } from './sort';
 
@@ -41,6 +42,13 @@ export interface GridViewState {
   /** Number of first rows that stay under the header. */
   frozenRows: number;
   density: Density;
+  /** Conditional formats written by the user, the first satisfied wins; absent when there is none. */
+  formats?: FormatRule[];
+  /**
+   * What the hosting screen keeps with the view besides the grid's own state (the mode of a matrix, its hidden
+   * stages…): opaque here, saved and compared with the rest. Absent when the screen keeps nothing.
+   */
+  extra?: Record<string, unknown>;
 }
 
 export const EMPTY_VIEW: GridViewState = {
@@ -288,11 +296,16 @@ export function sanitizeViewState(raw: unknown, columnIds: readonly string[]): S
     frozenRows: setFrozenRows(EMPTY_VIEW, typeof raw.frozenRows === 'number' ? raw.frozenRows : 0).frozenRows,
     density: DENSITIES.includes(raw.density as Density) ? (raw.density as Density) : 'normal',
   };
+  // A rule of a column that no longer exists is left out without a word: the column is already reported.
+  const formats = readFormatRules(raw.formats, (id) => known.has(id));
+  if (formats.length > 0) state.formats = formats;
+  if (isObject(raw.extra) && Object.keys(raw.extra).length > 0) state.extra = raw.extra;
   return { state, dropped: Array.from(dropped) };
 }
 
 /** True when the view changes nothing to the grid as it is declared. */
 export function isDefaultView(state: GridViewState): boolean {
   return state.columns.length === 0 && state.sort.length === 0 && Object.keys(state.filters).length === 0 && state.groupBy.length === 0
-    && Object.keys(state.subtotals).length === 0 && state.frozenRows === 0 && state.density === 'normal';
+    && Object.keys(state.subtotals).length === 0 && state.frozenRows === 0 && state.density === 'normal'
+    && (state.formats ?? []).length === 0 && Object.keys(state.extra ?? {}).length === 0;
 }

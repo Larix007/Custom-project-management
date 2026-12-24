@@ -31,12 +31,19 @@ export interface WidgetProps {
   setOptions?(options: Record<string, unknown>): void;
 }
 
+/** What a tab added to the drawer of a record receives: the record shown. */
+export interface RecordPanelProps {
+  entity: string;
+  id: string;
+}
+
 export type ShellPlugins = Plugins<{
   view: ComponentType<ViewProps>;
   page: ComponentType<PageProps>;
   overlay: ComponentType;
   projectStrip: ComponentType<ProjectStripProps>;
   widget: ComponentType<WidgetProps>;
+  recordPanel: ComponentType<RecordPanelProps>;
   host: App;
 }>;
 

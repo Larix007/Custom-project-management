@@ -6,8 +6,13 @@ import { trackerPack } from '../../../src/packs/tracker';
 import { createShellPlugins, pageOf, type PageProps, type Register } from '../../../src/ui/shell/plugins';
 import { register as registerShell } from '../../../src/ui/shell/register';
 import type { Route } from '../../../src/ui/shell/routing';
+import { register as registerAgenda } from '../../../src/ui/views/agenda/register';
+import { register as registerCheckpoints } from '../../../src/ui/views/checkpoints/register';
 import { register as registerConfiguration } from '../../../src/ui/views/configuration/register';
 import { register as registerDashboard } from '../../../src/ui/views/dashboard/register';
+import { register as registerGantt } from '../../../src/ui/views/gantt/register';
+import { register as registerMatrix } from '../../../src/ui/views/matrix/register';
+import { register as registerOutline } from '../../../src/ui/views/outline/register';
 import { register as registerPreferences } from '../../../src/ui/views/preferences/register';
 import { register as registerProjects } from '../../../src/ui/views/projects/register';
 import { register as registerRecords } from '../../../src/ui/views/records/register';
@@ -27,10 +32,11 @@ describe('what the features plug in', () => {
     expect(plugins.pages.ids()).toEqual(['dev', 'projects', 'templates', 'settings']);
     expect(plugins.views.ids()).toEqual(['grid']);
     // Adapted: the shell now plugs in the history panel (architecture § 8 bis A).
-    expect(plugins.overlays.ids()).toEqual(['history', 'record.drawer']);
+    // Adapted with the templates lot: the feature brings its dialogs and its commands.
+    expect(plugins.overlays.ids()).toEqual(['history', 'record.drawer', 'templates.dialogs']);
     expect(plugins.projectStrips.ids()).toEqual(['lifecycle']);
     // Adapted: the shell also plugs in the gestures of the grid (copy, paste, fill, export…).
-    expect(plugins.commands.ids()).toEqual(['shell', 'grid', 'records']);
+    expect(plugins.commands.ids()).toEqual(['shell', 'grid', 'records', 'templates']);
     // Nothing brings these yet: the registries are the extension points of the lots to come.
     for (const empty of [plugins.fieldKinds, plugins.derivations, plugins.importReaders, plugins.updateHandlers, plugins.widgets]) {
       expect(empty.ids()).toEqual([]);
@@ -68,7 +74,10 @@ describe('what the features plug in', () => {
   });
 
   it('draws every kind of view the delivered packs declare', () => {
-    const plugins = plugged(registerRecords);
+    // Adapted with the Schedule lot: the packs declare views of the kind "matrix", drawn by the matrix feature.
+    // Adapted with the project views lot: the kinds "tree" and "wbs" are drawn by the outline feature, "dashboard" by the dashboards.
+    // Adapted with the Gantt lot: the kind "gantt" is drawn by the gantt feature.
+    const plugins = plugged(registerRecords, registerMatrix, registerOutline, registerDashboard, registerCheckpoints, registerAgenda, registerGantt);
     const kinds = new Set([...GENERIC_PACK.views, ...trackerPack.views].map((view) => view.kind));
     expect([...kinds].filter((kind) => !plugins.views.has(kind))).toEqual([]);
   });

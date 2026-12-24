@@ -28,6 +28,8 @@ export interface Presentation {
   projectStrip: unknown;
   /** What draws one dashboard widget. */
   widget: unknown;
+  /** What draws one more tab of the drawer of a record. */
+  recordPanel?: unknown;
   /** What a source of commands receives to build them (the running application). */
   host: unknown;
 }
@@ -63,6 +65,17 @@ export interface WidgetPlugin<TWidget> {
   scopes?: readonly ('home' | 'project')[];
 }
 
+/** One more tab in the drawer of a record (its dependencies, its comments, its history), after the lists of what it contains. */
+export interface RecordPanelPlugin<TPanel, THost> {
+  /** Text key of the title of the tab. */
+  title: string;
+  component: TPanel;
+  /** The entities whose records show the tab; every entity when absent. */
+  applies?(host: THost, entity: string): boolean;
+  /** What the tab counts for a record (comments written, links), shown beside its title. */
+  count?(host: THost, entity: string, id: string): number | undefined;
+}
+
 export interface Plugins<P extends Presentation = Presentation> {
   /** By kind of view (ViewDef.kind): "grid", "gantt"… */
   views: Registry<P['view']>;
@@ -82,6 +95,8 @@ export interface Plugins<P extends Presentation = Presentation> {
   updateHandlers: Registry<UpdateHandler>;
   /** By widget id. */
   widgets: Registry<WidgetPlugin<P['widget']>>;
+  /** By panel id: the tabs features add to the drawer of a record, in the order they were plugged in. */
+  recordPanels: Registry<RecordPanelPlugin<P['recordPanel'], P['host']>>;
 }
 
 export function createPlugins<P extends Presentation = Presentation>(): Plugins<P> {
@@ -96,6 +111,7 @@ export function createPlugins<P extends Presentation = Presentation>(): Plugins<
     importReaders: createRegistry('import reader'),
     updateHandlers: createRegistry('update handler'),
     widgets: createRegistry('widget'),
+    recordPanels: createRegistry('record panel'),
   };
 }
 

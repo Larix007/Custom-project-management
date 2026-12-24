@@ -6,12 +6,14 @@ import type { RemoveOptions, UpdateOptions, Writer } from '../../application/por
 import type { EntityDef } from '../../domain/model/schema';
 import { nextDerivedId, nextSequenceId, uniqueUuid } from '../../domain/util/ids';
 import { checkRecord, restrictingReferrers } from '../../domain/data/constraints';
-import { logWrite, type Core, type TxState } from './core';
+import { logWrite, type Core, type LogEntry, type TxState } from './core';
 import { itemName, type EntityInfo } from '../../domain/data/schema-index';
 import { isDeleted } from '../../domain/data/deleted';
 import { sameValue } from '../../domain/data/values';
 
 const SYSTEM = new Set(SYSTEM_FIELDS);
+/** How many times the records of a transaction may be taken again after a rule wrote others. */
+const MAX_RULE_PASSES = 25;
 
 function fail(refusal: Refusal): never {
   throw new RefusalError(refusal);
@@ -234,12 +236,57 @@ function sameData(a: Rec, b: Rec): boolean {
  * every record it leaves written. Throws a RefusalError on a violation.
  */
 export function finishTx(core: Core, tx: TxState): void {
-  for (const entry of Array.from(tx.log.values())) {
+  // What a rule writes for other records (`afterWrite`) is finished like any other write: the
+  // records left unfinished are taken again until none is, a rule that never settles being a defect.
+  const finished = new Map<string, Rec>();
+  const unfinished = (): LogEntry[] => Array.from(tx.log.entries())
+    .filter(([key, entry]) => { const rec = core.tableOf(entry.entity)?.get(entry.id); return rec !== undefined && finished.get(key) !== rec; })
+    .map(([, entry]) => entry);
+  const removed = new Set<string>();
+  for (let pass = 0, entries = unfinished(); entries.length > 0 || afterRemovals(core, tx, removed); entries = unfinished()) {
+    if (++pass > MAX_RULE_PASSES) throw new Error('The rules of the store never settle: one of them rewrites what another writes.');
+    finishEntries(core, tx, entries, finished);
+  }
+  checkTx(core, tx);
+}
+
+/** What the removal of a record entails for others (`afterRemove`), once per record; true when a rule was called. */
+function afterRemovals(core: Core, tx: TxState, done: Set<string>): boolean {
+  if (tx.raw) return false;
+  let called = false;
+  for (const [key, entry] of Array.from(tx.log.entries())) {
+    const info = core.schema.info(entry.entity);
+    if (done.has(key) || !entry.before || !info || core.tableOf(entry.entity)?.get(entry.id)) continue;
+    done.add(key);
+    for (const rule of core.rulesFor(entry.entity)) {
+      if (!rule.afterRemove) continue;
+      called = true;
+      const refusal = rule.afterRemove({ entity: entry.entity, def: info.def, rec: entry.before, reader: core.reader, writer: new TxWriter(core, tx) });
+      if (refusal) fail(refusal);
+    }
+  }
+  return called;
+}
+
+function finishEntries(core: Core, tx: TxState, entries: LogEntry[], finished: Map<string, Rec>): void {
+  for (const entry of entries) {
+    const key = `${entry.entity}\u0000${entry.id}`;
     const table = core.tableOf(entry.entity);
     const info = core.schema.info(entry.entity);
     if (!table || !info) continue;
     const stored = table.get(entry.id);
     if (!stored) continue;
+    if (entry.data && tx.raw && info.derivedFields.length > 0) {
+      // An undo puts back what was typed, never a derived field (R-APP-25): those are calculated again.
+      const draft: Rec = { ...stored };
+      let dirty = false;
+      for (const field of info.derivedFields) {
+        const derive = core.derivations.get(field.derived!);
+        const value = derive ? derive(draft, core.reader, info.def, field) : draft[field.key];
+        if (derive && !sameValue(draft[field.key], value)) { draft[field.key] = value; dirty = true; }
+      }
+      if (dirty) table.put(draft);
+    }
     if (entry.data && !tx.raw) {
       const draft: Rec = { ...stored };
       let dirty = false;
@@ -251,7 +298,7 @@ export function finishTx(core: Core, tx: TxState): void {
       };
       for (const field of info.derivedFields) {
         const derive = core.derivations.get(field.derived!);
-        if (derive) set(field.key, derive(draft, core.reader, info.def));
+        if (derive) set(field.key, derive(draft, core.reader, info.def, field));
       }
       for (const rule of core.rulesFor(entry.entity)) {
         const refusal = rule.onWrite?.({
@@ -261,14 +308,29 @@ export function finishTx(core: Core, tx: TxState): void {
         if (refusal) fail(refusal);
       }
       if (dirty) table.put(draft);
+      finished.set(key, table.get(entry.id)!);
+      for (const rule of core.rulesFor(entry.entity)) {
+        const refusal = rule.afterWrite?.({
+          entity: entry.entity, def: info.def, before: entry.before, after: table.get(entry.id) ?? draft, reader: core.reader,
+          gesture: tx.gesture, writer: new TxWriter(core, tx),
+        });
+        if (refusal) fail(refusal);
+      }
     }
     // A record written back to what it was is not a change.
-    const final = table.get(entry.id)!;
+    const final = table.get(entry.id);
+    if (!final) continue;
+    if (finished.get(key) !== final && entry.data && !tx.raw) continue;
+    finished.set(key, final);
     if (entry.before && sameData(entry.before, final)) {
       table.put(entry.before);
-      tx.log.delete(`${entry.entity}\u0000${entry.id}`);
+      tx.log.delete(key);
     }
   }
+}
+
+/** The constraints on every record the transaction leaves written. */
+function checkTx(core: Core, tx: TxState): void {
   for (const entry of tx.log.values()) {
     const table = core.tableOf(entry.entity);
     const info = core.schema.info(entry.entity);

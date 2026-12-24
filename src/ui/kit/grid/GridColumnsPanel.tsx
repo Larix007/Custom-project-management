@@ -8,6 +8,7 @@ import { Button } from '../Button';
 import { SearchInput } from '../inputs';
 import { Segmented } from '../Segmented';
 import { AGGREGATE_KINDS, type AggregateKind } from './aggregate';
+import { GridFormatRules } from './GridFormatRules';
 import type { GridRuntime } from './runtime';
 import {
   DENSITIES, EMPTY_VIEW, isDefaultView, MAX_FROZEN_ROWS, moveColumn, resolveColumns, setColumnHidden, setColumnPin, setFrozenRows, toggleGroupBy,
@@ -98,6 +99,7 @@ export function GridColumnsPanel<R>({ rt, onClose }: { rt: GridRuntime<R>; onClo
           onChange={(density: Density) => setView((current) => ({ ...current, density }))}
         />
       </div>
+      <GridFormatRules rt={rt} />
       <div class="columns-panel__footer">
         <Button size="sm" variant="ghost" disabled={isDefaultView(view)} data-testid="grid-view-reset" onClick={() => setView(() => EMPTY_VIEW)}>{t('grid.columns.reset')}</Button>
         <Button size="sm" variant="primary" onClick={onClose}>{t('kit.ok')}</Button>

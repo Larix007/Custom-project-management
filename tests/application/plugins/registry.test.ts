@@ -52,7 +52,8 @@ describe('the plug-ins of an application', () => {
   it('gives each application its own registries, one per extension point', () => {
     const plugins = createPlugins();
     expect(Object.keys(plugins).sort()).toEqual([
-      'commands', 'derivations', 'fieldKinds', 'importReaders', 'overlays', 'pages', 'projectStrips', 'updateHandlers', 'views', 'widgets',
+      // Adapted with the project views lot: the tabs features add to the drawer of a record (dependencies, comments, history).
+      'commands', 'derivations', 'fieldKinds', 'importReaders', 'overlays', 'pages', 'projectStrips', 'recordPanels', 'updateHandlers', 'views', 'widgets',
     ]);
     plugins.views.register('grid', 'a grid');
     expect(createPlugins().views.has('grid')).toBe(false);
@@ -82,5 +83,20 @@ describe('the plug-ins of an application', () => {
     // A handler nobody registered falls back on the format; an unknown format has no reader.
     expect(importReaderFor(plugins, profile({ handler: 'missing' }))).toBe(csv);
     expect(importReaderFor(plugins, profile({ format: 'xml' }))).toBeUndefined();
+  });
+});
+
+describe('the tabs features add to the drawer of a record', () => {
+  it('are kept in the order they were plugged in, each saying which records it applies to and what it counts', () => {
+    const plugins = createPlugins<{ view: unknown; page: unknown; overlay: unknown; projectStrip: unknown; widget: unknown; recordPanel: string; host: { kinds: string[] } }>();
+    plugins.recordPanels.register('dependencies', { title: 'deps', component: 'Deps', applies: (host, entity) => host.kinds.includes(entity), count: () => 2 });
+    plugins.recordPanels.register('comments', { title: 'comments', component: 'Comments' });
+    expect(plugins.recordPanels.ids()).toEqual(['dependencies', 'comments']);
+    const host = { kinds: ['task'] };
+    const shown = (entity: string): string[] => plugins.recordPanels.entries().filter(([, panel]) => panel.applies?.(host, entity) ?? true).map(([id]) => id);
+    expect(shown('task')).toEqual(['dependencies', 'comments']);
+    expect(shown('person')).toEqual(['comments']);
+    expect(plugins.recordPanels.get('dependencies')?.count?.(host, 'task', 'T1')).toBe(2);
+    expect(() => plugins.recordPanels.register('comments', { title: 'x', component: 'X' })).toThrow("The record panel 'comments' is registered twice.");
   });
 });

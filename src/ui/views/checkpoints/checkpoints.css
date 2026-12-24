@@ -1,0 +1,85 @@
+/* Derived checkpoints: counters that filter, the line that says what is shown, the grid. */
+.checkpoints { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
+.checkpoints__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.checkpoints__spacer { flex: 1 1 auto; }
+.checkpoints__counters { display: flex; flex-wrap: wrap; gap: 6px; }
+.checkpoints__counter { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.checkpoints__counter:hover { background: var(--fill); }
+.checkpoints__counter--on { border-color: var(--accent); background: var(--accent-tint); }
+.checkpoints__count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.checkpoints__counter--bad .checkpoints__count { color: var(--red); }
+.checkpoints__counter--warn .checkpoints__count { color: var(--orange); }
+.checkpoints__counter--good .checkpoints__count { color: var(--green); }
+.checkpoints__info { margin: 0; color: var(--muted); font-size: 13px; }
+.checkpoints-widget { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.checkpoints-widget__line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 4px; }
+.checkpoints-widget__line--button { border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.checkpoints-widget__line--button:hover { background: var(--fill); }
+.checkpoints-widget__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.checkpoints-widget__date { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Approval gates: chips, the strip of the project header, the board, the drawer. */
+.gate-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gate-chip:hover { background: var(--fill); }
+.gate-chip__mark { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--muted); }
+.gate-chip__texts { display: flex; flex-direction: column; min-width: 0; }
+.gate-chip__name { font-weight: 600; }
+.gate-chip__state { font-size: 12px; color: var(--muted); }
+.gate-chip--green { border-color: var(--green); }
+.gate-chip--green .gate-chip__mark { color: var(--green); }
+.gate-chip--red { border-color: var(--red); }
+.gate-chip--red .gate-chip__mark { color: var(--red); }
+.gate-chip--accent { border-color: var(--accent); background: var(--accent-tint); }
+.gate-chip--accent .gate-chip__mark { color: var(--accent-dark); }
+.gate-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.gate-strip__label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.gates-board { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.gates-board__actions { display: flex; justify-content: flex-end; gap: 8px; }
+.gates-board__columns { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.gates-board__column { flex: 0 0 260px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.gates-board__head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-weight: 600; }
+.gates-board__step { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.gates-board__step:hover .gates-board__name { text-decoration: underline; }
+.gates-board__index { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid var(--border-strong); border-radius: 50%; font-size: 12px; }
+.gates-board__held { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--orange); font-size: 12px; font-weight: 500; }
+.gates-board__gates { display: flex; flex-direction: column; gap: 6px; }
+.gates-board__gates .gate-chip { width: 100%; }
+.gates-board__none { margin: 0; color: var(--muted); font-size: 13px; }
+.gates-board__more { flex: none; padding-top: 6px; }
+.gate { display: flex; flex-direction: column; gap: 18px; }
+.gate__head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.gate__date { color: var(--muted); }
+.gate__blocks { color: var(--orange); font-size: 13px; }
+.gate__section { display: flex; flex-direction: column; gap: 8px; }
+.gate__title { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.gate__count { color: var(--muted); font-size: 12px; font-weight: 400; }
+.gate__none, .gate__conditions { margin: 0; color: var(--muted); }
+.gate__conditions { color: inherit; white-space: pre-wrap; }
+.gate__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.gate__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.gate__check { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; cursor: pointer; }
+.gate__person { flex: 1 1 auto; min-width: 0; }
+.gate__role { color: var(--muted); }
+.gate__answer { flex: 0 0 170px; }
+.gate__add { display: flex; gap: 8px; }
+.gate__add .input { flex: 1 1 auto; }
+.gate__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.gate__history { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.gate__history-line { font-weight: 500; }
+.gate__history-comment { color: var(--muted); white-space: pre-wrap; }
+
+/* The working copy of the checkpoint templates. */
+.cp-templates { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; min-height: 380px; }
+.cp-templates__list { display: flex; flex-direction: column; gap: 4px; }
+.cp-templates__item { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cp-templates__item:hover { background: var(--fill); }
+.cp-templates__item--on { border-color: var(--accent); background: var(--accent-tint); }
+.cp-templates__note { color: var(--muted); font-size: 12px; }
+.cp-templates__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cp-templates__body { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: 60vh; overflow-y: auto; }
+.cp-templates__gate { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.cp-templates__row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: 8px; align-items: end; }
+.cp-templates__types { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.cp-templates__type { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.cp-templates__problems { margin: 0; padding: 8px 10px; border: 1px solid var(--red); border-radius: 6px; color: var(--red); white-space: pre-wrap; font: inherit; }
+.gate__section > .btn { align-self: flex-start; }

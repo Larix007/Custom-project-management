@@ -3,18 +3,19 @@
 // policy allows, in-place editing with the gestures of a spreadsheet (fill,
 // multi-cell paste, sort, filters, grouping, export), an "add" line,
 // sub-items as a tree, and the derived "Used" column when the entity asks for it.
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { MenuItem } from '../../../application/commands';
 import type { Rec } from '../../../domain/model/records';
 import type { ViewColumn } from '../../../domain/model/schema';
+import { today } from '../../../domain/util/dates';
 import { counterText, filterByText, isActiveRecord, listPolicy, nextSortValue, orderBySort, selfParentField, sortFieldOf, treeRows, usageCounts } from '../../../domain/records';
 import { createRecord } from '../../../application/records/actions';
 import { writeCells } from '../../../application/records/cell-edits';
 import { csvOptionsFor } from '../../../application/tables/csv';
 import { exportTable } from '../../../application/tables/export';
 import { Button, IconButton } from '../../kit/Button';
-import { DataGrid, ROW_HEIGHTS, type EditAnswer, type EditBatch } from '../../kit/grid';
+import { DataGrid, ROW_HEIGHTS, type EditAnswer, type EditBatch, type GridColumn } from '../../kit/grid';
 import type { IconName } from '../../kit/icons';
 import { SearchInput } from '../../kit/inputs';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
@@ -33,6 +34,12 @@ export interface RecordListProps {
   /** Inside a drawer: no title bar, a shorter grid. */
   embedded?: boolean;
   testId?: string;
+  /** Only the records the hosting screen keeps (its favourites); the counter says how many of all. */
+  only?(rec: Rec): boolean;
+  /** Columns the hosting screen adds after those of the entity (a mark of its own); they are part of the saved views. */
+  extraColumns?: readonly GridColumn<Row>[];
+  /** What the hosting screen adds to the bar, before the saved views. */
+  tools?: ComponentChildren;
 }
 
 const ICONS: Record<string, IconName> = {
@@ -40,7 +47,7 @@ const ICONS: Record<string, IconName> = {
   'record.activate': 'activate', 'record.deactivate': 'deactivate', 'record.moveUp': 'arrowUp', 'record.moveDown': 'arrowDown',
 };
 
-export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testId }: RecordListProps): JSX.Element | null {
+export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testId, only, extraColumns, tools }: RecordListProps): JSX.Element | null {
   const app = useApp();
   const { t, ws } = app;
   const version = useDataVersion();
@@ -61,12 +68,12 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
     const rows = treeRows(orderBySort(living, sortField), scope?.field === parentField ? undefined : parentField);
     const used = def.options?.showUsed === true ? usageCounts(ws.store, ws.store.schema(), entity) : undefined;
     const built = recordColumns(app, def, { viewColumns, hidden: scope ? [scope.field, ...Object.keys(scope.preset ?? {})] : [], used, tree: parentField !== undefined });
-    return { rows, ...built, parentField, sortField };
-  }, [def, entity, scope?.field, scope?.id, version, viewColumns, readOnly.on]);
+    return { rows, ...built, columns: extraColumns ? [...built.columns, ...extraColumns] : built.columns, parentField, sortField };
+  }, [def, entity, scope?.field, scope?.id, version, viewColumns, readOnly.on, extraColumns]);
 
   const shown = useMemo(
-    () => (model ? filterByText(model.rows, filter, (row) => rowTexts(model.columns, row)) : []),
-    [model, filter],
+    () => (model ? filterByText(only ? model.rows.filter((row) => only(row.rec)) : model.rows, filter, (row) => rowTexts(model.columns, row)) : []),
+    [model, filter, only],
   );
 
   // What is selected here is what the commands act upon (toolbar, shortcuts, palette).
@@ -142,6 +149,7 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           <SearchInput value={filter} onInput={setFilter} label={t('records.filter', { items: def.labelPlural.toLowerCase() })} placeholder={t('records.filter', { items: def.labelPlural.toLowerCase() })} />
         </div>
         <span class="records__counter" data-testid="records-counter" aria-live="polite">{counterText(shown.length, model.rows.length, noun)}</span>
+        {tools}
         {embedded ? null : gridViews.switcher}
         <div class="records__actions" role="toolbar" aria-label={t('records.actions')}>
           {toolbar.map((item, index) => (item.kind === 'separator'
@@ -162,6 +170,8 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           activeRowId={drawer?.mode === 'record' && drawer.entity === entity ? drawer.id : undefined}
           onEdit={edit}
           format={(row) => (isActiveRecord(def, row.rec) ? undefined : { tone: 'muted', label: t('kit.inactive') })}
+          // What "today" means in the conditional formats the user writes in the view.
+          today={today(app.env.clock)}
           onExport={(table, format) => {
             const file = exportTable(app.env, table, format, { csv: csvOptionsFor(ws.config.pack().locale) });
             app.notifier.note(t('records.exported', { file }));

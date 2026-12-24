@@ -60,9 +60,9 @@ export function descendantIds(reader: Reader, def: EntityDef, id: string): Set<s
   return found;
 }
 
-function optionOf(def: EntityDef, rec: Rec): RefOption {
+function optionOf(reader: Reader, def: EntityDef, rec: Rec): RefOption {
   const keys = [rec.id, ...(def.businessKey ?? []).map((key) => textOf(rec[key]))].filter((key) => key.length > 0);
-  return { id: rec.id, label: recordTitle(def, rec), keys };
+  return { id: rec.id, label: recordTitle(def, rec, reader), keys };
 }
 
 /** What a reference field offers, in the order of the target list. */
@@ -77,12 +77,12 @@ export function refOptions(reader: Reader, field: FieldDef, scope: RefScope = {}
     if (container && scope.containerId !== undefined && rec[container] !== scope.containerId) return false;
     return rec.id !== self && !banned.has(rec.id);
   });
-  return orderBySort(recs, sortFieldOf(def)?.key).map((rec) => optionOf(def, rec));
+  return orderBySort(recs, sortFieldOf(def)?.key).map((rec) => optionOf(reader, def, rec));
 }
 
 /** How a record a field points to is named, even when it is deleted or inactive; its id when it is gone. */
 export function refTitle(reader: Reader, entity: string | undefined, id: string): string {
   const def = entity ? reader.entityDef(entity) : undefined;
   const rec = def ? reader.table(def.key).get(id) : undefined;
-  return def && rec ? recordTitle(def, rec) : id;
+  return def && rec ? recordTitle(def, rec, reader) : id;
 }

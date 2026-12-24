@@ -99,7 +99,7 @@ export function GridBody<R>(props: GridBodyProps<R>): JSX.Element {
     const text = cellText(column, row);
     const state = editableState(column, row);
     const editable = rt.writable && state === true;
-    const format = grid.format?.(row, column);
+    const format = model.format?.(row, column);
     const extra = grid.cellClass?.(row, column);
     const sticky = stickyOf(col, index);
     let content: ComponentChildren;

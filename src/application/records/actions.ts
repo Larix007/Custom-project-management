@@ -107,7 +107,7 @@ function massGesture(
 
 function failureOf(store: Store, def: EntityDef, id: string, refusal: Refusal): MassFailure {
   const rec = store.table(def.key).get(id);
-  return { id, label: rec ? recordTitle(def, rec) : id, refusal };
+  return { id, label: rec ? recordTitle(def, rec, store) : id, refusal };
 }
 
 /**

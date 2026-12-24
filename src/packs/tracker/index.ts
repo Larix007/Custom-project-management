@@ -5,6 +5,16 @@
 // the business of the modules that draw and compute: they start empty here.
 import type { ConfigPack, PackUpdate } from '../../domain/model/pack';
 import { entities, levels } from './entities';
+import { agendaFeature, agendaLabels } from './features/agenda';
+import { checkpointsFeature, checkpointViews } from './features/checkpoints';
+import { checkpointLabels } from './features/checkpoints-messages';
+import { templateGuideFeature, templateLabels } from './features/templates';
+import { ganttFeature, ganttLabels, ganttViews } from './features/gantt';
+import { matrixFeature, matrixViews } from './features/matrix';
+import { outlineFeature, outlineViews, overviewFeature, projectDashboard } from './features/outline';
+import { planningFeature } from './features/planning';
+import { planningLabels } from './features/planning-messages';
+import { workFeature } from './features/work';
 import { labels } from './labels';
 import { lists } from './lists';
 import { seeds, typeRenames } from './seeds';
@@ -42,16 +52,19 @@ export const trackerPack: ConfigPack = {
   id: TRACKER_PACK_ID,
   version: 1,
   locale: 'en',
-  labels,
+  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels },
   entities,
   levels,
   lists,
   settings,
   seeds,
-  views: [],
+  views: [...matrixViews, ...ganttViews, ...checkpointViews, ...outlineViews],
   importProfiles: [],
   updates: [deliveredNames],
-  features: {},
+  features: {
+    work: workFeature, matrix: matrixFeature, planning: planningFeature, gantt: ganttFeature, checkpoints: checkpointsFeature, agenda: agendaFeature, templateGuide: templateGuideFeature,
+    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard },
+  },
 };
 
 export default trackerPack;

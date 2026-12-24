@@ -20,7 +20,7 @@ export function GridFilterPopover<R>({ rt, columnId, anchor, onClose }: GridFilt
   const { model, props } = rt;
   const column = model.columnById.get(columnId);
   const { view, setView } = model;
-  const format = props.format;
+  const format = model.format;
   const offered = useMemo(() => {
     const rows = applyFilters(props.rows, filtersWithout(view.filters, columnId), model.filterAccess);
     const labels = new Map<string, string>();

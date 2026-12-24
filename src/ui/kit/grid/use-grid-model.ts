@@ -6,10 +6,11 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { defaultAggregate } from './aggregate';
 import { cellText } from './edits';
 import { applyFilters, isFilterActive, sortRows, type CellAccess } from './filter';
+import { combineFormats } from './format-rules';
 import { groupRows, type DisplayRow, type GroupRow, type Subtotal } from './grouping';
 import { columnOffsets, columnWidth, frozenOffsets, rightOffsets } from './layout';
 import type { Bounds } from './selection';
-import type { GridColumn, GridFeatures, GridProps } from './types';
+import type { CellFormat, GridColumn, GridFeatures, GridProps } from './types';
 import { arrangeColumns, EMPTY_VIEW, ROW_HEIGHTS, type ColumnSeed, type GridViewState } from './view-state';
 
 export const BAND_HEIGHT = 24;
@@ -49,6 +50,8 @@ export interface GridModel<R> {
   hiddenColumns: GridColumn<R>[];
   columnById: Map<string, GridColumn<R>>;
   access: CellAccess<R>;
+  /** The conditional format of a cell: the one of the hosting view, then the rules of the user. */
+  format: ((row: R, column: GridColumn<R>) => CellFormat | undefined) | undefined;
   /** The same, amounts in units rather than cents: what the conditions of filters compare. */
   filterAccess: CellAccess<R>;
   /** The rows the filters keep, sorted, before grouping. */
@@ -109,7 +112,8 @@ export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
   }, [declared, seeds, view.columns]);
   const columns = useMemo(() => [...arranged.left, ...arranged.center, ...arranged.right], [arranged]);
 
-  const format = props.format;
+  // What the hosting view computes, then the rules the user wrote in the view.
+  const format = useMemo(() => combineFormats(props.format, view.formats, cellText, props.today), [props.format, view.formats, props.today]);
   const access = useMemo<CellAccess<R>>(() => {
     const byId = arranged.byId;
     return {
@@ -164,7 +168,7 @@ export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
 
   return {
     view, setView, seeds, columns, leftCount: arranged.left.length, centerCount: arranged.center.length, rightCount: arranged.right.length,
-    hiddenColumns: arranged.hidden, columnById: arranged.byId, access, filterAccess, sortedRows, display,
+    hiddenColumns: arranged.hidden, columnById: arranged.byId, access, format, filterAccess, sortedRows, display,
     bounds: { rows: display.length, cols: columns.length },
     filtered: Object.values(view.filters).some(isFilterActive), subtotals, metrics, features,
     rowAt: (index) => {

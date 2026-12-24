@@ -41,11 +41,23 @@ export const LISTS: ListDef[] = [
   },
   {
     id: 'GATE_STATUS', label: 'Statuts de gate',
+    // A decision writes the status that carries its role (approved, conditional, rejected, deferred): features.checkpoints.
     values: [
       { value: 'PLANNED', label: 'À venir', roles: ['open', 'default', 'reopen-target'], color: '#636A76' },
       { value: 'IN_REVIEW', label: 'En revue', roles: ['open'], color: '#4338CA' },
-      { value: 'APPROVED', label: 'Approuvé', roles: ['closed', 'done'], color: '#17794A' },
-      { value: 'REJECTED', label: 'Refusé', roles: ['closed', 'cancelled'], color: '#9A2B2B' },
+      { value: 'DEFERRED', label: 'Reporté', roles: ['open', 'deferred'], color: '#B4530A' },
+      { value: 'APPROVED', label: 'Approuvé', roles: ['closed', 'done', 'approved'], color: '#17794A' },
+      { value: 'CONDITIONAL', label: 'Approuvé sous conditions', roles: ['closed', 'done', 'conditional'], color: '#17794A' },
+      { value: 'REJECTED', label: 'Refusé', roles: ['closed', 'cancelled', 'rejected'], color: '#9A2B2B' },
+    ],
+  },
+  {
+    id: 'GATE_DECISION', label: 'Décisions de gate',
+    values: [
+      { value: 'approve', label: 'Approuvé', roles: ['default'], color: '#17794A' },
+      { value: 'conditions', label: 'Approuvé sous conditions', color: '#17794A' },
+      { value: 'reject', label: 'Refusé', color: '#9A2B2B' },
+      { value: 'defer', label: 'Reporté', color: '#B4530A' },
     ],
   },
   {

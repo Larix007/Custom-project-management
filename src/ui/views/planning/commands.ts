@@ -1,0 +1,70 @@
+// The commands of the planning (F-PLN-01..07, F-PLN-10..12; F-SCH-20, F-SCH-21, C-SCH-46 on the Schedule): Update Line and
+// Update All in each mode the pack offers, the baselines of the schedule. A
+// calculation never writes by itself: it opens its preview, the user confirms.
+import type { Command, Ctx } from '../../../application/commands';
+import { planningOptions } from '../../../application/planning/context';
+import { previewPlan, requestForItem, type PlanRequest } from '../../../application/planning/plan';
+import { contextOf } from '../../../application/work/context';
+import type { PlanMode } from '../../../domain/planning/lines';
+import type { App } from '../../shell/app-model';
+import { planningDialogs, servicesOf } from './state';
+
+const MODES: readonly PlanMode[] = ['selected', 'first', 'last', 'forward'];
+
+export function planningCommands(app: App): Command[] {
+  const ctx = () => contextOf(app.ws);
+  const selected = (c: Ctx): string | undefined => {
+    const entity = ctx()?.options.item.entity;
+    return entity && c.selection?.entity === entity && c.selection.ids.length === 1 ? c.selection.ids[0] : undefined;
+  };
+  const offered = (mode: PlanMode): boolean => planningOptions(app.ws).modes.includes(mode);
+  const open = (heading: string, request: PlanRequest): void => {
+    const preview = previewPlan(servicesOf(app), request);
+    if (!preview.ok) { void app.notifier.inform(preview.refusal.message, { title: heading, level: 'warning' }); return; }
+    // Nothing to write: said at once, no question (R-PLN-19).
+    if (preview.value.rows.length === 0 && preview.value.skips.length === 0) { void app.notifier.inform(preview.value.nothing, { title: heading }); return; }
+    planningDialogs.set({ preview: { heading, preview: preview.value } });
+  };
+  const update = (scope: 'line' | 'all', mode: PlanMode): Command => {
+    const label = (): string => app.t(scope === 'line' ? 'planning.updateLine' : 'planning.updateAll', { mode: app.t(`planning.mode.${mode}`) });
+    // A line is the line of the item selected (else the project shown); every project from a selected date needs its item.
+    const needsItem = scope === 'line' || mode === 'selected';
+    return {
+      id: `planning.${scope}.${mode}`, label, writes: true, group: 'planning', hidden: !offered(mode),
+      enabled: (c) => {
+        if (!ctx() || !offered(mode)) return label();
+        const reachable = selected(c) !== undefined || (!needsItem) || (mode !== 'selected' && (c.project ?? app.currentProject()) !== undefined);
+        return reachable ? true : app.t('planning.selectFirst');
+      },
+      run: (c) => {
+        const itemId = selected(c);
+        const projectId = c.project ?? app.currentProject();
+        const request = itemId ? requestForItem(servicesOf(app), itemId, scope, mode) : scope === 'all' ? { scope, mode } : projectId ? { scope, mode, projectId } : undefined;
+        if (!request) { app.notifier.note(app.t('planning.selectFirst'), { level: 'warning' }); return; }
+        open(label(), scope === 'all' ? { scope, mode, anchorId: request.anchorId } : request);
+      },
+    };
+  };
+  const hasBaselines = (): boolean => planningOptions(app.ws).baselines !== undefined;
+  return [
+    ...MODES.flatMap((mode) => [update('line', mode), update('all', mode)]),
+    {
+      id: 'planning.options', label: () => app.t('planning.options'), writes: true, group: 'planning',
+      enabled: () => (ctx() ? true : app.t('planning.options')),
+      run: () => planningDialogs.set({ options: true }),
+    },
+    {
+      id: 'planning.baseline.take', label: () => app.t('planning.baseline.take'), writes: true, group: 'planning',
+      enabled: () => (hasBaselines() ? true : app.t('planning.baseline.take')),
+      run: (c) => planningDialogs.set({ take: { projectId: c.project ?? app.currentProject() } }),
+    },
+    {
+      id: 'planning.baseline.list', label: () => app.t('planning.baseline.list'), writes: false, group: 'planning',
+      enabled: (c) => (hasBaselines() && (c.project ?? app.currentProject()) ? true : app.t('planning.baseline.list')),
+      run: (c) => {
+        const projectId = c.project ?? app.currentProject();
+        if (projectId) planningDialogs.set({ versions: { projectId } });
+      },
+    },
+  ];
+}

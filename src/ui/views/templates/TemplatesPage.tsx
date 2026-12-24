@@ -1,6 +1,7 @@
 // "Modèles": the reference lists a project is built from (the entities the
 // pack places in the templates area), each one as the generic list.
 import type { JSX } from 'preact';
+import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
 import { Tabs } from '../../kit/Tabs';
 import { useApp, useDataVersion } from '../../shell/app-context';
@@ -19,6 +20,11 @@ export function TemplatesPage({ route }: { route: Extract<Route, { page: 'templa
         <div class="page__titles">
           <h1 class="page__title">{t('nav.templates')}</h1>
           <p class="page__lead">{t('templates.lead')}</p>
+        </div>
+        <div class="page__actions">
+          {app.menu(['templates.guide', 'project.fromTemplate']).map((item) => (item.kind === 'command' ? (
+            <Button key={item.id} size="sm" disabled={item.enabled ? false : item.reason ?? true} onClick={() => void app.run(item.id)} data-testid={`action-${item.id}`}>{item.label}</Button>
+          ) : null))}
         </div>
       </header>
       {!def ? <EmptyState icon="templates" title={t('templates.none')} /> : (

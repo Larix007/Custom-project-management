@@ -2,6 +2,7 @@
 // recursive sub-tasks) and approval gates; a gate holds its criteria and its
 // approvers. People and phase templates are reference lists.
 import type { EntityDef } from '../../domain/model/schema';
+import { PLANNING_ENTITIES } from './planning';
 
 const PLANNING = 'Planification';
 const FOLLOW_UP = 'Suivi';
@@ -56,7 +57,10 @@ export const WORK_ITEM: EntityDef = {
     { key: 'start', label: 'Début', kind: 'date', group: PLANNING },
     { key: 'due', label: 'Échéance', kind: 'date', group: PLANNING },
     { key: 'estimate', label: 'Charge (j)', kind: 'number', min: 0, group: PLANNING, help: 'Charge estimée, en jours.' },
+    { key: 'predecessors', label: 'Prédécesseurs', kind: 'multiref', ref: 'workItem', group: PLANNING, help: 'Les tâches à terminer avant celle-ci.' },
     { key: 'progress', label: 'Avancement', kind: 'percent', min: 0, max: 100, default: 0, group: FOLLOW_UP },
+    { key: 'completedOn', label: 'Terminée le', kind: 'date', group: FOLLOW_UP },
+    { key: 'followUp', label: 'Relance le', kind: 'date', group: FOLLOW_UP, help: 'La date à laquelle y revenir : l’agenda la classe à cette date, l’échéance ne bouge pas.' },
     { key: 'sort', label: 'Ordre', kind: 'integer', options: { hidden: true } },
     { key: 'notes', label: 'Notes', kind: 'longtext', group: FOLLOW_UP },
   ],
@@ -75,6 +79,7 @@ export const GATE: EntityDef = {
     { key: 'date', label: 'Date visée', kind: 'date' },
     { key: 'decidedOn', label: 'Décidé le', kind: 'date', group: 'Décision' },
     { key: 'decision', label: 'Décision', kind: 'longtext', group: 'Décision' },
+    { key: 'conditions', label: 'Conditions', kind: 'longtext', group: 'Décision', help: 'Ce qui reste à faire quand le gate est approuvé sous conditions.' },
   ],
 };
 
@@ -107,6 +112,32 @@ export const GATE_APPROVER: EntityDef = {
   ],
 };
 
+/** A decision taken on a gate: appended when it is taken, never changed. */
+export const GATE_DECISION: EntityDef = {
+  key: 'gateDecision', label: 'Décision de gate', labelPlural: 'Décisions de gate', class: 'system', removal: 'hard', undo: true,
+  idSpec: { kind: 'derived', parentField: 'gate', pad: 2 }, titleField: 'decision', parent: { entity: 'gate', field: 'gate' },
+  options: { itemName: 'décision', appendOnly: true },
+  fields: [
+    { key: 'gate', label: 'Gate', kind: 'ref', ref: 'gate', required: true },
+    { key: 'decision', label: 'Décision', kind: 'list', list: 'GATE_DECISION', required: true },
+    { key: 'decidedOn', label: 'Le', kind: 'date', required: true },
+    { key: 'decidedBy', label: 'Par', kind: 'user' },
+    { key: 'comment', label: 'Commentaire', kind: 'longtext' },
+  ],
+};
+
+/** A project kept as a model: its phases, tasks, gates and links, with dates relative to its start. */
+export const PROJECT_TEMPLATE: EntityDef = {
+  key: 'projectTemplate', label: 'Modèle de projet', labelPlural: 'Modèles de projet', class: 'reference', removal: 'hard', undo: true,
+  idSpec: { kind: 'sequence', prefix: 'MP', pad: 2 }, titleField: 'name', businessKey: ['name'],
+  options: { itemName: 'modèle de projet' },
+  fields: [
+    { key: 'name', label: 'Nom', kind: 'text', required: true, unique: 'live' },
+    { key: 'description', label: 'Description', kind: 'text' },
+    { key: 'content', label: 'Contenu', kind: 'json', options: { hidden: true } },
+  ],
+};
+
 export const PERSON: EntityDef = {
   key: 'person', label: 'Personne', labelPlural: 'Personnes', class: 'reference', removal: 'deactivate', undo: true,
   idSpec: { kind: 'sequence', prefix: 'U', pad: 3 }, titleField: 'name',
@@ -135,4 +166,4 @@ export const PHASE_TEMPLATE: EntityDef = {
   ],
 };
 
-export const ENTITIES: EntityDef[] = [PROJECT, PHASE, WORK_ITEM, GATE, GATE_CRITERION, GATE_APPROVER, PERSON, PHASE_TEMPLATE];
+export const ENTITIES: EntityDef[] = [PROJECT, PHASE, WORK_ITEM, GATE, GATE_CRITERION, GATE_APPROVER, GATE_DECISION, PERSON, PHASE_TEMPLATE, PROJECT_TEMPLATE, ...PLANNING_ENTITIES];

@@ -65,4 +65,10 @@ describe('what a paste brings', () => {
     // One cell copied from a table: the text is right, there is nothing to recover.
     expect(readClipboard({ plain: 'x y', html: '<table><tr><td>x y</td></tr></table>' })).toEqual([['x y']]);
   });
+
+  it('R-SMX-62 a paste brings values only: the styles, the classes and the number formats of the copied cells are left behind', () => {
+    const styled = '<table><tr><td class=xl70 style="background:#FF0000;font-weight:700" bgcolor=red><b><font color="#00FF00">Completed</font></b></td><td x:num="46037" style="mso-number-format:\'dd/mm/yyyy\'">15/01/2026</td></tr></table>';
+    expect(readClipboard({ html: styled, plain: '' })).toEqual([['Completed', '15/01/2026']]);
+    expect(readClipboard({ html: styled, plain: '' }).flat().every((value) => typeof value === 'string' && !/[<>]|style|color/i.test(value))).toBe(true);
+  });
 });

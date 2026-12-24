@@ -53,6 +53,18 @@ export function useGridSync<R>(
     props.onSelectionChange?.(ids, active);
   }, [selection, display]);
 
+  // The active cell, told only when it moves (a row or a column further).
+  const reportedCell = useRef('');
+  useLayoutEffect(() => {
+    if (!props.onActiveCellChange) return;
+    const rowId = rt.hasSelection && model.rowAt(selection.anchor.row) !== undefined ? model.idAt(selection.anchor.row) ?? null : null;
+    const columnId = rowId !== null ? model.columns[selection.anchor.col]?.id ?? null : null;
+    const signature = `${rowId ?? ''}\u0001${columnId ?? ''}`;
+    if (signature === reportedCell.current) return;
+    reportedCell.current = signature;
+    props.onActiveCellChange(rowId, columnId);
+  }, [selection, display]);
+
   useEffect(() => {
     props.onViewChange?.({ shown: shownRows, total: props.rows.length, filtered: model.filtered, sorted: model.view.sort.length > 0 });
   }, [shownRows, props.rows.length, model.filtered, model.view.sort.length]);

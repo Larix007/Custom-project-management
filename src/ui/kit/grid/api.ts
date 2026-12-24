@@ -6,8 +6,8 @@ import { buildSheet } from './export';
 import { AUTO_FIT_ROWS, fitWidth } from './header-drag';
 import { activeCellState, clearSelection, clipboardOf, fillByKey, isBlockSelected, pasteContent } from './ops';
 import type { GridRuntime } from './runtime';
-import { selectAll } from './selection';
-import type { ExportFormat, GridActionId, GridApi } from './types';
+import { clampedRanges, isFullRow, selectAll } from './selection';
+import type { ExportFormat, GridActionId, GridApi, SelectedCell } from './types';
 import { setColumnWidth } from './view-state';
 
 /** Rows measured per column when every column is fitted at once. */
@@ -98,6 +98,22 @@ export function createGridApi<R>(latest: () => GridRuntime<R>): GridApi {
   return {
     can,
     focus: () => latest().focus(),
+    selectedCells() {
+      const { model, selection, props } = latest();
+      const out: SelectedCell[] = [];
+      for (const range of clampedRanges(selection, model.bounds)) {
+        const wholeRow = isFullRow(range, model.bounds);
+        for (let index = range.top; index <= range.bottom; index++) {
+          const row = model.rowAt(index);
+          if (row === undefined) continue;
+          for (let col = range.left; col <= range.right; col++) {
+            const column = model.columns[col];
+            if (column) out.push({ rowId: props.rowId(row), columnId: column.id, wholeRow });
+          }
+        }
+      }
+      return out;
+    },
     run(action) {
       const rt = latest();
       if (can(action) !== true) return;

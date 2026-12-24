@@ -1,12 +1,13 @@
 // Entities the engine itself needs, whatever the pack: the values of the
-// lists, the settings, the profiles of the users and their saved views. They
-// are stored like any other table.
+// lists, the settings, the profiles of the users, their saved views and the
+// comments written on any record. They are stored like any other table.
 import type { EntityDef, SettingDef } from './schema';
 
 export const LIST_VALUE_ENTITY = '_listValue';
 export const SETTING_ENTITY = '_setting';
 export const USER_ENTITY = '_user';
 export const SAVED_VIEW_ENTITY = '_savedView';
+export const COMMENT_ENTITY = '_comment';
 
 /** Workspace metadata keys owned by the kernel. */
 export const META = {
@@ -104,7 +105,29 @@ export const SAVED_VIEW_DEF: EntityDef = {
   ],
 };
 
-export const KERNEL_ENTITIES: readonly EntityDef[] = [LIST_VALUE_DEF, SETTING_DEF, USER_DEF, SAVED_VIEW_DEF];
+/**
+ * A comment written on a record of any kind: the record is named by the key
+ * of its entity and its id, so that no pack has to declare anything. Written
+ * like any record: each comment added, changed or removed is one gesture of
+ * the history.
+ */
+export const COMMENT_DEF: EntityDef = {
+  key: COMMENT_ENTITY,
+  label: 'Comment',
+  labelPlural: 'Comments',
+  class: 'system',
+  removal: 'hard',
+  undo: true,
+  titleField: 'text',
+  fields: [
+    { key: 'entity', label: 'Kind of record', kind: 'text', required: true, normalize: 'none' },
+    { key: 'record', label: 'Record', kind: 'text', required: true, normalize: 'none' },
+    { key: 'text', label: 'Text', kind: 'longtext', required: true },
+    { key: 'author', label: 'Author', kind: 'text', normalize: 'none' },
+  ],
+};
+
+export const KERNEL_ENTITIES: readonly EntityDef[] = [LIST_VALUE_DEF, SETTING_DEF, USER_DEF, SAVED_VIEW_DEF, COMMENT_DEF];
 
 /** The settings of the history (architecture § 8 bis A), offered whatever the pack. */
 export const HISTORY_SETTINGS = {

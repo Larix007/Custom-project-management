@@ -12,7 +12,10 @@ import { createConfigService } from '../config/config-service';
 import { seedWorkspace, type SeedReport } from '../config/seed';
 import { createSettingsService } from '../config/settings';
 import { runPackUpdates, type UpdateHandler, type UpdateReport } from '../config/updates';
+import { installCheckpoints } from '../checkpoints/install';
 import { createI18n } from '../i18n/i18n';
+import { installPlanning } from '../planning/install';
+import { installWork } from '../work/install';
 import { createListService, listFieldRule, type ListEditor } from '../lists/service';
 import type { ConfigService, GestureNamer, I18n, KernelServices, SettingsService } from '../ports/services';
 import type { StorageAdapter } from '../ports/storage';
@@ -156,6 +159,10 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   const lists = createListService(store, () => config.pack().lists, name);
   const settings = createSettingsService(store, () => config.pack().settings, options.userKey ?? user, name);
   store.addRule(listFieldRule(() => config.pack().lists));
+  // The work rules of the pack run in every transaction, whatever writes (form, grid, paste, import).
+  installWork({ store, config, settings, lists, clock, user });
+  installPlanning({ store, config, settings, lists, clock, user, i18n });
+  installCheckpoints({ store, config, settings, lists, clock, user, i18n });
   followHistorySettings(store, settings);
 
   let seed: SeedReport = { lists: {}, records: {} };

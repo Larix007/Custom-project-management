@@ -252,6 +252,16 @@ class StoreImpl implements Store {
         restoring.set(entity, list);
       }
     }
+    // The business rules have their say on each record coming back (a refusal changes nothing).
+    for (const [entity, recs] of restoring) {
+      const def = this.core.requireInfo(entity).def;
+      for (const rec of recs) {
+        for (const rule of this.core.rulesFor(entity)) {
+          const refusal = rule.onRestore?.({ entity, def, rec, reader: this.core.reader, restoring });
+          if (refusal) return refusedWith(refusal);
+        }
+      }
+    }
     const gesture: GestureInfo = named ?? { label: 'Restore Deleted' };
     const counts: Record<string, number> = {};
     let restored = 0;

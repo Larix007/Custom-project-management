@@ -13,6 +13,7 @@ export interface HeaderMenuHelpers {
 
 const line = (id: string, label: string, enabled = true, reason?: string): MenuItem => ({ kind: 'command', id, label, enabled, reason });
 const SEPARATOR: MenuItem = { kind: 'separator' };
+const HOST_PREFIX = 'host:';
 
 export function headerMenuItems<R>(rt: GridRuntime<R>, columnId: string): MenuItem[] {
   const { t, model, props } = rt;
@@ -23,6 +24,9 @@ export function headerMenuItems<R>(rt: GridRuntime<R>, columnId: string): MenuIt
   const pin = index < model.leftCount ? 'left' : index >= model.leftCount + model.centerCount ? 'right' : null;
   const sorted = view.sort.find((spec) => spec.columnId === columnId);
   const items: MenuItem[] = [];
+  // What the hosting view offers on this header comes first, under ids of its own ("host:…").
+  const hosted = props.headerMenuItems?.(columnId) ?? [];
+  if (hosted.length > 0) items.push(...hosted.map((item) => (item.kind === 'command' ? { ...item, id: `${HOST_PREFIX}${item.id}` } : item)), SEPARATOR);
   if (props.sortable !== false && column.sortable !== false) {
     items.push(line('sortAsc', t('grid.sortAsc'), sorted?.dir !== 'asc'), line('sortDesc', t('grid.sortDesc'), sorted?.dir !== 'desc'));
     if (sorted) items.push(line('sortNone', t('grid.header.sortNone')));
@@ -48,6 +52,10 @@ export function headerMenuItems<R>(rt: GridRuntime<R>, columnId: string): MenuIt
 export function runHeaderAction<R>(rt: GridRuntime<R>, columnId: string, id: string, helpers: HeaderMenuHelpers): void {
   const { model } = rt;
   const { seeds, setView } = model;
+  if (id.startsWith(HOST_PREFIX)) {
+    rt.props.onHeaderMenuRun?.(id.slice(HOST_PREFIX.length), columnId);
+    return;
+  }
   switch (id) {
     case 'sortAsc': case 'sortDesc': setView((view) => ({ ...view, sort: withSort(view.sort, columnId, id === 'sortAsc' ? 'asc' : 'desc') })); break;
     case 'sortNone': setView((view) => ({ ...view, sort: withSort(view.sort, columnId, null) })); break;

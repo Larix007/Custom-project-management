@@ -100,7 +100,7 @@ describe('effective pack = delivered pack + workspace overrides (architecture §
 
   it('adds the kernel entities to those of the pack', () => {
     // Adapted: the kernel also holds the profiles of the users and their saved views (§ 8 bis D).
-    expect(storeEntities(demoPack()).map((def) => def.key)).toEqual(['_listValue', '_setting', '_user', '_savedView', 'project', 'activityType']);
+    expect(storeEntities(demoPack()).map((def) => def.key)).toEqual(['_listValue', '_setting', '_user', '_savedView', '_comment', 'project', 'activityType']);
   });
 });
 

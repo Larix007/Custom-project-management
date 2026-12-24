@@ -1,0 +1,16 @@
+/* The comments and the history of a record, in its drawer. */
+.comments { display: flex; flex-direction: column; gap: 12px; padding: 4px 0; }
+.comments__empty { color: var(--muted); }
+.comments__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.comments__item { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.comments__item--undone { opacity: .6; }
+.comments__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
+.comments__author { font-weight: 650; }
+.comments__actions { margin-left: auto; display: flex; gap: 0; }
+.comments__text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comments__form { display: flex; flex-direction: column; gap: 6px; }
+.comments__input { width: 100%; min-height: 64px; resize: vertical; font: inherit; padding: 6px 8px; }
+.comments__buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.comments__changes { margin: 6px 0 0; padding-left: 16px; font-size: 12px; }
+.comments__field { font-weight: 600; }
+.comments__before { color: var(--muted); text-decoration: line-through; }

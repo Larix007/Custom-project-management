@@ -105,7 +105,7 @@ export function paletteEntries(app: App): PaletteEntry[] {
       if (store.isHidden(def.key, rec.id)) continue;
       const owner = container && projectDef && typeof rec[container] === 'string' ? store.table(projectDef.key).get(rec[container] as string) : undefined;
       entries.push({
-        id: `record:${def.key}:${rec.id}`, kind: 'record', title: recordTitle(def, rec),
+        id: `record:${def.key}:${rec.id}`, kind: 'record', title: recordTitle(def, rec, store),
         subtitle: [def.label, owner && projectDef ? recordTitle(projectDef, owner) : '', isActiveRecord(def, rec) ? '' : t('kit.inactive')].filter(Boolean).join(' · '),
         keywords: [rec.id, ...(def.businessKey ?? []).map((key) => textOf(rec[key]))].join(' '),
         action: { type: 'record', entity: def.key, id: rec.id },

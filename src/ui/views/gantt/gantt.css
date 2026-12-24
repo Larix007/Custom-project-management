@@ -1,0 +1,68 @@
+/* The Gantt chart: a bar of tools, the table of the rows (the shared grid) and their drawing on a time axis. */
+.gantt { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
+.gantt__head { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.gantt__bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gantt__group { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border-left: 1px solid var(--line); }
+.gantt__spacer { flex: 1 1 auto; }
+.gantt__info, .gantt__note { margin: 0; color: var(--muted); font-size: 12px; }
+.gantt__note--warning { color: var(--orange); }
+.gantt__legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.gantt__chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.gantt__chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 9px; font-size: 11px; white-space: nowrap; }
+.gantt__chip--stage { border: 1px solid var(--line); color: var(--ink); }
+.gantt__chip--stage i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.gantt__panes { display: flex; flex: 1 1 auto; min-height: 280px; gap: 0; }
+.gantt__table { flex: 0 0 var(--gantt-split, 460px); min-width: 160px; max-width: 80%; display: flex; flex-direction: column; min-height: 0; }
+.gantt--table .gantt__table { flex: 1 1 auto; max-width: none; }
+.gantt__splitter { flex: 0 0 7px; cursor: col-resize; background: transparent; border-radius: 3px; touch-action: none; }
+.gantt__splitter:hover, .gantt__splitter:focus-visible { background: var(--accent-tint); outline: none; }
+.gantt__chart { flex: 1 1 0; min-width: 120px; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; }
+.gantt__time {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0; background: #ffffff; overscroll-behavior: contain;
+}
+.gantt__time:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.gantt__time-size { height: 100%; }
+.gantt__time-window { position: sticky; left: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.gantt__axis { flex: none; display: block; }
+.gantt__body { flex: none; display: block; cursor: grab; user-select: none; touch-action: pan-y; }
+.gantt__body--dragging { cursor: grabbing; }
+.gantt__body text, .gantt__axis text { font-family: var(--font); pointer-events: none; }
+.gantt__body [data-part="bar"] { cursor: pointer; }
+.gantt__body [data-part="start"], .gantt__body [data-part="end"] { cursor: ew-resize; }
+.gantt__body [data-part="link"] { cursor: crosshair; }
+.gantt__body [data-part="marker"] { cursor: help; }
+.gantt__active { fill: rgba(67, 56, 202, 0.08); pointer-events: none; }
+.gantt__ghost { fill: rgba(67, 56, 202, 0.18); stroke: #4338ca; stroke-dasharray: 4 3; pointer-events: none; }
+.gantt__linking { stroke: #4338ca; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.gantt__tip {
+  position: absolute; z-index: 5; max-width: 320px; padding: 6px 9px; border-radius: var(--radius-control); background: #111318; color: #ffffff;
+  font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: var(--shadow-float); white-space: nowrap;
+}
+.gantt__sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gantt__label { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
+.gantt__label > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.gantt__label--root { font-weight: 700; }
+.gantt__label--line, .gantt__label--stage { font-weight: 600; }
+.gantt__label--sub { color: var(--muted); }
+.gantt__critical { font-weight: 600; }
+.gantt__fold { flex: none; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; }
+.gantt__fold:hover { background: var(--fill); color: var(--ink); }
+.gantt__fold--none { cursor: default; }
+.gantt__set { display: block; margin: 0 0 10px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 10px; }
+label.gantt__set { border: 0; padding: 0; }
+.gantt__set legend { padding: 0 4px; font-size: 12px; color: var(--muted); }
+.gantt__set--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; }
+.gantt__check { display: block; padding: 2px 0; }
+.gantt__swatch { display: inline-flex; align-items: center; gap: 6px; }
+.gantt__swatch input[type="color"] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+.gantt__pair { display: inline-flex; align-items: center; gap: 4px; }
+.gantt__symbol { width: 48px; text-align: center; }
+/* The sheet handed to the printer: built when printing is asked, removed afterwards. */
+.gantt__print { display: none; }
+@media print {
+  html.gantt-printing body > *:not(.gantt__print) { display: none !important; }
+  html.gantt-printing .gantt__print { display: block; }
+  html.gantt-printing .gantt__print svg { width: 100%; height: auto; }
+  @page { size: landscape; margin: 10mm; }
+}

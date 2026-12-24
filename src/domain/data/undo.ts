@@ -64,7 +64,8 @@ function linkedRecords(host: ConstraintHost, info: EntityInfo, id: string, sameG
 export function undoProblem(host: ConstraintHost, entry: UndoEntry, direction: 'undo' | 'redo'): string {
   const created = new Set<string>();
   for (const change of entry.changes) {
-    if (change.op === 'insert') created.add(`${change.entity}\u0000${change.id}`);
+    // A record the same gesture re-pointed to what it created goes back where it was in the same step.
+    if (change.op === 'insert' || (change.before && change.after)) created.add(`${change.entity}\u0000${change.id}`);
   }
   for (const change of entry.changes) {
     const info = host.schema.info(change.entity);

@@ -181,6 +181,11 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
     kindAt: (col) => columns[col]?.kind ?? 'text',
   }, display);
 
+  // A companion pane follows what is displayed.
+  useEffect(() => {
+    props.onDisplay?.({ rowIds: display.map((item) => (item.kind === 'data' ? props.rowId(item.row) : null)), rowHeight: metrics.rowHeight, headerHeight: metrics.headerHeight });
+  }, [display, metrics.rowHeight, metrics.headerHeight]);
+
   // The commands of the application act on the grid that has the focus.
   const api = useMemo(() => createGridApi(latest), []);
   useEffect(() => () => {

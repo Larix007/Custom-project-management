@@ -38,6 +38,9 @@ export interface GridViews {
   onChange(state: GridViewState): void;
   /** The menu of the views, to place in the bar of the list. */
   switcher: JSX.Element;
+  /** The name of the view shown ("" for the delivered one) and whether what is shown differs from it (R-SMX-80). */
+  name: string;
+  modified: boolean;
 }
 
 /** The key saved views are stored under for the list of an entity: the same views in every project. */
@@ -138,5 +141,8 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
     />
   );
 
-  return { state: shown.state, onChange: (state) => set({ viewId: shown.viewId, state }), switcher };
+  return {
+    state: shown.state, onChange: (state) => set({ viewId: shown.viewId, state }), switcher,
+    name: shown.viewId === DELIVERED_VIEW ? '' : nameOf(shown.viewId), modified: isViewModified(shown.state, read(shown.viewId).state),
+  };
 }

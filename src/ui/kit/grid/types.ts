@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact';
 import type { MenuItem } from '../../../application/commands';
 import type { SheetTable } from '../../../application/ports/tables';
 import type { FieldKind } from '../../../domain/model/schema';
+import type { IsoDate } from '../../../domain/util/dates';
 import type { Choice } from '../choices';
 import type { AggregateKind } from './aggregate';
 import type { EditReport } from './report';
@@ -138,6 +139,20 @@ export interface GridApi {
   can(action: GridActionId): true | string;
   run(action: GridActionId): void;
   focus(): void;
+  /** The cells of the selection, by row and column as displayed; `wholeRow` when the range spans every column (a selected row). */
+  selectedCells?(): SelectedCell[];
+}
+export interface SelectedCell {
+  rowId: string;
+  columnId: string;
+  wholeRow: boolean;
+}
+
+/** The rows as displayed (filtered, sorted, grouped): the id of each data row, null for a line that is not one (the header of a group). */
+export interface GridDisplay {
+  rowIds: (string | null)[];
+  rowHeight: number;
+  headerHeight: number;
 }
 
 export interface GridFeatures {
@@ -186,6 +201,8 @@ export interface GridProps<R> {
   onProblem?(message: string): void;
   /** The rows touched by the selection, and the row of the active cell. */
   onSelectionChange?(rowIds: string[], activeRowId: string | null): void;
+  /** The active cell, each time it moves: what a hosting view takes as "the selected thing" for its commands. */
+  onActiveCellChange?(rowId: string | null, columnId: string | null): void;
   /** Moves the active row from outside (previous / next of a drawer). */
   activeRowId?: string | null;
   /** Double click on a cell that is not editable, or the "open" key (Ctrl+Enter has another meaning). */
@@ -201,6 +218,11 @@ export interface GridProps<R> {
   rowActions?(row: R): ComponentChildren;
   /** Conditional format: the state and the colours of a cell computed from its row. */
   format?(row: R, column: GridColumn<R>): CellFormat | undefined;
+  /** Today's date: what "today", "today+14" mean in the conditional formats the user writes. */
+  today?: IsoDate;
+  /** Lines the hosting view adds at the top of the menu of a column header (right click), and what runs them. */
+  headerMenuItems?(columnId: string): readonly MenuItem[];
+  onHeaderMenuRun?(id: string, columnId: string): void;
   /** Conditional styles as class names. */
   cellClass?(row: R, column: GridColumn<R>): string | undefined;
   rowClass?(row: R): string | undefined;
@@ -210,5 +232,7 @@ export interface GridProps<R> {
   onExport?(table: SheetTable, format: ExportFormat): void;
   /** The grid hands over what it can be asked to do when it gets the focus, and null when it goes away. */
   onApi?(api: GridApi | null): void;
+  /** What is displayed, in order, and how tall: a companion pane (the timeline of a chart) draws its own rows beside those of the grid. */
+  onDisplay?(display: GridDisplay): void;
   testId?: string;
 }

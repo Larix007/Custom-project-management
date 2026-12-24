@@ -1,0 +1,24 @@
+/* The matrix views: a toolbar over the generic grid, and their dialogs. */
+.matrix { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; }
+.matrix__bar { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
+.matrix__bar .matrix__end { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.matrix__info { color: var(--muted); font-size: 12px; flex: none; }
+.matrix__grid { flex: 1 1 auto; min-height: 260px; display: flex; flex-direction: column; }
+.mx-help { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+.mx-problem { color: var(--red); margin: 8px 0 0; white-space: pre-wrap; }
+.mx-notes { width: 100%; resize: vertical; }
+.mx-chooser, .mx-batch { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.mx-chooser h3, .mx-batch h3 { margin: 0 0 6px; font-size: 13px; }
+.mx-chooser__list { border: 1px solid var(--line); border-radius: 6px; height: 340px; overflow: auto; padding: 4px; }
+.mx-chooser__family { font-weight: 600; font-size: 12px; padding: 4px 6px; border-left: 4px solid var(--line); margin-top: 4px; }
+.mx-chooser__item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 3px 10px; cursor: pointer; color: inherit; font: inherit; }
+.mx-chooser__item:hover, .mx-chooser__item:focus-visible { background: var(--line-soft); }
+.mx-chooser__row { display: flex; align-items: center; gap: 2px; padding: 1px 4px; }
+.mx-chooser__name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-mass { display: flex; flex-direction: column; gap: 8px; }
+.mx-mass__head { font-weight: 600; margin: 0 0 4px; }
+.mx-mass__row { display: grid; grid-template-columns: 240px 1fr; gap: 10px; align-items: start; margin-bottom: 6px; }
+.mx-mass__comment { display: flex; flex-direction: column; gap: 4px; }
+.mx-batch__type { display: block; padding: 2px 6px; }
+.mx-batch__review { max-height: 190px; overflow: auto; margin: 0; padding-left: 18px; font-size: 12px; }
+.mx-batch__review li[data-verdict="refused"] { color: var(--red); }

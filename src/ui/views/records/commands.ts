@@ -114,7 +114,7 @@ export function recordCommands(app: App): Command[] {
         const impact = policy.restorable ? store.deleteImpact(def.key, ids) : { total: ids.length, counts: {}, hidden: {} };
         const first = store.table(def.key).get(ids[0]!);
         const lines = [ids.length === 1 && first
-          ? t('records.deleteOne', { item: def.label.toLowerCase(), title: recordTitle(def, first) })
+          ? t('records.deleteOne', { item: def.label.toLowerCase(), title: recordTitle(def, first, app.ws.store) })
           : t('records.deleteMany', { count: ids.length, items: def.labelPlural.toLowerCase() })];
         const more = impact.total - ids.length;
         if (more > 0) lines.push(t('records.deleteWith', { count: more }));

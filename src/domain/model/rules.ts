@@ -3,7 +3,7 @@
 // of derived fields. Plain functions of the record and of what they can read.
 import type { GestureInfo, Rec, Refusal } from './records';
 import type { Reader } from './reading';
-import type { EntityDef } from './schema';
+import type { EntityDef, FieldDef } from './schema';
 
 export interface WriteContext {
   entity: string;
@@ -16,6 +16,17 @@ export interface WriteContext {
   gesture: GestureInfo;
   /** Changes a field of the record being written. */
   set(field: string, value: unknown): void;
+}
+
+/** The writes a rule may entail: the same transaction, the same pipeline. */
+export interface RuleWriter extends Reader {
+  insert(entity: string, values: Record<string, unknown>): Rec;
+  update(entity: string, id: string, patch: Record<string, unknown>): Rec;
+  softDelete(entity: string, ids: string[]): unknown;
+}
+
+export interface AfterWriteContext extends Omit<WriteContext, 'set'> {
+  writer: RuleWriter;
 }
 
 export interface RecordContext {
@@ -34,11 +45,19 @@ export interface StoreRule {
   /** Entities the rule applies to; all when absent. */
   entity?: string | string[];
   onWrite?(ctx: WriteContext): Refusal | void;
+  /**
+   * What a write entails for OTHER records, in the same transaction (closing an item closes its
+   * sub-items): called once the record holds its derived fields and passed `onWrite`. What it
+   * writes goes through the same derivations, rules and constraints, and is undone with the gesture.
+   */
+  afterWrite?(ctx: AfterWriteContext): Refusal | void;
   onRemove?(ctx: RecordContext): Refusal | void;
+  /** What the removal of a record entails for others, in the same transaction (the next holder becomes the primary one). */
+  afterRemove?(ctx: RecordContext & { writer: RuleWriter }): Refusal | void;
   onSoftDelete?(ctx: RecordContext): Refusal | void;
   /** `restoring`: every record coming back in the same restoration. */
   onRestore?(ctx: RecordContext & { restoring: ReadonlyMap<string, Rec[]> }): Refusal | void;
 }
 
 /** A registered calculation of a derived field (FieldDef.derived). */
-export type Derivation = (rec: Rec, reader: Reader, def: EntityDef) => unknown;
+export type Derivation = (rec: Rec, reader: Reader, def: EntityDef, field: FieldDef) => unknown;

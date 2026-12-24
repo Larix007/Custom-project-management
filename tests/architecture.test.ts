@@ -39,9 +39,12 @@ const PACKAGES: Record<Ring, string[]> = {
  */
 const SHARED = {
   // `personal`: what each user arranges for himself (saved views, profiles, dashboards, formats), shared by every screen.
-  domain: ['model', 'util', 'data', 'lists', 'records', 'config', 'personal'],
+  // `work`: the work items, their types, lines and dependencies, which every planning screen builds on.
+  // `planning`: the date calculation, floats and baselines, which the schedule, Gantt and agenda screens build on.
+  // `checkpoints`: milestones and approval gates, whose blocking rule runs in every transaction of a workspace.
+  domain: ['model', 'util', 'data', 'lists', 'records', 'config', 'personal', 'work', 'planning', 'checkpoints'],
   // `tables`: the export of any table of the application (CSV, XLSX), shared by every screen that shows a grid.
-  application: ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'plugins', 'tables', 'personal'],
+  application: ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'plugins', 'tables', 'personal', 'work', 'planning', 'checkpoints'],
   views: ['records'],
 } as const;
 
@@ -54,6 +57,9 @@ const KERNEL: Record<string, string[]> = {
   'domain/records': ['model', 'util', 'data', 'lists'],
   'domain/config': ['model', 'util', 'data', 'lists'],
   'domain/personal': ['model', 'util', 'data', 'records'],
+  'domain/work': ['model', 'util', 'data', 'lists', 'records', 'config'],
+  'domain/planning': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
+  'domain/checkpoints': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
   'application/ports': [],
   'application/commands': ['ports'],
   'application/i18n': ['ports'],
@@ -61,6 +67,9 @@ const KERNEL: Record<string, string[]> = {
   'application/records': ['ports'],
   'application/config': ['ports', 'lists'],
   'application/plugins': ['ports', 'commands', 'config'],
+  'application/work': ['ports', 'commands', 'i18n', 'lists', 'records', 'config'],
+  'application/planning': ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'work'],
+  'application/checkpoints': ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'work'],
   'application/tables': ['ports'],
   'application/personal': ['ports', 'commands'],
 };

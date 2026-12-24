@@ -2,8 +2,10 @@
 // R-CFG-21, R-CFG-22): the gestures its removal policy allows, how a record is
 // named, the order of a new record, and the report of a gesture applied to a
 // whole selection. Pure rules: the gestures themselves are use cases.
+import type { Reader } from '../model/reading';
 import type { Rec, Refusal } from '../model/records';
 import type { EntityDef } from '../model/schema';
+import { effective } from '../data/effective';
 import { itemName } from '../data/schema-index';
 import { sameValue } from '../data/values';
 import { textOf } from '../util/text';
@@ -31,10 +33,15 @@ export function listPolicy(def: EntityDef): ListPolicy {
   };
 }
 
-/** How a record is named in a message: its title field, else its business key, else its id. */
-export function recordTitle(def: EntityDef, rec: Rec): string {
+/**
+ * How a record is named in a message: its title field, else its business key, else its id.
+ * With a reader, a field the record leaves empty gives what it inherits (the number of the
+ * part a line copies): the name the user reads in the lists.
+ */
+export function recordTitle(def: EntityDef, rec: Rec, reader?: Reader): string {
   const fields = def.titleField ? [def.titleField] : def.businessKey ?? [];
-  const title = fields.map((name) => textOf(rec[name])).filter((part) => part.length > 0).join(' / ');
+  const read = (name: string): unknown => (reader ? effective(reader, undefined, def.key, rec, name) : rec[name]);
+  const title = fields.map((name) => textOf(read(name))).filter((part) => part.length > 0).join(' / ');
   return title.length > 0 ? title : rec.id;
 }
 

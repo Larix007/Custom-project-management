@@ -1,0 +1,206 @@
+// Use case: Mass Update (R-SMX-68..75) - the same values written to every
+// record a selection of cells designates: lines, items or sub-items. The
+// plan is read first (what changes, what is created, closed, reopened), the
+// user confirms, and everything is written in ONE gesture.
+import { buildPlan, resolveSelection, type MassCell, type MassCellKind, type MassEntry, type MassPlan, type MassRecord, type MassSelection } from '../../domain/matrix/mass';
+import { matrixRefusal } from '../../domain/matrix/messages';
+import type { MassFamily, MassField } from '../../domain/matrix/options';
+import { cellKey } from '../../domain/matrix/rows';
+import { ok, refused, type GestureInfo, type Rec, type Result } from '../../domain/model/records';
+import { readField, type DraftContext } from '../../domain/records';
+import { parseDateEntry } from '../../domain/util/dates';
+import { clean, isBlank } from '../../domain/util/text';
+import { parseLeadTime } from '../../domain/work/dates';
+import { checkNewItem, checklistTitles } from '../../domain/work/items';
+import { lineLabel, statusContext, subItemsOf, typeName } from '../../domain/work/model';
+import { isClosed, reopenStatus, resolveStatus } from '../../domain/work/status';
+import { lineValues } from './edits';
+import type { MatrixModel } from './model';
+
+/** A selected cell, as the view names it. */
+export interface MassPick {
+  rowId: string;
+  kind: MassCellKind;
+  typeId?: string;
+  title?: string;
+  hidden?: boolean;
+}
+
+interface Target { entity: string; rec?: Rec; rowId: string; typeId?: string }
+
+/** R-SMX-68, R-SMX-69: the family of the selection and its records. */
+export function massSelection(model: MatrixModel, picks: readonly MassPick[]): MassSelection {
+  const cells: MassCell[] = picks.map((pick) => {
+    const hidden = pick.hidden === true;
+    if (pick.kind === 'item') {
+      const item = model.item(pick.rowId, pick.typeId ?? '');
+      return { rowId: pick.rowId, kind: pick.kind, key: cellKey(pick.rowId, pick.typeId ?? ''), id: item?.id ?? '', hidden };
+    }
+    if (pick.kind === 'subItem') {
+      const sub = model.subItem(pick.rowId, pick.typeId ?? '', pick.title ?? '');
+      return { rowId: pick.rowId, kind: pick.kind, key: sub?.id ?? `${cellKey(pick.rowId, pick.typeId ?? '')}|${pick.title}`, id: sub?.id ?? '', hidden };
+    }
+    return { rowId: pick.rowId, kind: pick.kind, key: pick.rowId, id: pick.kind === 'total' ? '' : pick.rowId, hidden };
+  });
+  return resolveSelection(cells, model.ctx.root);
+}
+
+const entityOf = (model: MatrixModel, family: MassFamily): string =>
+  family === 'line' ? model.ctx.level.entity : family === 'item' ? model.ctx.work.options.item.entity : model.ctx.work.options.subItems?.entity ?? '';
+
+/** R-SMX-70: the fields offered for a family, those the entity really has. */
+export function massFields(model: MatrixModel, family: MassFamily): MassField[] {
+  const def = model.ctx.work.reader.entityDef(entityOf(model, family));
+  return (model.ctx.options.mass[family] ?? []).filter((field) => def?.fields.some((candidate) => candidate.key === field.field));
+}
+
+/** The statuses a status field accepts, in the spelling of their list. */
+export function massChoices(model: MatrixModel, family: MassFamily, field: MassField): string[] {
+  const def = model.ctx.work.reader.entityDef(entityOf(model, family));
+  const list = def?.fields.find((candidate) => candidate.key === field.field)?.list;
+  return list ? model.ctx.work.lists.offered(list).map((value) => value.value) : [];
+}
+
+/** R-SMX-71: the value typed for a ticked field, read by the rule of its kind; a field of a line by the shared rule of its entity. */
+export function checkMassField(model: MatrixModel, family: MassFamily, field: MassField, typed: unknown, append: boolean, entry: DraftContext = {}): Result<unknown> {
+  const { work } = model.ctx;
+  const text = clean(typed);
+  const accepted = massChoices(model, family, field).join(', ');
+  switch (field.kind) {
+    case 'status': {
+      if (text === '') return refused(matrixRefusal('MX_MASS_STATUS_EMPTY', { field: field.caption, accepted }));
+      const def = work.reader.entityDef(entityOf(model, family));
+      const list = def?.fields.find((candidate) => candidate.key === field.field)?.list ?? work.options.statusList;
+      const status = resolveStatus({ lists: work.lists, list }, text);
+      return status === undefined ? refused(matrixRefusal('MX_MASS_STATUS_UNKNOWN', { field: field.caption, value: text, accepted })) : ok(status);
+    }
+    case 'date': {
+      if (text === '') return ok(null);
+      const date = parseDateEntry(text, { monthFirst: entry.monthFirst });
+      return date ? ok(date) : refused(matrixRefusal('MX_MASS_DATE', { field: field.caption, value: text }));
+    }
+    case 'lead': {
+      if (text === '') return ok(null);
+      const days = parseLeadTime(text, work.options.maxLeadTime);
+      return days === null ? refused(matrixRefusal('MX_LEAD_INVALID')) : ok(days);
+    }
+    case 'comment':
+      if (append && text === '') return refused(matrixRefusal('MX_MASS_APPEND_EMPTY', { field: field.caption }));
+      return ok(text === '' ? null : text);
+    default: {
+      const def = work.reader.entityDef(entityOf(model, family));
+      if (!def) return ok(text === '' ? null : text);
+      const read = readField(def, field.field, text, { lists: work.lists, ...entry });
+      return read.ok ? ok(read.value) : refused({ code: read.problem.code, message: read.problem.message, params: read.problem.params, field: field.field });
+    }
+  }
+}
+
+export interface MassDraft {
+  family: MassFamily;
+  entries: MassEntry[];
+  plan: MassPlan;
+  targets: Target[];
+}
+
+/** R-SMX-73, R-SMX-74: what the ticked values would write on the records of the selection. Reads only. */
+export function planMass(model: MatrixModel, selection: Extract<MassSelection, { ok: true }>, entries: readonly MassEntry[], createMissing: boolean): MassDraft {
+  const { work, level } = model.ctx;
+  const status = statusContext(work);
+  const fields = work.options.item.fields;
+  const sub = work.options.subItems;
+  const types = work.options.types;
+  const targets: Target[] = [];
+  const records: MassRecord[] = selection.records.map((cell) => {
+    const [, typeId = ''] = cell.key.split('|');
+    const held = (rec: Rec | undefined): unknown[] => entries.map((entry) => rec?.[entry.field.field] ?? null);
+    const line = { level, id: cell.rowId };
+    if (selection.family === 'line') {
+      const rec = work.reader.table(level.entity).get(cell.rowId);
+      const statusField = model.ctx.sheet.statusField;
+      targets.push({ entity: level.entity, rec, rowId: cell.rowId });
+      return { label: lineLabel(work, line), exists: rec !== undefined, held: held(rec), closed: statusField !== undefined && model.closedOf(rec?.[statusField]) !== null, openSubItems: 0, createProblem: '' };
+    }
+    if (selection.family === 'item') {
+      const rec = model.item(cell.rowId, typeId);
+      const type = types ? work.reader.table(types.entity).get(typeId) : undefined;
+      const row = work.reader.table(level.entity).get(cell.rowId);
+      targets.push({ entity: work.options.item.entity, rec, rowId: cell.rowId, typeId });
+      const open = rec
+        ? subItemsOf(work, rec.id).filter((child) => sub && !isClosed(status, child[sub.fields.status])).length
+        : checklistTitles(types?.fields.checklist ? type?.[types.fields.checklist] : '', types?.checklistSeparator).length;
+      const problem = rec || !row ? null : checkNewItem(work, { ...lineValues(model.ctx, row), ...(fields.type ? { [fields.type]: typeId } : {}) });
+      return {
+        label: `${lineLabel(work, line)} - ${typeName(work, type)}`, exists: rec !== undefined, held: held(rec), closed: rec !== undefined && isClosed(status, rec[fields.status]),
+        openSubItems: open, createProblem: problem?.message ?? '',
+      };
+    }
+    const rec = sub ? work.reader.table(sub.entity).get(cell.id) : undefined;
+    const parent = rec && sub ? work.reader.table(work.options.item.entity).get(clean(rec[sub.fields.parent])) : undefined;
+    targets.push({ entity: sub?.entity ?? '', rec, rowId: cell.rowId });
+    return {
+      label: `${lineLabel(work, line)} - ${sub ? clean(rec?.[sub.fields.title]) : ''}`, exists: rec !== undefined, held: held(rec), closed: rec !== undefined && sub !== undefined && isClosed(status, rec[sub.fields.status]),
+      openSubItems: 0, createProblem: '', parentClosed: parent !== undefined && isClosed(status, parent[fields.status]), parentId: parent?.id,
+    };
+  });
+  const plan = buildPlan(selection.family, entries, records, createMissing, model.today, { isClosing: (value) => isClosed(status, value), maxText: work.options.maxComments });
+  return { family: selection.family, entries: [...entries], plan, targets };
+}
+
+export interface MassOutcome { records: number; writes: number; created: number }
+
+// R-SMX-75: the order of the writes of one record: the date, the lead time, the status, the comment.
+const ORDER: Record<string, number> = { date: 0, lead: 1, status: 2, list: 3, text: 3, comment: 4 };
+
+/** R-SMX-75: writes a plan the user confirmed; one history entry. A record that vanished refuses the whole gesture. */
+export function applyMass(model: MatrixModel, draft: MassDraft, gesture: GestureInfo): Result<MassOutcome> {
+  const { work, level } = model.ctx;
+  const status = statusContext(work);
+  const fields = work.options.item.fields;
+  const sub = work.options.subItems;
+  const order = draft.entries.map((entry, at) => ({ entry, at })).sort((a, b) => (ORDER[a.entry.field.kind] ?? 3) - (ORDER[b.entry.field.kind] ?? 3));
+  return model.ctx.services.store.tryTx(gesture, (w) => {
+    for (const step of draft.plan.steps) {
+      const target = draft.targets[step.record - 1]!;
+      const written = order.filter(({ at }) => step.writes[at]);
+      if (step.create) {
+        const row = w.table(level.entity).get(target.rowId);
+        if (!row) throw w.refuse('MX_MASS_GONE', matrixRefusal('MX_MASS_GONE', { label: target.rowId }).message);
+        const values: Record<string, unknown> = { ...lineValues(model.ctx, row), ...(fields.type ? { [fields.type]: target.typeId } : {}) };
+        for (const { entry, at } of written) values[entry.field.field] = step.values[at];
+        w.insert(target.entity, values);
+        continue;
+      }
+      const rec = target.rec ? w.table(target.entity).get(target.rec.id) : undefined;
+      if (!rec || w.isHidden(target.entity, rec.id)) {
+        const gone = matrixRefusal('MX_MASS_GONE', { label: target.rec?.id ?? target.rowId });
+        throw w.refuse(gone.code, gone.message, { params: gone.params });
+      }
+      let closing = false;
+      let opens = false;
+      for (const { entry, at } of written) {
+        const value = step.values[at];
+        const patch: Record<string, unknown> = { [entry.field.field]: value };
+        if (entry.field.kind === 'status') closing = isClosed(status, value);
+        if (draft.family === 'subItem' && sub) {
+          // R-SMX-74: a date reopens a closed sub-item, unless a closing status is written with it.
+          const willClose = draft.entries.some((other, index) => other.field.kind === 'status' && step.writes[index] && isClosed(status, step.values[index]));
+          if (entry.field.kind === 'date' && !isBlank(value) && !willClose) {
+            opens = true;
+            if (isClosed(status, rec[sub.fields.status])) patch[sub.fields.status] = reopenStatus(status);
+          }
+          if (entry.field.kind === 'status' && !closing) opens = true;
+          // R-SMX-50 (Smx_Write.TaskEntry): a closing status, a cancellation too, stamps the completion date left empty.
+          if (entry.field.kind === 'status' && closing && sub.fields.completedOn && isBlank(rec[sub.fields.completedOn])) patch[sub.fields.completedOn] = model.today;
+        }
+        w.update(target.entity, rec.id, patch);
+      }
+      if (draft.family === 'subItem' && sub && opens) {
+        // A sub-item that lives again reopens its closed item.
+        const parent = w.table(work.options.item.entity).get(clean(rec[sub.fields.parent]));
+        if (parent && isClosed(status, parent[fields.status])) w.update(work.options.item.entity, parent.id, { [fields.status]: reopenStatus(status) });
+      }
+    }
+    return { records: draft.plan.counts.records, writes: draft.plan.counts.writes, created: draft.plan.counts.created };
+  });
+}
