@@ -8,6 +8,7 @@ import { monthLabel } from '../../domain/budget/periods';
 import type { Rec, Refusal } from '../../domain/model/records';
 import type { MonthKey } from '../../domain/util/dates';
 import { clean, textOf } from '../../domain/util/text';
+import { lineLabel } from '../../domain/work/model';
 import type { Writer } from '../ports/store';
 import type { BudgetContext, BudgetServices } from './context';
 import { dimensionLabel, monthOf } from './ledger';
@@ -93,8 +94,23 @@ export function corrections(ctx: BudgetContext, projectId: string, cell?: { entr
   return recs.map((rec) => lineOfRec(ctx, rec)).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0));
 }
 
+const stampOf = (line: CorrectionLine): string => (line.on.length >= 16 ? `${line.on.slice(0, 10)} ${line.on.slice(11, 16)}` : '(no date)');
+
 /** "2026-12-03 14:05  Ana  90.00 -> 95.00  (reason)". */
 export function correctionText(line: CorrectionLine): string {
-  const stamp = line.on.length >= 16 ? `${line.on.slice(0, 10)} ${line.on.slice(11, 16)}` : '(no date)';
-  return `${stamp}  ${line.by}  ${amountText(line.old)} -> ${amountText(line.next)}  (${line.reason})`;
+  return `${stampOf(line)}  ${line.by}  ${amountText(line.old)} -> ${amountText(line.next)}  (${line.reason})`;
+}
+
+/** F-BUD-21 (Dom_ActualCorrection.ProjectListText): a correction in the journal of its project: when, who, the month and the line, then the amounts and the reason. */
+export function projectCorrectionText(line: CorrectionLine, names?: readonly string[]): string {
+  return `${stampOf(line)}  ${line.by}  ${monthLabel(line.month, names)}  ${line.line}\n    ${amountText(line.old)} -> ${amountText(line.next)}  (${line.reason})`;
+}
+
+/** F-BUD-21: what the window of the journal of a project shows: its heading, then every correction, a blank line between two. */
+export function projectJournal(services: BudgetServices, ctx: BudgetContext, projectId: string, names?: readonly string[]): { title: string; text: string } {
+  const lines = corrections(ctx, projectId);
+  const root = ctx.work?.levels[0];
+  const heading = services.i18n.t('budget.corrections.heading', { project: root && ctx.work ? lineLabel(ctx.work, { level: root, id: projectId }) : projectId, count: lines.length });
+  const body = lines.length === 0 ? services.i18n.t('budget.corrections.noneProject') : lines.map((line) => projectCorrectionText(line, names)).join('\n\n');
+  return { title: services.i18n.t('budget.corrections.project'), text: `${heading}\n\n${body}` };
 }

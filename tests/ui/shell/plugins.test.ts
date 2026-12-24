@@ -7,6 +7,7 @@ import { createShellPlugins, pageOf, type PageProps, type Register } from '../..
 import { register as registerShell } from '../../../src/ui/shell/register';
 import type { Route } from '../../../src/ui/shell/routing';
 import { register as registerAgenda } from '../../../src/ui/views/agenda/register';
+import { register as registerBudget } from '../../../src/ui/views/budget/register';
 import { register as registerCheckpoints } from '../../../src/ui/views/checkpoints/register';
 import { register as registerConfiguration } from '../../../src/ui/views/configuration/register';
 import { register as registerDashboard } from '../../../src/ui/views/dashboard/register';
@@ -18,6 +19,7 @@ import { register as registerProjects } from '../../../src/ui/views/projects/reg
 import { register as registerRecords } from '../../../src/ui/views/records/register';
 import { register as registerSettings } from '../../../src/ui/views/settings/register';
 import { register as registerTemplates } from '../../../src/ui/views/templates/register';
+import { register as registerVariance } from '../../../src/ui/views/variance/register';
 
 function plugged(...features: Register[]) {
   const plugins = createShellPlugins();
@@ -77,7 +79,9 @@ describe('what the features plug in', () => {
     // Adapted with the Schedule lot: the packs declare views of the kind "matrix", drawn by the matrix feature.
     // Adapted with the project views lot: the kinds "tree" and "wbs" are drawn by the outline feature, "dashboard" by the dashboards.
     // Adapted with the Gantt lot: the kind "gantt" is drawn by the gantt feature.
-    const plugins = plugged(registerRecords, registerMatrix, registerOutline, registerDashboard, registerCheckpoints, registerAgenda, registerGantt);
+    // Adapted with the Budget lot: the kind "pivot" is drawn by the budget feature.
+    // Adapted with the variance lot: the kind "report" is drawn by the variance feature.
+    const plugins = plugged(registerRecords, registerMatrix, registerOutline, registerDashboard, registerCheckpoints, registerAgenda, registerGantt, registerBudget, registerVariance);
     const kinds = new Set([...GENERIC_PACK.views, ...trackerPack.views].map((view) => view.kind));
     expect([...kinds].filter((kind) => !plugins.views.has(kind))).toEqual([]);
   });

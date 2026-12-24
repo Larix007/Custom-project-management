@@ -1,0 +1,41 @@
+/* The pivot view: a bar, the banners, the notice and the summary of filters over the shared grid. */
+.pivot { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; }
+.pivot__bar { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
+.pivot__bar .pivot__end { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pivot__period { display: inline-flex; align-items: center; gap: 2px; }
+.pivot__banner { flex: none; padding: 6px 10px; border-radius: var(--radius-control); background: var(--orange-tint); color: var(--orange-dark); font-weight: 600; font-size: 13px; white-space: pre-wrap; }
+.pivot__notice { color: var(--text-2); font-size: 12px; flex: none; }
+.pivot__summary { color: var(--muted); font-size: 12px; flex: none; }
+.pivot__summary > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pivot__grid { flex: 1 1 auto; min-height: 260px; display: flex; flex-direction: column; }
+.pivot-label { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.pivot-label__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pivot-fold { width: 18px; height: 18px; flex: none; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; line-height: 1; border-radius: 4px; }
+.pivot-fold:hover, .pivot-fold:focus-visible { background: var(--line-soft); color: var(--ink); }
+.pivot-fold--none { display: inline-block; cursor: default; }
+/* C-BUD-46: what the colours say, in both themes: a subtotal is cream, a total grey, a cell that takes an amount blue, a month off the total typed yellow and bold (never by the colour alone: the grid says why a cell is locked, the notice names the months off). */
+.pivot { --pivot-subtotal: #faf3e0; --pivot-off: #ffffcc; --pivot-off-text: #706d00; }
+:root[data-theme="dark"] .pivot { --pivot-subtotal: #322c1a; --pivot-off: #4a4712; --pivot-off-text: #f1ec9a; }
+.pivot-row--rollup > td { background: var(--pivot-subtotal); font-weight: 600; }
+.pivot-row--total > td, .pivot-row--grouped > td { background: var(--fill); font-weight: 600; }
+.pivot-row--structure > td { font-weight: 600; }
+.pivot-row--own > td { font-style: italic; }
+.pivot-cell--entry { background: var(--accent-tint); }
+/* C-BUD-47: a negative amount in red; its sign says it too. */
+.pivot-cell--negative { color: var(--red-dark); }
+/* A cell another feature marks (a total typed that drifted from what the lines add up to). */
+.pivot-cell--marked, .pivot-row > td.pivot-cell--marked { background: var(--pivot-off); color: var(--pivot-off-text); font-weight: 700; }
+.pivot-problem { display: block; color: var(--red-dark); margin: 4px 0 0; white-space: pre-wrap; }
+.pivot-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pivot-filters__group { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 10px; margin: 0; min-width: 0; }
+.pivot-filters__group legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
+.pivot-filters__field { display: block; margin-bottom: 6px; }
+.pivot-filters__check { display: block; padding: 2px 0; }
+.pivot-filters__list { max-height: 180px; overflow: auto; margin-top: 4px; }
+.pivot-list { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.pivot-list__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pivot-list__table th { position: sticky; top: 0; background: var(--surface); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.pivot-list__table td { padding: 3px 8px; border-bottom: 1px solid var(--line-soft); }
+.pivot-list__row { cursor: pointer; }
+.pivot-list__row--on > td { background: var(--accent-tint); }
+.pivot-list__amount { text-align: right; font-variant-numeric: tabular-nums; }

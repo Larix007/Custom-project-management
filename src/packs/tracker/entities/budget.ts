@@ -26,7 +26,8 @@ export const budgetEntry: EntityDef = {
     ],
     scope: 'all',
     ignoreEmpty: false,
-    where: [{ field: 'entryType', op: 'ne', value: 'ACTUAL' }],
+    // An adjustment is one per total typed (its scope tells them apart): the gestures keep it so (Bud_Adjustments rewrites the first, deletes the others).
+    where: [{ field: 'entryType', op: 'ne', value: 'ACTUAL' }, { field: 'sourceType', op: 'ne', value: 'ADJUSTMENT' }],
   }],
   parent: [
     { entity: 'project', field: 'project' },

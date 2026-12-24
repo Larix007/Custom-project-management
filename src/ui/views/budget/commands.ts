@@ -3,6 +3,7 @@
 // orders and the materialised copy of the computed scenario. Any screen
 // offers them by their id (a menu of the pack, the palette, a toolbar).
 import { budgetContext } from '../../../application/budget/context';
+import { projectJournal } from '../../../application/budget/corrections';
 import { materializeForecast } from '../../../application/budget/export';
 import { checkOrders, fixOrderAmounts } from '../../../application/budget/orders';
 import { closeMonth, monthOffered, periodQuestion } from '../../../application/budget/periods';
@@ -39,6 +40,18 @@ export function budgetCommands(app: App): Command[] {
       id: 'budget.currencies', label: () => app.t('budget.currency.title'), writes: false, group: 'budget',
       enabled: () => (ctx()?.options.currencies ? true : off('budget.currency.title')),
       run: () => budgetDialogs.set({ currencies: true }),
+    },
+    {
+      // F-BUD-21: the journal of the corrections of the project, read-only: every line, the deleted ones too, the most recent first.
+      id: 'budget.corrections', label: () => app.t('budget.corrections.project'), writes: false, group: 'budget',
+      enabled: (c) => (ctx()?.options.corrections && (c.project ?? app.currentProject()) ? true : off('budget.corrections.project')),
+      run: (c) => {
+        const live = ctx();
+        const projectId = c.project ?? app.currentProject();
+        if (!live || !projectId) return;
+        const journal = projectJournal(servicesOf(app), live, projectId);
+        app.notifier.report(journal.title, journal.text);
+      },
     },
     {
       // R-BUD-89: Check Orders: every order whose amount differs from its lines, and the fix proposed.

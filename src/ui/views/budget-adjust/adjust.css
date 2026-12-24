@@ -1,0 +1,7 @@
+/* The windows of the adjustments: notes that keep their line breaks, a table of the totals typed, the drift. */
+.adjust-note { white-space: pre-line; margin: 0; }
+.adjust-drift { white-space: pre-line; margin: 0; padding: var(--space-2, 8px) var(--space-3, 12px); border-left: 3px solid var(--color-warning, #b45309); background: var(--color-warning-soft, rgba(180, 83, 9, 0.08)); }
+.adjust-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm, 0.875rem); }
+.adjust-table th, .adjust-table td { text-align: left; padding: var(--space-1, 4px) var(--space-2, 8px); border-bottom: 1px solid var(--color-border, #d4d4d8); vertical-align: top; }
+.adjust-table .adjust-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adjust-row--off .adjust-num[data-testid='adjust-drift'] { color: var(--color-warning, #b45309); font-weight: 600; }

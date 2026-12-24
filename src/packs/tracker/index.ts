@@ -7,6 +7,7 @@ import type { ConfigPack, PackUpdate } from '../../domain/model/pack';
 import { entities, levels } from './entities';
 import { agendaFeature, agendaLabels } from './features/agenda';
 import { budgetFeature, budgetLabels } from './features/budget';
+import { budgetViewLabels, budgetViews } from './features/budget-view';
 import { checkpointsFeature, checkpointViews } from './features/checkpoints';
 import { checkpointLabels } from './features/checkpoints-messages';
 import { templateGuideFeature, templateLabels } from './features/templates';
@@ -16,6 +17,9 @@ import { outlineFeature, outlineViews, overviewFeature, projectDashboard } from 
 import { planningFeature } from './features/planning';
 import { planningLabels } from './features/planning-messages';
 import { workFeature } from './features/work';
+import { adjustLabels } from './features/budget-adjust';
+import { versionLabels } from './features/budget-versions';
+import { varianceFeature, varianceLabels, varianceViews } from './features/variance';
 import { labels } from './labels';
 import { lists } from './lists';
 import { seeds, typeRenames } from './seeds';
@@ -53,18 +57,18 @@ export const trackerPack: ConfigPack = {
   id: TRACKER_PACK_ID,
   version: 1,
   locale: 'en',
-  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels },
+  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels },
   entities,
   levels,
   lists,
   settings,
   seeds,
-  views: [...matrixViews, ...ganttViews, ...checkpointViews, ...outlineViews],
+  views: [...matrixViews, ...ganttViews, ...checkpointViews, ...outlineViews, ...budgetViews, ...varianceViews],
   importProfiles: [],
   updates: [deliveredNames],
   features: {
     work: workFeature, matrix: matrixFeature, planning: planningFeature, gantt: ganttFeature, checkpoints: checkpointsFeature, agenda: agendaFeature, templateGuide: templateGuideFeature,
-    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard }, budget: budgetFeature,
+    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard }, budget: budgetFeature, variance: varianceFeature,
   },
 };
 

@@ -22,6 +22,8 @@ export interface LedgerEntry {
   order?: string;
   /** The entry of a deleted item or line: neither shown nor summed, still in the way (R-BUD-15). */
   hidden?: boolean;
+  /** Set on an adjustment row: the one of the total of the computed scenario, or of a subtotal (R-BUD-47, R-BUD-53). */
+  adjustment?: 'total' | 'group';
 }
 
 const held = (entry: Pick<LedgerEntry, 'dims'>, dimension: LedgerDimension): string => clean(entry.dims[dimension.key]);

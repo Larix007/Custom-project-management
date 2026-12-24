@@ -58,6 +58,8 @@ try {
   const command = async (typed, id) => {
     await page.keyboard.press('Control+K');
     await page.waitForSelector(testId('palette'));
+    // The keys go to the field of the palette, never to the control that had the focus behind it.
+    await page.waitForFunction((field) => document.activeElement?.matches(field) === true, testId('palette-input'));
     await page.keyboard.type(typed);
     await page.click(`[data-palette-id="command:${id}"]`);
   };
@@ -251,6 +253,18 @@ try {
   await page.waitForSelector(`${testId('gantt-grid')} th[data-column="markers"], ${testId('gantt-grid')} [data-column="state"]`);
   await page.click(testId('gantt-table'));
   await page.waitForSelector(TIME);
+  // The button just clicked keeps the focus. Ctrl K hands it to the field of the palette as it shows, before the
+  // next key: a space typed at once ("Image SVG") must never press the button behind and bring the table back.
+  const focusAfterCtrlK = await page.evaluate(async ([button, palette]) => {
+    document.querySelector(button).focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }));
+    await new Promise((done) => setTimeout(done, 0));
+    return document.querySelector(palette) === null ? 'no palette' : document.activeElement?.getAttribute('data-testid') ?? '';
+  }, [testId('gantt-table'), testId('palette')]);
+  check(focusAfterCtrlK === 'palette-input', `right after Ctrl K the focus is on "${focusAfterCtrlK}", not in the field of the palette`);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(testId('palette'), { state: 'detached' });
+  check((await count(TIME)) === 1, 'opening and closing the palette changed the chart');
   const [download] = await Promise.all([page.waitForEvent('download'), command('Image SVG', 'gantt.export.svg')]);
   const svgFile = join(work, 'gantt.svg');
   await download.saveAs(svgFile);
@@ -387,8 +401,20 @@ try {
   await page.waitForSelector(testId('project-page'));
   const tracker = await page.evaluate(() => location.hash.split('/').slice(0, 3).join('/'));
   await page.evaluate(() => { location.hash = '#/settings/records/part'; });
-  await page.click(testId('records-add'));
-  await page.fill('#form-part-number', '0332417130');
+  await page.waitForSelector(testId('records-add'));
+  // What is typed as soon as the form shows stays: the form never starts again from its defaults once it is drawn.
+  const typedAtOnce = await page.evaluate(async (add) => {
+    document.querySelector(add).click();
+    await new Promise((done) => setTimeout(done, 0));
+    const field = document.querySelector('#form-part-number');
+    if (!field) return null;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '0332417130');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((done) => setTimeout(done, 300));
+    return document.querySelector('#form-part-number')?.value ?? null;
+  }, testId('records-add'));
+  if (typedAtOnce === null) await page.fill('#form-part-number', '0332417130');
+  else check(typedAtOnce === '0332417130', `the Part Number typed as the form showed was lost: the field holds "${typedAtOnce}"`);
   await page.fill('#form-part-description', 'Bracket');
   await page.click(testId('form-submit'));
   await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);

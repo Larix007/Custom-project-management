@@ -208,6 +208,24 @@ describe('the currencies (R-DAT-51..57, R-VAR-49..60)', () => {
     chooseDisplayCurrency(f.services, f.project.id, 'USD');
     expect(displayCurrency(f.services, f.project.id)).toMatchObject({ shown: 'USD', converted: false });
   });
+
+  it('R-VAR-59 (Dom_Currency.ConvertedEntries) each entry is converted on its own to the cent, half to even, THEN added up: the total is the sum of what the cells show', () => {
+    // 1 USD = 0.5 CAD. 0.01 -> 0.005 -> 0.00; 0.03 -> 0.015 -> 0.02; 0.05 -> 0.025 -> 0.02; 2.25 -> 1.125 -> 1.12 (VBA Round: to the even cent).
+    setRate(f.services, 'CAD', '2');
+    const typed: [string, string][] = [['TOOLING', '0.01'], ['QUALITY', '0.03'], ['OTHER', '0.05'], ['ENGINEERING', '2.25']];
+    for (const [category, amount] of typed) expect(saveEntry(f.services, f.step(M(2026, 12), amount, { type: 'MANAGED', category }), { label: 'Budget Entry' }).kind).toBe('written');
+    expect(chooseDisplayCurrency(f.services, f.project.id, 'CAD').ok).toBe(true);
+    expect(displayCurrency(f.services, f.project.id)).toMatchObject({ converted: true, factorText: '0.5' });
+    const grid = budgetGrid(f.services, { project: f.project.id, scenarios: ['ACTUAL'], from: M(2026, 11), to: M(2026, 12), total: true })!;
+    const leaves = grid.rows.filter((row) => row.role === 'direct');
+    expect(leaves.map((row) => row.amounts.total).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 2, 2, 112]);
+    // 2.34 converted as one amount would show 1.17: the total adds up the cells, 1.16.
+    expect(grid.rows[0]).toMatchObject({ role: 'total' });
+    expect(grid.rows[0]!.amounts.total).toBe(116);
+    // The entries themselves are untouched: back in USD the total is 2.34.
+    chooseDisplayCurrency(f.services, f.project.id, 'USD');
+    expect(budgetGrid(f.services, { project: f.project.id, scenarios: ['ACTUAL'], from: M(2026, 11), to: M(2026, 12), total: true })!.rows[0]!.amounts.total).toBe(234);
+  });
 });
 
 describe('the periods of the actuals (R-BUD-21..24)', () => {

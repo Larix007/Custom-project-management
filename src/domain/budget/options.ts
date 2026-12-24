@@ -121,7 +121,41 @@ export interface BudgetOptions {
   orders?: OrderOptions;
   /** The rows of the budget grid and of the variance report. */
   tree?: TreeOptions;
+  /** The totals and subtotals typed over what the lines add up (the difference is held by an adjustment row of the ledger). */
+  adjustments?: AdjustmentOptions;
 }
+
+/**
+ * The adjustments: rows of the ledger whose source has `sourceRole`. They
+ * need ledger.fields.source, sourceReference (their scope), comments (their
+ * reason) and target (the total typed).
+ */
+export interface AdjustmentOptions {
+  /** The role, in ledger.sourceList, of the source of an adjustment row. */
+  sourceRole: string;
+  /** The 'value' dimension an adjustment is typed under (Tracker: the Budget Type); none = one adjustment per month. */
+  type?: string;
+  /** The role of the value of that dimension taken when the cell does not tell which one (reserved: never typed on an entry). */
+  unknownRole?: string;
+  /** The 'value' dimension whose reserved value holds the adjustments typed above the categories. */
+  category?: string;
+  /** The role of that reserved value. */
+  adjustmentRole?: string;
+  /** What ledger.fields.sourceReference holds: every type together, a subtotal, a total of the project (a value of `type` is the scope of that type). */
+  scopes: { all: string; group: string; total: string };
+  /** The fields that keep who typed the total, and when. */
+  fields?: { updatedBy?: string; updatedOn?: string };
+  /** How the journal of corrections names the adjustment of a subtotal and of a total (in the place of the work item). */
+  journalKeys?: { group: string; total: string };
+  /** How many adjustments off target a notice names (4 by default). */
+  offTargetShown?: number;
+}
+
+/** The place, in the rows of a grid, of the adjustment of a subtotal (after every item of its level) and of the totals of the project (after every line). */
+export const ADJUSTMENT_LEAF = '~ADJUSTMENT';
+export const TOTAL_LINE = '#TOTAL';
+/** The place of the adjustments of the computed total: beside the lines, after every one of them, under none (Dom_BudgetRows: "last, one ADJUSTMENT line per budget type"). Never stored. */
+export const ADJUSTMENTS_LINE = '~TOTAL';
 
 export interface TreeOptions {
   /** The dimensions the rows are grouped by, outermost first (the keys of the ledger dimensions). */

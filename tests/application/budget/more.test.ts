@@ -2,7 +2,7 @@
 // corrections and the warnings that never block, on a Tracker workspace.
 // Oracles: Tst_Budget.bas (TestSuggestCategory, TestKeys), Tst_ActualCorrection.bas, Tst_LevelConvert.bas (DeleteWarning).
 import { beforeEach, describe, expect, it } from 'vitest';
-import { corrections, correctionText } from '../../../src/application/budget/corrections';
+import { corrections, correctionText, projectCorrectionText, projectJournal } from '../../../src/application/budget/corrections';
 import { saveEntry } from '../../../src/application/budget/entries';
 import { defaultCurrency, projectCurrency, projectForecast, retainedValue } from '../../../src/application/budget/forecast';
 import { budgetGrid } from '../../../src/application/budget/grid';
@@ -71,6 +71,31 @@ describe('the journal of the corrections and the warnings (R-BUD-26, R-SCH-62)',
     expect(correctionText(all[1]!)).toBe('2026-12-11 10:00  Ana  90.00 -> 95.00  (late invoice)');
     expect(corrections(f.ctx(), f.project.id, { entry: { scenario: 'ACTUAL', dims: { ...dims, line: '', item: '' } }, month: M(2026, 11) })).toHaveLength(2);
     expect(corrections(f.ctx(), f.project.id, { entry: { scenario: 'ACTUAL', dims: { ...dims, line: '', item: '' } }, month: M(2026, 10) })).toEqual([]);
+  });
+
+  it('F-BUD-21 (Tst_ActualCorrection.TestProjectList) the journal of a project, read-only: its heading, every correction with its month and its line, the most recent first, a blank line between two; none recorded is said', () => {
+    expect(projectJournal(f.services, f.ctx(), f.project.id)).toEqual({
+      title: 'Corrections of the Actuals',
+      text: 'Project P-100: 0 correction(s) of a closed month, every line (deleted ones too), the most recent first.\n\nNo correction of a closed month was recorded for this project.',
+    });
+    const dims = { type: 'MANAGED', category: 'TOOLING' };
+    saveEntry(f.services, f.step(M(2026, 11), '90', dims), { label: 'Entry' });
+    expect(closeMonth(f.services, 'Close Month').ok).toBe(true);
+    f.setToday('2026-12-11');
+    saveEntry(f.services, f.step(M(2026, 11), '1095.5', dims), { label: 'Entry' }, { reason: 'late invoice' });
+    f.setToday('2026-12-12');
+    saveEntry(f.services, f.step(M(2026, 11), '', dims), { label: 'Entry' }, { reason: 'booked twice' });
+    const journal = projectJournal(f.services, f.ctx(), f.project.id);
+    expect(journal.text.split('\n')).toEqual([
+      'Project P-100: 2 correction(s) of a closed month, every line (deleted ones too), the most recent first.',
+      '',
+      '2026-12-12 10:00  Ana  Nov 2026  MANAGED | TOOLING',
+      '    1,095.50 -> (none)  (booked twice)',
+      '',
+      '2026-12-11 10:00  Ana  Nov 2026  MANAGED | TOOLING',
+      '    90.00 -> 1,095.50  (late invoice)',
+    ]);
+    expect(projectCorrectionText({ ...corrections(f.ctx(), f.project.id)[0]!, on: '' })).toMatch(/^\(no date\) {2}Ana {2}Nov 2026/);
   });
 
   it('R-SCH-62 deleting activities that hold a budget is warned about, never blocked; a warning is said once per key and session (DeleteWarning)', () => {

@@ -3,7 +3,7 @@
 // the Tracker (R-APP-68): every error listed together, the entries kept after
 // a refusal, the key locked in edit mode, the same layout in read-only.
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Rec } from '../../../domain/model/records';
 import type { EntityDef, FieldDef } from '../../../domain/model/schema';
 import type { ListService } from '../../../application/ports/services';
@@ -66,8 +66,12 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
   const summary = useRef<HTMLDivElement>(null);
   const dirty = isDirty(start, draft);
 
-  // Another record, or the same one written elsewhere: the form starts again from it.
-  useEffect(() => {
+  // Another record, or the same one written elsewhere: the form starts again from it. Never when it has just
+  // been shown: what is typed right after it appears (before the first paint is over) must stay.
+  const startedFrom = useRef(start);
+  useLayoutEffect(() => {
+    if (startedFrom.current === start) return;
+    startedFrom.current = start;
     setDraft(start);
     setProblems([]);
   }, [start]);

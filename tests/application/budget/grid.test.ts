@@ -5,10 +5,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { addCurrency } from '../../../src/application/budget/currencies';
 import { saveEntry } from '../../../src/application/budget/entries';
 import { budgetGrid, cellState, type BudgetGrid, type GridRow } from '../../../src/application/budget/grid';
-import { citedOrderWarning, orderImpact } from '../../../src/application/budget/order-report';
+import { citedOrderWarning, orderImpact, orderImpacts } from '../../../src/application/budget/order-report';
 import { checkOrders, fixOrderAmounts, ordersCovering } from '../../../src/application/budget/orders';
 import { closeMonth } from '../../../src/application/budget/periods';
 import { projectEvents } from '../../../src/application/work/events';
+import { effective } from '../../../src/domain/data/effective';
 import type { Rec } from '../../../src/domain/model/records';
 import { budgetFixture, M, type BudgetFixture } from './support';
 
@@ -51,6 +52,21 @@ describe('the rows and the columns of the budget (R-BUD-63..69)', () => {
     const cut = grid(['FORECAST'], { depth: 1 });
     expect(labels(cut.rows)).toEqual(['total:TOTAL PROJECT', 'rollup:P/N 0332417130', 'rollup:P/N 0332417131']);
     expect(cut.rows[1]!.amounts.total).toBe(15000);
+  });
+
+  it('R-BUD-67 the activities of a line follow their names, upper case compared byte by byte, whatever their identifiers (Dom_BudgetRows.ChildKeys)', async () => {
+    // Created in every order, each time in a new workspace: the identifiers are random, the rows must not follow them.
+    const names: string[][] = [];
+    for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0], [2, 0, 1], [0, 2, 1], [1, 0, 2]]) {
+      f = await budgetFixture('2026-11-10');
+      const made = order.map((n) => f.activity({ transition: f.x1.id, type: type(n), forecastedTotalCost: 100 + n, forecastedCompletionDate: '2026-12-20', leadTime: 0 }));
+      const rows = grid(['FORECAST']).rows.filter((row) => row.role === 'direct' && row.depth === 4);
+      names.push(rows.map((row) => row.label));
+      expect(rows.map((row) => row.amounts.total)).toEqual(rows.map((row) => 100 + [0, 1, 2].find((n) => made[order.indexOf(n)]!.id === row.entries[0]!.entry.dims.item)!));
+    }
+    const sorted = [...names[0]!].sort((a, b) => (a.toUpperCase() < b.toUpperCase() ? -1 : a.toUpperCase() > b.toUpperCase() ? 1 : 0));
+    expect(names[0]).toHaveLength(3);
+    for (const found of names) expect(found).toEqual(sorted);
   });
 
   it('R-BUD-67, R-BUD-68 the typed entries: Project level first, budget types in their order, a "Not broken down" child for what a parent holds itself', () => {
@@ -139,6 +155,17 @@ describe('purchase orders (R-BUD-85..91)', () => {
     expect(ordersCovering(f.ctx(), f.x1.id)).toBeNull();
   });
 
+  it('C-BUD-37 a new order: status OPEN, amount 0, the currency of its project (USD when the project names none); a currency given is kept', () => {
+    addCurrency(f.services, 'CAD', '1.25');
+    const plain = order();
+    expect([plain.currency, effective(f.ws.store, f.ws.settings, 'purchaseOrder', plain, 'status'), effective(f.ws.store, f.ws.settings, 'purchaseOrder', plain, 'amount')]).toEqual(['USD', 'OPEN', 0]);
+    f.ws.store.tx({ label: 'x' }, (w) => { w.update('project', f.project.id, { budgetCurrency: 'CAD' }); });
+    expect(insert('purchaseOrder', { number: 'PO2', project: f.project.id, supplier: plain.supplier }).currency).toBe('CAD');
+    expect(insert('purchaseOrder', { number: 'PO3', project: f.project.id, supplier: plain.supplier, currency: 'USD' }).currency).toBe('USD');
+    // An order that exists keeps its currency when its project changes its own.
+    expect(f.get('purchaseOrder', plain.id).currency).toBe('USD');
+  });
+
   it('R-BUD-88, R-BUD-91 the entries keep the number they cite: the report after a change, the word about another currency', () => {
     addCurrency(f.services, 'CAD', '1.25'); // seeded by the pack, or added here
     const po = order({ currency: 'CAD', amount: 10000 });
@@ -154,6 +181,15 @@ describe('purchase orders (R-BUD-85..91)', () => {
       'This order is cancelled.\nAmount: 100.00 -> 250.00 CAD\n\n1 budget entry(ies) of project P-100 cite this number, for 50.00.\n\n'
       + 'None was changed: the link is a number in text, not a calculated amount.');
     expect(orderImpact(f.services, before, before)).toBe('');
+    // R-BUD-88: the screens say it for the gesture that changed the order, never for its undo; an order nothing cites says nothing.
+    const said: string[] = [];
+    const off = f.ws.store.subscribe((change) => { said.push(...orderImpacts(f.services, change)); });
+    f.ws.store.tx({ label: 'Order' }, (w) => { w.update('purchaseOrder', po.id, { amount: 30000 }); });
+    expect(said).toEqual(['Amount: 250.00 -> 300.00 CAD\n\n1 budget entry(ies) of project P-100 cite this number, for 50.00.\n\nNone was changed: the link is a number in text, not a calculated amount.']);
+    f.ws.store.undo();
+    f.ws.store.tx({ label: 'Order' }, (w) => { w.update('purchaseOrder', po.id, { description: 'Tooling, second batch' }); });
+    off();
+    expect(said).toHaveLength(1);
     // The order deleted, the entry keeps its number.
     f.ws.store.tx({ label: 'Delete' }, (w) => { w.remove('purchaseOrder', po.id); });
     expect(f.entries()[0]!.poNumber).toBe('po1');

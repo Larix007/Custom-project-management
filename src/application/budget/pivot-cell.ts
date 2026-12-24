@@ -1,0 +1,169 @@
+// What is opened from a cell of a pivot view (Tracker Bmx_CellList,
+// Bud_EntryForm, Dom_BudgetCell; F-BUD-14, F-BUD-15, F-BUD-25, R-BUD-18,
+// R-BUD-46, R-BUD-78): the list of what the cell adds up (each line opens
+// its source record), the entries a typed cell holds (the form edits one at
+// a time), and the entry form itself: an entry changed in place, moved to
+// another line or month, or deleted — through the plan of the ledger.
+import { leavesScope } from '../../domain/budget/actuals';
+import { businessKey, type LedgerEntry } from '../../domain/budget/entries';
+import { monthLabel } from '../../domain/budget/periods';
+import { openAction, type OpenAction } from '../../domain/budget/pivot-cells';
+import { cellContributions, withIdleItems } from '../../domain/budget/pivot-list';
+import type { Cents } from '../../domain/util/money';
+import { clean, textOf } from '../../domain/util/text';
+import type { BudgetContext, BudgetServices } from './context';
+import { applyPlan, type EntryAnswers, type EntryStep, type PlanOptions, type PlanOutcome } from './entries';
+import { kindOfItem } from './forecast';
+import { dimensionEntity, dimensionLabel, natureOf, projectEntries, type StoredEntry } from './ledger';
+import { pivotCell, type PivotModel, type PivotRow } from './pivot-model';
+
+export interface CellLine {
+  /** What opens from the line: the record of the work item, else the entry of the ledger. */
+  open: { entity: string; id: string } | null;
+  /** The entry of the ledger behind the line ('' for an amount of the computed scenario). */
+  entry: string;
+  /** One text per dimension of the ledger, in order. */
+  values: string[];
+  month: string;
+  amount: Cents;
+  /** How the item is spread (the computed scenario). */
+  note: string;
+}
+
+export interface CellList {
+  /** "FORECAST - MANAGED | TOOLING - Mar 2027 - amounts in USD". */
+  context: string;
+  columns: string[];
+  lines: CellLine[];
+}
+
+const itemKeyOf = (model: PivotModel): string | undefined => model.ctx.options.ledger.dimensions.find((dimension) => dimension.kind === 'item')?.key;
+
+/** R-BUD-78: what a double click on a cell opens. */
+export function cellOpening(services: BudgetServices, model: PivotModel, row: PivotRow, index: number): OpenAction {
+  const column = model.columns[index];
+  const cell = column ? pivotCell(services, model, row, index) : undefined;
+  return openAction({
+    role: row.role, nature: row.nature, column: column?.kind ?? 'month', readOnly: model.readOnly, converted: model.display?.converted === true, filtered: model.kept !== null,
+    heldElsewhere: cell?.rule.mode === 'locked' && cell.rule.code === 'heldElsewhere', items: row.items.length,
+  });
+}
+
+/**
+ * R-BUD-46: what a cell adds up: its entries, the largest first; for a month
+ * of the computed scenario, the items of the row with nothing that month
+ * follow at 0. `index` null lists the whole row.
+ */
+export function cellList(services: BudgetServices, model: PivotModel, row: PivotRow, index: number | null): CellList {
+  const { ctx } = model;
+  const { i18n } = services;
+  const { dimensions } = ctx.options.ledger;
+  const itemKey = itemKeyOf(model);
+  const column = index === null ? null : model.columns[index] ?? null;
+  const all = row.entries.map((entry) => ({ item: itemKey ? entry.entry.dims[itemKey] ?? '' : '', month: entry.month, amount: entry.amount, held: entry }));
+  const listed = cellContributions(all, column, model.columns);
+  const lines = row.nature === 'computed' ? withIdleItems(listed, all, column) : listed;
+  const work = ctx.work;
+  const itemEntity = work?.options.item.entity;
+  const scenario = row.scenario ? ctx.lists.label(ctx.options.scenarios.list, row.scenario) || row.scenario : '';
+  const header = index === null ? i18n.t('budget.column.total') : model.headers[index] ?? '';
+  return {
+    context: [scenario, row.label, header, i18n.t('budget.pivot.list.amountsIn', { currency: model.currency })].filter((part) => part !== '').join(' - '),
+    columns: [...dimensions.map((dimension) => dimension.label), i18n.t('budget.entry.month'), i18n.t('budget.entry.amount'), ...(row.nature === 'computed' ? [i18n.t('budget.pivot.list.spread')] : [])],
+    lines: lines.map((line) => {
+      const held = 'held' in line ? line.held : all.find((entry) => entry.item === line.item)?.held;
+      const dims = held?.entry.dims ?? {};
+      const item = line.item !== '' && work && itemEntity ? ctx.reader.table(itemEntity).get(line.item) : undefined;
+      const stored = 'held' in line && row.nature !== 'computed' ? line.held.id ?? '' : '';
+      return {
+        open: item && itemEntity ? { entity: itemEntity, id: item.id } : stored !== '' ? { entity: ctx.options.ledger.entity, id: stored } : null,
+        entry: stored, values: dimensions.map((dimension) => dimensionLabel(ctx, dimension, dims[dimension.key] ?? '')),
+        month: line.month ? monthLabel(line.month) : i18n.t('budget.column.notDated'), amount: line.amount,
+        note: item && row.nature === 'computed' ? i18n.t(`budget.spread.kind.${kindOfItem(ctx, item)}`) : '',
+      };
+    }),
+  };
+}
+
+/** F-BUD-15: the entries the cell of a line and month holds (the form edits one at a time). */
+export function cellEntries(ctx: BudgetContext, projectId: string, probe: Pick<LedgerEntry, 'scenario' | 'dims' | 'month'>): StoredEntry[] {
+  const normal = normalDims(ctx, probe.dims);
+  const key = businessKey(ctx.options, { scenario: probe.scenario, dims: normal, month: probe.month, amount: 0 });
+  return projectEntries(ctx, projectId, { includeHidden: true }).filter((entry) => businessKey(ctx.options, entry) === key);
+}
+
+const normalDims = (ctx: BudgetContext, given: Record<string, string>): Record<string, string> => {
+  const dims: Record<string, string> = {};
+  for (const dimension of ctx.options.ledger.dimensions) {
+    const value = clean(given[dimension.key]);
+    dims[dimension.key] = dimension.kind === 'value' && dimension.list ? ctx.lists.resolve(dimension.list, value) ?? value : value;
+  }
+  return dims;
+};
+
+/** The comment of an entry (the picker shows its first words). */
+export const entryComment = (ctx: BudgetContext, entry: StoredEntry): string => {
+  const field = ctx.options.ledger.fields.comments;
+  return field ? textOf(entry.rec[field]) : '';
+};
+
+export interface FormSave {
+  /** The entry the form was opened on; none for a new entry. */
+  original?: StoredEntry;
+  step: EntryStep;
+}
+
+/** True when the form places its entry elsewhere than where it was (another line, scenario or month). */
+export function isMove(ctx: BudgetContext, save: FormSave): boolean {
+  if (!save.original) return false;
+  const next: LedgerEntry = { scenario: ctx.lists.resolve(ctx.options.scenarios.list, save.step.scenario) ?? save.step.scenario, dims: normalDims(ctx, save.step.dims), month: save.step.month, amount: 0 };
+  return businessKey(ctx.options, next) !== businessKey(ctx.options, save.original);
+}
+
+/** R-BUD-18: the question asked when an entry leaves its item or its line for a level above; '' when it keeps a scope. */
+export function leaveQuestion(services: BudgetServices, ctx: BudgetContext, save: FormSave): string {
+  if (!save.original) return '';
+  const { i18n } = services;
+  const left = leavesScope(ctx.options, save.original, { dims: save.step.dims });
+  if (!left) return '';
+  const from = ctx.options.ledger.dimensions.find((dimension) => dimension.key === left.from)!;
+  const key = `budget.leave.level.${left.to}`;
+  const value = clean(save.step.dims[left.to]);
+  const to = ctx.options.ledger.dimensions.find((dimension) => dimension.key === left.to);
+  return i18n.t('budget.leave.question', {
+    scope: i18n.has(`budget.leave.scope.${from.kind}`) ? i18n.t(`budget.leave.scope.${from.kind}`) : from.label,
+    label: dimensionLabel(ctx, from, save.original.dims[from.key] ?? ''),
+    level: i18n.has(key) ? i18n.t(key, { value }) : i18n.t('budget.leave.level', { level: to?.label ?? left.to, value }),
+  });
+}
+
+/**
+ * R-BUD-18: saves the form. A new entry, or an entry changed where it is, is
+ * one step of the plan; an entry moved is taken off its line and written on
+ * the other in the same plan: both happen, or neither (one entry of the
+ * history). `beside` adds the amount beside what the cell already holds.
+ */
+export function saveForm(services: BudgetServices, ctx: BudgetContext, save: FormSave, options: PlanOptions, answers: EntryAnswers = {}, beside = false): PlanOutcome {
+  const { original, step } = save;
+  if (!original) return applyPlan(services, [step], options, answers);
+  if (!isMove(ctx, save)) return applyPlan(services, [{ ...step, version: original.version, target: { id: original.id } }], options, answers);
+  const leave: EntryStep = { project: step.project, scenario: original.scenario, dims: original.dims, month: original.month, amount: null, version: original.version, target: { id: original.id } };
+  return applyPlan(services, [leave, { ...step, version: original.version, target: beside ? 'new' : 'key' }], options, answers);
+}
+
+/** F-BUD-15: deletes one entry (the form opened on it). */
+export function deleteEntry(services: BudgetServices, projectId: string, entry: StoredEntry, options: PlanOptions, answers: EntryAnswers = {}): PlanOutcome {
+  return applyPlan(services, [{ project: projectId, scenario: entry.scenario, dims: entry.dims, month: entry.month, amount: null, version: entry.version, target: { id: entry.id } }], options, answers);
+}
+
+/** The record a dimension of a row points at (the line of the hierarchy, the work item): what "open" opens. */
+export function rowRecord(model: PivotModel, row: PivotRow, kind: 'line' | 'item'): { entity: string; id: string } | null {
+  const { ctx } = model;
+  const dimension = ctx.options.ledger.dimensions.find((candidate) => candidate.kind === kind);
+  const entity = dimension ? dimensionEntity(ctx, dimension) : undefined;
+  if (!dimension || !entity) return null;
+  if (kind === 'item') return row.items.length === 1 && ctx.reader.table(entity).get(row.items[0]!) ? { entity, id: row.items[0]! } : null;
+  return row.line !== '' && ctx.reader.table(entity).get(row.line) ? { entity, id: row.line } : null;
+}
+
+export { natureOf };

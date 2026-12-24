@@ -13,6 +13,7 @@ import type { Cents } from '../../domain/util/money';
 import { clean, normalizeCode, textOf } from '../../domain/util/text';
 import { lineLabel, lineOf } from '../../domain/work/model';
 import { budgetContext, type BudgetContext, type BudgetServices } from './context';
+import { projectCurrency } from './forecast';
 import { dimensionEntity } from './ledger';
 
 const cents = (value: unknown): Cents | null => (typeof value === 'number' ? value : null);
@@ -85,6 +86,11 @@ export function orderRules(services: BudgetServices): StoreRule[] {
         amount: cents(write.after[fields.amount]), supplierRequired: !!fields.supplier,
       });
       if (problem) return problem;
+      // C-BUD-37: a new order takes the currency of its project when none is given.
+      if (!write.before && fields.currency && clean(write.after[fields.currency]) === '') {
+        const currency = projectCurrency(budgetContext(services, write.reader)!, textOf(write.after[fields.project]));
+        if (currency !== '') write.set(fields.currency, currency);
+      }
       const number = normalizeCode(write.after[fields.number]);
       const twin = write.reader.table(options.entity).all().find((other) => other.id !== write.after.id && normalizeCode(other[fields.number]) === number);
       if (twin) return budgetRefusal('BUD_PO_NUMBER_TAKEN', { number: clean(write.after[fields.number]) }, { field: fields.number });

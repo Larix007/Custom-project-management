@@ -2,7 +2,7 @@
 // blocking: a purchase order once it is saved (R-BUD-88, R-BUD-91: the link
 // between an entry and an order is a number in text, nothing follows by
 // itself, nothing is converted), work items about to be deleted (R-SCH-62).
-import type { Rec } from '../../domain/model/records';
+import type { ChangeSet, Rec } from '../../domain/model/records';
 import { formatCents, type Cents } from '../../domain/util/money';
 import { clean, normalizeCode, textOf } from '../../domain/util/text';
 import { lineLabel, statusContext } from '../../domain/work/model';
@@ -77,6 +77,16 @@ export function citedOrderWarning(services: BudgetServices, projectId: string, n
   const budgetCurrency = projectCurrency(ctx, projectId);
   if (orderCurrency === '' || orderCurrency === budgetCurrency) return '';
   return services.i18n.t('budget.order.otherCurrency', { project: budgetCurrency, name: projectName(ctx, projectId), number: clean(order![orders.fields.number]), order: orderCurrency });
+}
+
+/** R-BUD-88: what a gesture of the user that changed orders means for the entries that cite them: one report per order, said once the gesture is written (never on an undo). */
+export function orderImpacts(services: BudgetServices, change: ChangeSet): string[] {
+  const orders = budgetContext(services)?.options.orders;
+  if (!orders || change.kind !== 'tx') return [];
+  return change.changes
+    .filter((one) => one.entity === orders.entity && one.op === 'update' && one.before !== undefined && one.after !== undefined)
+    .map((one) => orderImpact(services, one.before!, one.after!))
+    .filter((text) => text !== '');
 }
 
 /**

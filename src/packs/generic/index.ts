@@ -8,6 +8,7 @@ import { GANTT_FEATURE, GANTT_SETTINGS, GANTT_VIEWS } from './gantt';
 import { LISTS } from './lists';
 import { OUTLINE_FEATURE, OUTLINE_VIEWS, OVERVIEW_FEATURE, PORTFOLIO_FEATURE, PROJECT_DASHBOARD, TASK_COLUMNS } from './outline';
 import { PLANNING_FEATURE } from './planning';
+import { VARIANCE_FEATURE, VARIANCE_SETTINGS, VARIANCE_VIEWS } from './variance';
 import { AGENDA_FEATURE, CHECKPOINTS_FEATURE, PROJECT_TEMPLATES_FEATURE, WORKFLOW_VIEWS } from './workflow';
 
 export { demoRecords, type DemoRecord } from './demo';
@@ -37,6 +38,7 @@ export const GENERIC_PACK: ConfigPack = {
     },
     ...GANTT_SETTINGS,
     ...BUDGET_SETTINGS,
+    ...VARIANCE_SETTINGS,
   ],
   seeds: {
     phaseTemplate: [
@@ -66,6 +68,8 @@ export const GENERIC_PACK: ConfigPack = {
     ...GANTT_VIEWS,
     // The entries of the budget of a project: the actual amounts typed, month by month.
     ...BUDGET_VIEWS,
+    // The plan against the forecast and the actuals, the earned value and the months: a report with its charts.
+    ...VARIANCE_VIEWS,
     { id: 'portfolio', label: 'Portefeuille', kind: 'matrix', scope: 'project', entity: 'project', level: 'project', order: 9, options: { sheet: 'portfolio' } },
   ],
   importProfiles: [],
@@ -98,6 +102,7 @@ export const GENERIC_PACK: ConfigPack = {
     gantt: GANTT_FEATURE,
     // The budget: a forecast computed from the planned cost of the tasks, actual amounts by month, periods that close.
     budget: BUDGET_FEATURE,
+    variance: VARIANCE_FEATURE,
     // Approval gates between the phases, the agenda of the tasks, and projects kept as models.
     checkpoints: CHECKPOINTS_FEATURE,
     agenda: AGENDA_FEATURE,

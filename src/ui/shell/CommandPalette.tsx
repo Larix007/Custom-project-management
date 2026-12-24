@@ -3,7 +3,7 @@
 // with it. Entirely usable from the keyboard.
 import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { createPortal } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { stepIndex } from '../kit/choices';
 import { Icon } from '../kit/icons';
 import { KeyCap, Shortcut } from '../kit/KeyCap';
@@ -28,8 +28,10 @@ function PalettePanel(): JSX.Element {
   const list = useRef<HTMLDivElement>(null);
   const close = (): void => app.ui.set({ palette: false });
 
-  useEffect(() => pushLayer(close), []);
-  useEffect(() => input.current?.focus(), [target]);
+  // With the layout, not after the paint: a key typed right after Ctrl K reaches the field, never the
+  // control that had the focus behind (a space would press it), and Escape closes at once.
+  useLayoutEffect(() => pushLayer(close), []);
+  useLayoutEffect(() => input.current?.focus(), [target]);
 
   const all = useMemo(() => paletteEntries(app), []);
   const actions = useMemo(

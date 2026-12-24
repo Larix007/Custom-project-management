@@ -4,6 +4,7 @@
 // activities, the currencies and the purchase orders. Options of the generic
 // budget engine: nothing here is code.
 import type { BudgetOptions } from '../../../domain/budget/options';
+import { adjustmentsFeature } from './budget-adjust';
 
 export const budgetFeature: BudgetOptions = {
   ledger: {
@@ -71,7 +72,8 @@ export const budgetFeature: BudgetOptions = {
     lines: { entity: 'poLine', fields: { order: 'purchaseOrder', line: 'transition', amount: 'amount' } },
   },
   // Dom_BudgetRows: PN Level > Budget Type > Expense Category > Activity; 53 columns of amounts at most (R-BUD-64).
-  tree: { levels: ['line', 'type', 'category', 'item'], maxColumns: 53, detailedMonths: 12, listOrder: ['type'], lastRole: 'reserved' },
+  tree: { levels: ['line', 'type', 'category', 'item'], maxColumns: 53, detailedMonths: 12, listOrder: ['type'], lastRole: 'reserved' },  // R-BUD-47, R-BUD-53: the totals typed (Dom_BudgetAdjust, Dom_GroupAdjust).
+  adjustments: adjustmentsFeature,
 };
 
 const ONE_MONTH_HINT = 'An ACTUAL amount is entered one month at a time: type it in the cell of its month on the Budget sheet '
@@ -154,6 +156,8 @@ export const budgetLabels: Record<string, string> = {
   'budget.tree.totalOf': 'TOTAL {scenario}',
   'budget.tree.none.line': 'Project level',
   'budget.tree.unknown.line': 'Unknown PN Level',
+  // Dom_BudgetRows: last, beside the PN Levels, one ADJUSTMENT line per budget type (RowPath "ADJUSTMENT / MANAGED").
+  'budget.tree.adjustments': 'ADJUSTMENT',
   'budget.tree.line': 'P/N {label}',
   'budget.tree.notBrokenDown.type': 'Not broken down to budget type',
   'budget.tree.notBrokenDown.category': 'Not broken down to category',
@@ -188,6 +192,7 @@ export const budgetLabels: Record<string, string> = {
   'budget.order.word': 'PO Number',
   // R-BUD-91 (Bud_EntryForm), R-BUD-88 (Bud_Orders.ReportBudgetImpact).
   'budget.order.otherCurrency': 'The entry was saved in {project}, the currency of project {name}, but purchase order {number} is in {order}: nothing is converted.\n\nCheck that the amount was typed in {project}; the Budget Variance shows this order as OTHER CURRENCY, outside the totals.',
+  'budget.order.impact.title': 'Purchase Order',
   'budget.order.impact.current': '{count} budget entry(ies) of project {project} cite this number, for {amount}.',
   'budget.order.none': 'no PO Number',
   'budget.leave.title': 'Entry Leaves Its Activity',
@@ -204,6 +209,7 @@ export const budgetLabels: Record<string, string> = {
   'budget.corrections.project': 'Corrections of the Actuals',
   'budget.corrections.none': 'No correction was recorded for this line and month.',
   'budget.corrections.noneProject': 'No correction of a closed month was recorded for this project.',
+  'budget.corrections.heading': 'Project {project}: {count} correction(s) of a closed month, every line (deleted ones too), the most recent first.',
   'budget.noRate.notice': 'NOT COUNTED (no rate): {names}{others}. Set the rates in Setup > Settings > Currencies...',
   'budget.noRate.line': 'P/N {line} - {type} ({codes})',
   'budget.noRate.item': '{type} ({codes})',

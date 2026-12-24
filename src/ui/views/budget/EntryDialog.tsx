@@ -1,14 +1,21 @@
-// The entry form of the budget (R-BUD-18): one amount on one line and one
-// month, through the same plan as a typed cell, a paste or an import. The
-// form asks what the plan asks: the reason of a change in a closed month
-// (R-BUD-25), the amount under a purchase order (R-BUD-90), and whether an
-// amount is added beside the entry a month already holds (R-BUD-16).
+// The entry form of the budget (F-BUD-14, F-BUD-15, R-BUD-18): one amount on
+// one line and one month, through the same plan as a typed cell, a paste or
+// an import. Opened on a cell, it shows the entry the cell holds — or lets
+// the user pick one when it holds several (R-BUD-16) —, changes it, moves it
+// to another line or month, or deletes it. The form asks what the plan asks:
+// the reason of a change in a closed month (R-BUD-25), the amount under a
+// purchase order (R-BUD-90), whether an amount is added beside the entry a
+// month already holds, and whether an entry may leave its item (R-BUD-18).
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { budgetContext } from '../../../application/budget/context';
-import { lineEntries, saveEntry, type EntryAnswers, type EntryStep } from '../../../application/budget/entries';
-import { dimensionEntity, dimensionLabel, natureOf } from '../../../application/budget/ledger';
+import type { EntryAnswers, EntryStep, PlanOutcome } from '../../../application/budget/entries';
+import { dimensionEntity, dimensionLabel, natureOf, type StoredEntry } from '../../../application/budget/ledger';
 import { citedOrderWarning } from '../../../application/budget/order-report';
+import { cellEntries, deleteEntry, entryComment, isMove, leaveQuestion, saveForm } from '../../../application/budget/pivot-cell';
+import { reasonPrompt } from '../../../application/budget/pivot-edit';
+import { entryChoices, entryText } from '../../../domain/budget/actuals';
+import { totalOf } from '../../../domain/budget/entries';
 import { budgetRefusal } from '../../../domain/budget/messages';
 import { monthLabel } from '../../../domain/budget/periods';
 import type { LedgerDimension } from '../../../domain/budget/options';
@@ -18,23 +25,40 @@ import { rootIdOf } from '../../../domain/work/model';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { useApp } from '../../shell/app-context';
-import { servicesOf } from './state';
+import { servicesOf, type EntryPreset } from './state';
 
-export function EntryDialog({ projectId, onClose }: { projectId: string; onClose(): void }): JSX.Element | null {
+const NEW_ENTRY = '';
+
+export function EntryDialog({ projectId, preset, onClose }: { projectId: string; preset?: EntryPreset; onClose(): void }): JSX.Element | null {
   const app = useApp();
   const ctx = budgetContext(app.ws);
-  const scenarios = ctx ? ctx.lists.offered(ctx.options.scenarios.list, '').filter((value) => natureOf(ctx, value.value) !== 'computed') : [];
-  const [scenario, setScenario] = useState(scenarios.find((value) => ctx && natureOf(ctx, value.value) === 'actual')?.value ?? scenarios[0]?.value ?? '');
-  const [dims, setDims] = useState<Record<string, string>>({});
-  const [month, setMonth] = useState('');
-  const [amount, setAmount] = useState('');
-  const [order, setOrder] = useState('');
-  const [comments, setComments] = useState('');
+  const scenarios = ctx ? ctx.lists.offered(ctx.options.scenarios.list, preset?.scenario ?? '').filter((value) => natureOf(ctx, value.value) !== 'computed') : [];
+  // F-BUD-15: the entries the cell held when the form opened; the first is shown, the others are picked.
+  const [held] = useState<StoredEntry[]>(() => (ctx && preset && isMonthKey(preset.month) ? cellEntries(ctx, projectId, { scenario: preset.scenario, dims: preset.dims, month: preset.month }) : []));
+  const [picked, setPicked] = useState(held[0]?.id ?? NEW_ENTRY);
+  const original = held.find((entry) => entry.id === picked);
+  const amountOf = (entry: StoredEntry | undefined): string => (entry ? formatCents(entry.amount) : '');
+  const [scenario, setScenario] = useState(preset?.scenario ?? scenarios.find((value) => ctx && natureOf(ctx, value.value) === 'actual')?.value ?? scenarios[0]?.value ?? '');
+  const [dims, setDims] = useState<Record<string, string>>(preset?.dims ?? {});
+  const [month, setMonth] = useState(preset?.month ?? '');
+  const [amount, setAmount] = useState(amountOf(original));
+  const [order, setOrder] = useState(original?.order ?? '');
+  const [comments, setComments] = useState(ctx && original ? entryComment(ctx, original) : '');
   const [reason, setReason] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
   if (!ctx) return null;
   const { ledger } = ctx.options;
+  const services = servicesOf(app);
+  const words = { order: app.t('budget.order.word'), noOrder: app.t('budget.order.none') };
   const text = (event: Event): string => (event.target as HTMLInputElement).value;
+  const pick = (id: string): void => {
+    const entry = held.find((candidate) => candidate.id === id);
+    setPicked(id);
+    setAmount(amountOf(entry));
+    setOrder(entry?.order ?? '');
+    setComments(entry ? entryComment(ctx, entry) : '');
+    if (entry) { setScenario(entry.scenario); setDims(entry.dims); setMonth(entry.month ?? ''); }
+  };
   // What a dimension offers: the values of its list, the lines of the project, the items of the line chosen.
   const choices = (dimension: LedgerDimension): { value: string; label: string }[] => {
     if (dimension.kind === 'value') return dimension.list ? ctx.lists.offered(dimension.list, dims[dimension.key] ?? '').map((value) => ({ value: value.value, label: ctx.lists.label(dimension.list!, value.value) || value.value })) : [];
@@ -48,40 +72,23 @@ export function EntryDialog({ projectId, onClose }: { projectId: string; onClose
       return !level?.parentField || rec[level.parentField] === projectId;
     }).map((rec) => ({ value: rec.id, label: dimensionLabel(ctx, dimension, rec.id) }));
   };
-  const save = async (): Promise<void> => {
-    const title = app.t('budget.entry.title');
-    if (!isMonthKey(month)) return void app.notifier.inform(app.say(budgetRefusal('BUD_MONTH_REQUIRED')), { level: 'warning', title });
-    const step: EntryStep = { project: projectId, scenario, dims, month: month as MonthKey, amount, ...(ledger.fields.order ? { order } : {}), ...(ledger.fields.comments ? { comments } : {}) };
-    // R-BUD-16: a month that already holds an entry: add another beside it, or replace its amount.
-    if (natureOf(ctx, scenario) === 'actual' && amount.trim() !== '') {
-      const held = lineEntries(ctx, projectId, { scenario, dims }).filter((entry) => entry.month === month);
-      if (held.length === 1) {
-        const answer = await app.notifier.ask(app.t('budget.held.one', { month: monthLabel(month as MonthKey), entry: formatCents(held[0]!.amount, { group: ',' }) }), { title: app.t('budget.held.title'), yes: app.t('budget.held.replace'), no: app.t('budget.held.add'), cancel: true });
-        if (answer === 'cancel') return;
-        step.target = answer === 'yes' ? { id: held[0]!.id } : 'new';
-      } else if (held.length > 1) {
-        if (!(await app.notifier.confirm(app.t('budget.held.many', { count: held.length, month: monthLabel(month as MonthKey) }), { title: app.t('budget.held.title') }))) return;
-        step.target = 'new';
-      }
-    }
+  const title = app.t('budget.entry.title');
+  /** Runs a plan until it is written or refused, asking what it asks. */
+  const run = async (perform: (answers: EntryAnswers) => PlanOutcome): Promise<void> => {
     const answers: EntryAnswers = reason === null ? {} : { reason };
     for (;;) {
-      const outcome = saveEntry(servicesOf(app), step, { label: app.t('budget.entry.gesture'), command: 'budget.entry' }, answers);
+      const outcome = perform(answers);
       if (outcome.kind === 'refused') return void app.notifier.inform(outcome.refusal.message, { level: 'warning', title });
       if (outcome.kind === 'written') {
         app.notifier.note(app.t(outcome.deleted > 0 && outcome.written === 0 ? 'budget.entry.deleted' : 'budget.entry.saved'), { action: { label: app.t('shell.undo'), run: () => void app.run('core.undo') } });
         // R-BUD-91: an order in another currency is cited as typed, with a word.
-        const word = outcome.written > 0 && ledger.fields.order ? citedOrderWarning(servicesOf(app), projectId, order) : '';
+        const word = outcome.written > 0 && ledger.fields.order ? citedOrderWarning(services, projectId, order) : '';
         if (word !== '') void app.notifier.inform(word, { title: app.t('budget.currency.word') });
         return onClose();
       }
       if (outcome.question === 'reason') {
         // R-BUD-25: the reason is typed in the form, then Save again.
-        const one = outcome.changes.length === 1;
-        const amountText = (value: number | null): string => (value === null ? app.t('budget.entry.none') : formatCents(value, { group: ',' }));
-        setPrompt(one
-          ? app.t('budget.correction.prompt.one', { month: monthLabel(outcome.months[0]!), old: amountText(outcome.changes[0]!.old), next: amountText(outcome.changes[0]!.next) })
-          : app.t('budget.correction.prompt.many', { months: outcome.months.map((held) => monthLabel(held)).join(', '), count: outcome.changes.length }));
+        setPrompt(reasonPrompt(services, outcome.months, outcome.changes));
         setReason(reason ?? '');
         return;
       }
@@ -90,16 +97,62 @@ export function EntryDialog({ projectId, onClose }: { projectId: string; onClose
       answers.underOrder = true;
     }
   };
+  const save = async (): Promise<void> => {
+    if (!isMonthKey(month)) return void app.notifier.inform(app.say(budgetRefusal('BUD_MONTH_REQUIRED')), { level: 'warning', title });
+    const step: EntryStep = { project: projectId, scenario, dims, month: month as MonthKey, amount, ...(ledger.fields.order ? { order } : {}), ...(ledger.fields.comments ? { comments } : {}) };
+    const moving = isMove(ctx, { original, step });
+    let beside = false;
+    if (original && moving) {
+      // R-BUD-18: an entry that leaves its item or its line for a level above is asked about.
+      const question = leaveQuestion(services, ctx, { original, step });
+      if (question !== '' && !(await app.notifier.confirm(question, { title: app.t('budget.leave.title') }))) return;
+    }
+    // R-BUD-16: a month that already holds an entry: add another beside it, or replace its amount (never for an entry that moves).
+    if (natureOf(ctx, scenario) === 'actual' && amount.trim() !== '' && (!original || moving)) {
+      const there = cellEntries(ctx, projectId, { scenario, dims, month: month as MonthKey }).filter((entry) => entry.id !== original?.id);
+      const params = { month: monthLabel(month as MonthKey), count: there.length, total: formatCents(totalOf(there), { group: ',' }), new: entryText(null, order, words).replace('(none) ', `${amount.trim()} `), entry: there[0] ? entryText(there[0].amount, there[0].order, words) : '' };
+      if (there.length > 0 && moving) {
+        if (!(await app.notifier.confirm(app.t(there.length === 1 ? 'budget.held.movingOne' : 'budget.held.movingMany', params), { title: app.t('budget.held.title'), yes: app.t('kit.ok'), no: app.t('kit.cancel') }))) return;
+        beside = true;
+      } else if (there.length === 1) {
+        const answer = await app.notifier.ask(app.t('budget.held.one', params), { title: app.t('budget.held.title'), yes: app.t('budget.held.add'), no: app.t('budget.held.replace'), cancel: true });
+        if (answer === 'cancel') return;
+        step.target = answer === 'no' ? { id: there[0]!.id } : 'new';
+      } else if (there.length > 1) {
+        if (!(await app.notifier.confirm(app.t('budget.held.many', params), { title: app.t('budget.held.title'), yes: app.t('kit.ok'), no: app.t('kit.cancel') }))) return;
+        step.target = 'new';
+      }
+    }
+    await run((answers) => saveForm(services, ctx, { original, step }, { label: app.t('budget.entry.gesture'), command: 'budget.entry' }, answers, beside));
+  };
+  const remove = async (): Promise<void> => {
+    if (!original) return;
+    if (!(await app.notifier.confirm(app.t('budget.entry.deleteQuestion', { entry: entryText(original.amount, original.order, words), month: original.month ? monthLabel(original.month) : '' }), { title, destructive: true, yes: app.t('budget.entry.delete'), no: app.t('kit.cancel') }))) return;
+    await run((answers) => deleteEntry(services, projectId, original, { label: app.t('budget.entry.deleteGesture'), command: 'budget.entry' }, answers));
+  };
+  const pickerChoices = entryChoices(held, held.map((entry) => entryComment(ctx, entry)), words);
   const field = (label: string, control: JSX.Element): JSX.Element => <label class="field__label" style={{ display: 'block' }}>{label}{' '}{control}</label>;
   return (
     <Dialog
       title={app.t('budget.entry.title')} onClose={onClose} testId="budget-entry"
       footer={<>
+        {original ? <Button onClick={() => void remove()} data-testid="budget-entry-delete">{app.t('budget.entry.delete')}</Button> : null}
         <Button onClick={onClose}>{app.t('kit.cancel')}</Button>
         <Button variant="primary" onClick={() => void save()}><span data-autofocus data-testid="budget-entry-save">{app.t('budget.entry.save')}</span></Button>
       </>}
     >
       <div class="stack">
+        {held.length > 1 ? (
+          <>
+            <p class="muted" data-testid="budget-entry-note">{app.t('budget.choice.note', { month: held[0]!.month ? monthLabel(held[0]!.month) : '', count: held.length, total: formatCents(totalOf(held), { group: ',' }) })}</p>
+            {field(app.t('budget.choice.caption'), (
+              <select class="input" value={picked} onChange={(event) => pick(text(event))} data-testid="budget-entry-pick">
+                {held.map((entry, index) => <option key={entry.id} value={entry.id}>{pickerChoices[index]}</option>)}
+                <option value={NEW_ENTRY}>{app.t('budget.choice.new')}</option>
+              </select>
+            ))}
+          </>
+        ) : null}
         {field(app.t('budget.entry.scenario'), (
           <select class="input" value={scenario} onChange={(event) => setScenario(text(event))} data-testid="budget-entry-scenario">
             {scenarios.map((value) => <option key={value.value} value={value.value}>{ctx.lists.label(ctx.options.scenarios.list, value.value) || value.value}</option>)}

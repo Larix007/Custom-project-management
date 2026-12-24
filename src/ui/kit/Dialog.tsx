@@ -2,7 +2,7 @@
 // on a destructive answer; Cancel = Escape = the cross and changes nothing;
 // the focus stays inside and goes back where it was.
 import { createPortal, type ComponentChildren, type JSX, type TargetedKeyboardEvent } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { useT } from './context';
 import { Icon } from './icons';
 import { layerHost, pushLayer } from './layers';
@@ -27,7 +27,8 @@ export function Dialog({ title, level, onClose, children, footer, wide, testId }
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
-  useEffect(() => {
+  // With the layout, not after the paint: a key pressed right after the dialog shows reaches it, never the control behind.
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const pop = pushLayer(() => closeRef.current());
     const target = box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector<HTMLElement>(FOCUSABLE);

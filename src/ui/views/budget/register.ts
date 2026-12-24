@@ -6,8 +6,12 @@
 import type { Register } from '../../shell/plugins';
 import { BudgetDialogs } from './BudgetDialogs';
 import { budgetCommands } from './commands';
+import { PivotView } from './PivotView';
+import './pivot.css';
 
 export const register: Register = (plugins) => {
   plugins.overlays.register('budget.dialogs', BudgetDialogs);
   plugins.commands.register('budget', budgetCommands);
+  // The pivot tree with a time axis: any pack shows a ledger with it (the Tracker calls it "Budget").
+  plugins.views.register('pivot', PivotView);
 };

@@ -1,6 +1,7 @@
 // The texts of the budget (fr + en): the generic wording of the engine. A
 // pack overrides any of them with a label of the same key (the Tracker keeps
 // its exact messages: packs/tracker/features/budget.ts). `{name}` marks a parameter.
+import { PIVOT_TEXTS_EN, PIVOT_TEXTS_FR } from './texts-pivot';
 import { BUDGET_REFUSALS_FR } from './texts-refusals';
 
 const en: Record<string, string> = {
@@ -50,6 +51,7 @@ const en: Record<string, string> = {
   'budget.currency.deleted': '{names} deleted from the currencies.',
   'budget.currency.delete.question': 'Delete {names} from the currencies?',
   'budget.currency.readOnly': 'The amounts are shown converted from {from} to {to}: the budget is read-only. Choose {from} to enter amounts.',
+  'budget.tree.adjustment': 'Adjustment', 'budget.tree.adjustments': 'Adjustments of the total',
   'budget.tree.total': 'TOTAL',
   'budget.tree.totalOf': 'TOTAL {scenario}',
   'budget.tree.tooManyColumns': 'The period produces {count} columns; at most {max} can be shown. Narrow the period or lower the detailed months{hint}.',
@@ -90,6 +92,10 @@ const en: Record<string, string> = {
   'budget.correction.prompt.many': '{months} are closed: give the reason of these {count} changes.',
   'budget.corrections.title': 'Journal of corrections',
   'budget.corrections.none': 'No correction.',
+  'budget.corrections.cell': 'Corrections of this month',
+  'budget.corrections.project': 'Corrections of the closed months',
+  'budget.corrections.noneProject': 'No correction of a closed month was recorded for this project.',
+  'budget.corrections.heading': '{project}: {count} correction(s) of a closed month, every line (deleted ones too), the most recent first.',
   'budget.corrections.line': '{on} - {by}: {month}, {line}: {old} -> {next}. {reason}',
   'budget.order.under.title': 'Budget under purchase order',
   'budget.order.under': '{count} open purchase order(s) cover this line, for {amounts}.\n\nChanging its budget may require action on the purchasing side.\n\nContinue?',
@@ -99,6 +105,7 @@ const en: Record<string, string> = {
   'budget.order.check.fix': 'Set the amount of {count} purchase order(s) to the sum of their lines?',
   'budget.order.check.fixed': '{count} purchase order(s) corrected.',
   'budget.order.otherCurrency': 'The order {number} is in {order} and the budget of {name} in {project}: the amount is saved as typed, nothing is converted.',
+  'budget.order.impact.title': 'Order',
   'budget.order.impact.cancelled': 'This order is cancelled.',
   'budget.order.impact.status': 'Status: {old} -> {next}',
   'budget.order.impact.amount': 'Amount: {old} -> {next} {currency}',
@@ -180,6 +187,7 @@ const fr: Record<string, string> = {
   'budget.currency.deleted': '{names} supprimée(s) des devises.',
   'budget.currency.delete.question': 'Supprimer {names} des devises ?',
   'budget.currency.readOnly': 'Les montants sont affichés convertis de {from} en {to} : le budget est en lecture seule. Choisissez {from} pour saisir des montants.',
+  'budget.tree.adjustment': 'Ajustement', 'budget.tree.adjustments': 'Ajustements du total',
   'budget.tree.total': 'TOTAL',
   'budget.tree.totalOf': 'TOTAL {scenario}',
   'budget.tree.tooManyColumns': 'La période produit {count} colonnes ; {max} au plus peuvent être affichées. Réduisez la période ou les mois détaillés{hint}.',
@@ -220,6 +228,10 @@ const fr: Record<string, string> = {
   'budget.correction.prompt.many': '{months} sont clos : donnez le motif de ces {count} changements.',
   'budget.corrections.title': 'Journal des corrections',
   'budget.corrections.none': 'Aucune correction.',
+  'budget.corrections.cell': 'Corrections de ce mois',
+  'budget.corrections.project': 'Corrections des mois clos',
+  'budget.corrections.noneProject': 'Aucune correction d’un mois clos n’est enregistrée pour ce projet.',
+  'budget.corrections.heading': '{project} : {count} correction(s) d’un mois clos, toutes les lignes (supprimées comprises), les plus récentes d’abord.',
   'budget.corrections.line': '{on} - {by} : {month}, {line} : {old} -> {next}. {reason}',
   'budget.order.under.title': 'Budget sous bon de commande',
   'budget.order.under': "{count} bon(s) de commande ouvert(s) couvrent cette ligne, pour {amounts}.\n\nChanger son budget peut demander une action côté achats.\n\nContinuer ?",
@@ -229,6 +241,7 @@ const fr: Record<string, string> = {
   'budget.order.check.fix': 'Mettre le montant de {count} bon(s) de commande à la somme de leurs lignes ?',
   'budget.order.check.fixed': '{count} bon(s) de commande corrigé(s).',
   'budget.order.otherCurrency': "Le bon {number} est en {order} et le budget de {name} en {project} : le montant est enregistré tel que saisi, rien n'est converti.",
+  'budget.order.impact.title': 'Bon de commande',
   'budget.order.impact.cancelled': 'Ce bon est annulé.',
   'budget.order.impact.status': 'Statut : {old} -> {next}',
   'budget.order.impact.amount': 'Montant : {old} -> {next} {currency}',
@@ -262,4 +275,4 @@ const fr: Record<string, string> = {
   'budget.event.varianceOf': 'Écart de {month} : ',
 };
 
-export const BUDGET_TEXTS = { en, fr };
+export const BUDGET_TEXTS = { en: { ...PIVOT_TEXTS_EN, ...en }, fr: { ...PIVOT_TEXTS_FR, ...fr } };

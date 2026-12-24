@@ -39,7 +39,7 @@ export const planningFeature: Partial<PlanningOptions> = {
   // C-PLN-25: DRAFT, CURRENT, SUPERSEDED by the roles of BASELINE_STATUS.
   revisions: {
     entity: 'baselineVersion',
-    fields: { project: 'project', version: 'version', status: 'status', approvedBy: 'approvedBy', appliedOn: 'appliedOn', comments: 'comments' },
+    fields: { project: 'project', version: 'version', status: 'status', approvedBy: 'approvedBy', appliedOn: 'appliedOn', comments: 'comments', reference: 'changeReference', createdOn: 'createdOn' },
     statusList: 'BASELINE_STATUS',
     roles: { draft: 'draft', current: 'current', superseded: 'superseded' },
   },

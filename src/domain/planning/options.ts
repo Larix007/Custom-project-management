@@ -39,7 +39,7 @@ export interface BaselineOptions {
 /** C-PLN-25: the revisions of an approved baseline (the budget's): a version is a draft, in force, or superseded by the roles of its status. */
 export interface RevisionOptions {
   entity: string;
-  fields: { project: string; version: string; status: string; approvedBy?: string; appliedOn?: string; comments?: string };
+  fields: { project: string; version: string; status: string; approvedBy?: string; appliedOn?: string; comments?: string; /** The reference of the change a version was approved under. */ reference?: string; /** When the version was opened: the approval date of a superseded version that kept none (R-BUD-83). */ createdOn?: string };
   statusList: string;
   /** Roles of the status list that tell the three states. */
   roles: { draft: string; current: string; superseded: string };

@@ -26,6 +26,8 @@ import { register as registerShell } from './ui/shell/register';
 import './ui/shell/shell.css';
 import { register as registerAgenda } from './ui/views/agenda/register';
 import { register as registerBudget } from './ui/views/budget/register';
+import { register as registerBudgetAdjust } from './ui/views/budget-adjust/register';
+import { register as registerBudgetVersions } from './ui/views/budget-versions/register';
 import { register as registerCheckpoints } from './ui/views/checkpoints/register';
 import { register as registerConfiguration } from './ui/views/configuration/register';
 import { register as registerDashboard } from './ui/views/dashboard/register';
@@ -40,6 +42,7 @@ import { register as registerProjects } from './ui/views/projects/register';
 import { register as registerRecords } from './ui/views/records/register';
 import { register as registerSettings } from './ui/views/settings/register';
 import { register as registerTemplates } from './ui/views/templates/register';
+import { register as registerVariance } from './ui/views/variance/register';
 import { register as registerWork } from './ui/views/work/register';
 
 /** The adapters of the outside world: this application runs in a browser, on the storage of the device. */
@@ -75,6 +78,9 @@ const FEATURES: Register[] = [
   registerCheckpoints,
   registerAgenda,
   registerBudget,
+  registerBudgetAdjust,
+  registerBudgetVersions,
+  registerVariance,
 ];
 
 const plugins = createShellPlugins();

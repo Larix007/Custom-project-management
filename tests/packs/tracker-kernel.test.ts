@@ -25,7 +25,11 @@ describe('Tracker pack: loaded by the kernel', () => {
       // Adapted with the Milestones and Agenda lot: the two views of that lot, configured on the shared grid.
       ['agenda', 'agenda', 'Agenda'], ['milestones', 'checkpoints', 'Milestones'],
       // Adapted with the project views lot: the tree of the activities, the WBS diagram and the overview, on the generic engine.
-      ['activityTree', 'tree', 'Activity Tree'], ['wbs', 'wbs', 'WBS'], ['overview', 'dashboard', 'Overview']]);
+      ['activityTree', 'tree', 'Activity Tree'], ['wbs', 'wbs', 'WBS'], ['overview', 'dashboard', 'Overview'],
+      // Adapted with the Budget lot: the Budget, a pivot tree with a time axis drawn by the pivot view kind.
+      ['budget', 'pivot', 'Budget'],
+      // Adapted with the variance lot: the Budget Variance, a derived multi-section report drawn by the report view kind.
+      ['budgetVariance', 'report', 'Budget Variance']]);
     expect(JSON.parse(JSON.stringify(pack))).toEqual(pack);
     for (const key of ['tracker.level.transition', 'tracker.milestone.closingActivity', 'tracker.schedule.mode.nextDeadline',
       'tracker.view.documents', 'tracker.view.partSchedule', 'tracker.field.nextDeadlineDate']) {
