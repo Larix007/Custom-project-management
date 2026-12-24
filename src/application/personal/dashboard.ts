@@ -5,7 +5,7 @@
 import { PREFS } from '../../domain/model/preferences';
 import { ok, type GestureInfo, type Result } from '../../domain/model/records';
 import {
-  addWidget, moveWidget, readLayout, removeWidget, resizeWidget, setWidgetOptions, LAYOUT_VERSION,
+  addWidget, moveWidget, placeWidget, readLayout, removeWidget, resizeWidget, setWidgetOptions, LAYOUT_VERSION,
   type DashboardLayout, type WidgetSize,
 } from '../../domain/personal/dashboard';
 import { plainGestureNames, type ConfigService, type GestureNamer, type SettingsService } from '../ports/services';
@@ -49,6 +49,8 @@ export interface DashboardService {
   add(scope: DashboardScope, type: string): Result<void>;
   remove(scope: DashboardScope, id: string): Result<void>;
   move(scope: DashboardScope, id: string, delta: number): Result<void>;
+  /** Puts a widget just before or after another one (drag and drop): one gesture, nothing written when it is there already. */
+  place(scope: DashboardScope, id: string, targetId: string, side: 'before' | 'after'): Result<void>;
   resize(scope: DashboardScope, id: string, change: Partial<WidgetSize>): Result<void>;
   setOptions(scope: DashboardScope, id: string, options: Record<string, unknown>): Result<void>;
   /** Back to the layout of the workspace. */
@@ -89,6 +91,11 @@ export function createDashboards(
     move(scope, id, delta) {
       const before = state(scope).layout;
       const after = moveWidget(before, id, delta);
+      return after === before ? ok(undefined) : write(scope, after);
+    },
+    place(scope, id, targetId, side) {
+      const before = state(scope).layout;
+      const after = placeWidget(before, id, targetId, side);
       return after === before ? ok(undefined) : write(scope, after);
     },
     resize: (scope, id, change) => write(scope, resizeWidget(state(scope).layout, id, change)),

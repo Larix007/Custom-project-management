@@ -15,11 +15,29 @@ export function csvOptionsFor(locale: string): Required<CsvOptions> {
   return locale.toLowerCase().startsWith('fr') ? { separator: ';', decimal: ',' } : { separator: ',', decimal: '.' };
 }
 
+/**
+ * True for a text a spreadsheet would read as a formula (R-GAP-09, Tracker
+ * Dom_RowWrite.StartsLikeFormula): it starts with = or @, or with + or - and
+ * is not a number.
+ */
+export function startsLikeFormula(text: string): boolean {
+  if (text.length === 0) return false;
+  const first = text[0]!;
+  if (first === '=' || first === '@') return true;
+  if (first === '+' || first === '-') return !/^[+-]\s*\d[\d\s]*([.,]\d+)?(e[+-]?\d+)?\s*%?$/i.test(text.trim());
+  return false;
+}
+
+/** A text kept inert in the file: an apostrophe in front of what would be read as a formula (R-GAP-09). */
+export function inertText(text: string): string {
+  return startsLikeFormula(text) ? `'${text}` : text;
+}
+
 function cellText(value: SheetValue, decimal: string): string {
   if (value === null) return '';
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (typeof value === 'number') return Number.isFinite(value) ? String(value).replace('.', decimal) : '';
-  return value;
+  return inertText(value);
 }
 
 function quoted(text: string, separator: string): string {

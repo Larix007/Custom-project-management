@@ -11,6 +11,7 @@ import { register as registerBudget } from '../../../src/ui/views/budget/registe
 import { register as registerCheckpoints } from '../../../src/ui/views/checkpoints/register';
 import { register as registerConfiguration } from '../../../src/ui/views/configuration/register';
 import { register as registerDashboard } from '../../../src/ui/views/dashboard/register';
+import { register as registerDocuments } from '../../../src/ui/views/documents/register';
 import { register as registerGantt } from '../../../src/ui/views/gantt/register';
 import { register as registerMatrix } from '../../../src/ui/views/matrix/register';
 import { register as registerOutline } from '../../../src/ui/views/outline/register';
@@ -35,10 +36,12 @@ describe('what the features plug in', () => {
     expect(plugins.views.ids()).toEqual(['grid']);
     // Adapted: the shell now plugs in the history panel (architecture § 8 bis A).
     // Adapted with the templates lot: the feature brings its dialogs and its commands.
-    expect(plugins.overlays.ids()).toEqual(['history', 'record.drawer', 'templates.dialogs']);
+    // Adapted with the shell lot: the shell plugs in the panel of all the commands of the pack (inventory 10).
+    expect(plugins.overlays.ids()).toEqual(['history', 'surface', 'record.drawer', 'templates.dialogs']);
     expect(plugins.projectStrips.ids()).toEqual(['lifecycle']);
     // Adapted: the shell also plugs in the gestures of the grid (copy, paste, fill, export…).
-    expect(plugins.commands.ids()).toEqual(['shell', 'grid', 'records', 'templates']);
+    // Adapted with the shell lot: the shell brings the upkeep commands (reset, copy, backup, print, all commands).
+    expect(plugins.commands.ids()).toEqual(['shell', 'grid', 'upkeep', 'records', 'templates']);
     // Nothing brings these yet: the registries are the extension points of the lots to come.
     for (const empty of [plugins.fieldKinds, plugins.derivations, plugins.importReaders, plugins.updateHandlers, plugins.widgets]) {
       expect(empty.ids()).toEqual([]);
@@ -50,7 +53,7 @@ describe('what the features plug in', () => {
     expect(plugged(registerShell).pages.ids()).toEqual([]);
     const withoutTemplates = plugged(registerShell, registerRecords, registerProjects, registerSettings);
     expect(withoutTemplates.pages.ids()).toEqual(['dev', 'projects', 'settings']);
-    expect(withoutTemplates.commands.ids()).toEqual(['shell', 'grid', 'records']);
+    expect(withoutTemplates.commands.ids()).toEqual(['shell', 'grid', 'upkeep', 'records']);
   });
 
   it('plugs the personalisation in: dashboards with their delivered widgets, preferences, configuration', () => {
@@ -81,7 +84,8 @@ describe('what the features plug in', () => {
     // Adapted with the Gantt lot: the kind "gantt" is drawn by the gantt feature.
     // Adapted with the Budget lot: the kind "pivot" is drawn by the budget feature.
     // Adapted with the variance lot: the kind "report" is drawn by the variance feature.
-    const plugins = plugged(registerRecords, registerMatrix, registerOutline, registerDashboard, registerCheckpoints, registerAgenda, registerGantt, registerBudget, registerVariance);
+    // Adapted with the documents lot: the kind "documents" is drawn by the documents feature.
+    const plugins = plugged(registerRecords, registerMatrix, registerOutline, registerDashboard, registerCheckpoints, registerAgenda, registerGantt, registerBudget, registerVariance, registerDocuments);
     const kinds = new Set([...GENERIC_PACK.views, ...trackerPack.views].map((view) => view.kind));
     expect([...kinds].filter((kind) => !plugins.views.has(kind))).toEqual([]);
   });

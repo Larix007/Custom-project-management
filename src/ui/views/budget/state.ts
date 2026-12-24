@@ -36,3 +36,6 @@ export function servicesOf(app: App): BudgetServices {
   const { store, config, settings, lists, clock, user } = app.ws;
   return { store, config, settings, lists, clock, user, i18n: { locale: app.locale, t: app.t, has: (key) => app.t(key) !== key } };
 }
+
+/** The kind of view the budget screen is drawn with. */
+export const PIVOT_VIEW = 'pivot';

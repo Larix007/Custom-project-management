@@ -3,15 +3,23 @@
 // these names, the shell and the generic screens read the definitions.
 import type { ConfigPack } from '../../domain/model/pack';
 import { BUDGET_FEATURE, BUDGET_LISTS, BUDGET_SETTINGS, BUDGET_VIEWS } from './budget';
+import { ARCHIVE_FEATURE, DOCUMENT, DOCUMENTS_FEATURE, DOCUMENT_LISTS, DOCUMENT_SETTINGS, DOCUMENT_VIEWS } from './documents';
 import { ENTITIES } from './entities';
 import { GANTT_FEATURE, GANTT_SETTINGS, GANTT_VIEWS } from './gantt';
+import { IMPORTS_FEATURE } from './imports';
 import { LISTS } from './lists';
 import { OUTLINE_FEATURE, OUTLINE_VIEWS, OVERVIEW_FEATURE, PORTFOLIO_FEATURE, PROJECT_DASHBOARD, TASK_COLUMNS } from './outline';
 import { PLANNING_FEATURE } from './planning';
+import { SHELL_FEATURE, SHELL_SETTING_DEFS } from './shell';
+import { HELP_FEATURE } from './help';
+import { GUIDE_FEATURE, REFERENTIALS_FEATURE } from './setup';
 import { VARIANCE_FEATURE, VARIANCE_SETTINGS, VARIANCE_VIEWS } from './variance';
 import { AGENDA_FEATURE, CHECKPOINTS_FEATURE, PROJECT_TEMPLATES_FEATURE, WORKFLOW_VIEWS } from './workflow';
 
 export { demoRecords, type DemoRecord } from './demo';
+
+// The home dashboard starts with the progress of the onboarding, then the widgets of the kernel.
+const HOME_DASHBOARD = { widgets: [{ type: 'guide.progress', columns: 4, rows: 2 }, { type: 'counts', columns: 4, rows: 2 }, { type: 'upcoming', columns: 4, rows: 2 }, { type: 'late', columns: 4, rows: 2 }, { type: 'mine', columns: 6, rows: 2 }, { type: 'recent', columns: 6, rows: 2 }] };
 
 export const GENERIC_PACK: ConfigPack = {
   id: 'generic',
@@ -24,10 +32,11 @@ export const GENERIC_PACK: ConfigPack = {
     'new.gateCriterion': 'Nouveau critère', 'new.gateApprover': 'Nouvel approbateur', 'new.person': 'Nouvelle personne',
     'new.budgetEntry': 'Nouvelle écriture de budget', 'new.phaseTemplate': 'Nouveau modèle de phase', 'new.projectTemplate': 'Nouveau modèle de projet',
   },
-  entities: ENTITIES,
+  entities: [...ENTITIES, DOCUMENT],
   levels: [{ key: 'project', label: 'Projet', labelPlural: 'Projets', entity: 'project', workItemField: 'project' }],
-  lists: [...LISTS, ...BUDGET_LISTS],
+  lists: [...LISTS, ...BUDGET_LISTS, ...DOCUMENT_LISTS],
   settings: [
+    ...DOCUMENT_SETTINGS,
     {
       key: 'organisation', label: 'Organisation', kind: 'text', scope: 'workspace',
       help: 'Nomme le fichier produit par « Exporter l’espace de travail ».',
@@ -39,6 +48,7 @@ export const GENERIC_PACK: ConfigPack = {
     ...GANTT_SETTINGS,
     ...BUDGET_SETTINGS,
     ...VARIANCE_SETTINGS,
+    ...SHELL_SETTING_DEFS,
   ],
   seeds: {
     phaseTemplate: [
@@ -70,15 +80,20 @@ export const GENERIC_PACK: ConfigPack = {
     ...BUDGET_VIEWS,
     // The plan against the forecast and the actuals, the earned value and the months: a report with its charts.
     ...VARIANCE_VIEWS,
+    // The documents of a project: files kept in the workspace, links to pages and to folders.
+    ...DOCUMENT_VIEWS,
     { id: 'portfolio', label: 'Portefeuille', kind: 'matrix', scope: 'project', entity: 'project', level: 'project', order: 9, options: { sheet: 'portfolio' } },
   ],
   importProfiles: [],
   updates: [],
   features: {
+    // The documents attached to a project and the archive that carries a closed project to a file and back.
+    documents: DOCUMENTS_FEATURE,
+    archive: ARCHIVE_FEATURE,
     // The breakdown of a project (Tasks tree, WBS diagram), what its overview reads and how it is laid out when delivered.
     outline: OUTLINE_FEATURE,
     overview: OVERVIEW_FEATURE,
-    dashboard: { project: PROJECT_DASHBOARD },
+    dashboard: { project: PROJECT_DASHBOARD, home: HOME_DASHBOARD },
     portfolio: PORTFOLIO_FEATURE,
     // The portfolio: every project on a row, its columns typed in place (the same matrix engine as a pack with types and stages).
     matrix: {
@@ -107,6 +122,15 @@ export const GENERIC_PACK: ConfigPack = {
     checkpoints: CHECKPOINTS_FEATURE,
     agenda: AGENDA_FEATURE,
     projectTemplates: PROJECT_TEMPLATES_FEATURE,
+    // The files it imports: tasks and budget entries, as profiles the user changes or completes.
+    imports: IMPORTS_FEATURE,
+    // The command surface (menus) and what the maintenance of the workspace reads.
+    shell: SHELL_FEATURE,
+    // The short onboarding (the same guide engine as any pack) and how the reference lists are grouped.
+    guide: GUIDE_FEATURE,
+    referentials: REFERENTIALS_FEATURE,
+    // The short user guide (F1, the "?" of each view): topics in French and in English.
+    help: HELP_FEATURE,
     // The work items: tasks that nest in themselves without limit, dated by their due date; a task
     // done closes its sub-tasks, the last sub-task done closes its parent, one reopened reopens it.
     work: {

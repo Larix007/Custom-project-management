@@ -30,6 +30,8 @@ export interface TimelineProps {
   floats: boolean;
   links: boolean;
   months: readonly string[];
+  /** 1 = Monday … 7 = Sunday: the first day of the week of the user. */
+  firstWeekday?: number;
   label: string;
   help: string;
   canMove(row: GanttRow): boolean;
@@ -142,8 +144,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
   const window = { origin, zoom, rowHeight, left: view.left, top: props.top };
   const axis = useMemo(
-    () => axisScene({ scale: props.scale, origin, zoom, left: view.left, width: view.width, bandHeight: BAND, headerHeight, colors: model.options.colors, months: props.months, today: model.today }),
-    [props.scale, origin, zoom, view.left, view.width, headerHeight, model],
+    () => axisScene({ scale: props.scale, origin, zoom, left: view.left, width: view.width, bandHeight: BAND, headerHeight, colors: model.options.colors, months: props.months, today: model.today, firstWeekday: props.firstWeekday }),
+    [props.scale, origin, zoom, view.left, view.width, headerHeight, model, props.firstWeekday],
   );
   const stageColor = (rank: number): string => model.stages.find((stage) => stage.rank === rank)?.color ?? model.options.colors.noStage;
   const shapes = useMemo(() => bodyScene({

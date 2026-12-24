@@ -11,9 +11,14 @@ export const activityType: EntityDef = {
   label: 'Activity Type',
   labelPlural: 'Activity Types',
   ...table('tb_activity_types', 'tb_activity_types', 'code', 'Activity Type Code', {
-    predecessorSeparator: ';', taskSeparator: '|', activeField: 'isActive',
+    predecessorSeparator: ';', taskSeparator: '|', activeField: 'isActive', sortField: 'sortOrder', showUsed: true,
+    // R-CFG-19, C-CFG-24: a new type goes after the last type of its stage; without a stage, highest order + 10.
+    autoPlace: { group: 'stage', groupEntity: 'stage', groupOrder: 'sortOrder', step: 10 },
   }),
-  idSpec: { kind: 'code' },
+  // R-CFG-16: the code is formed from the name at creation (30 characters, unique by _2, _3…), then never changes.
+  idSpec: { kind: 'code', from: 'name' },
+  // R-CFG-22: a type is activated and deactivated from its list.
+  activeField: { field: 'isActive', active: true, inactive: false },
   uniques: [{ fields: ['name'], scope: 'all' }],
   titleField: 'name',
   // Removable while nothing names it (references restrict); else switched off with Is Active.
@@ -39,7 +44,7 @@ export const activityType: EntityDef = {
     // Empty = a start of chain (a comma is read as a separator too).
     refs('predecessors', 'Predecessors', 'activityType', ';'),
     // Empty is written NONE by the Tracker.
-    refBy('stage', 'Stage', 'stage', { by: 'id' }, { onTargetRemoved: 'clear', options: { emptyExport: 'NONE' } }),
+    refBy('stage', 'Stage', 'stage', { by: 'id' }, { onTargetRemoved: 'clear', options: { emptyExport: 'NONE', emptyLabel: '(no stage)' } }),
     // Empty = suggested from the name of the type, else OTHER (Dom_BudgetTree.SuggestCategory).
     list('defaultExpenseCategory', 'Default Expense Category', 'EXPENSE_CATEGORY', {
       options: { suggest: 'tracker.expenseCategoryFromName' },
@@ -53,7 +58,11 @@ export const stage: EntityDef = {
   key: 'stage',
   label: 'Stage',
   labelPlural: 'Stages',
-  ...table('tb_project_stages', '_ProjectStages', 'sequence', 'Stage ID', { none: 'NONE', noneLabel: '(none)' }),
+  ...table('tb_project_stages', '_ProjectStages', 'sequence', 'Stage ID', {
+    none: 'NONE', noneLabel: '(none)', sortField: 'sortOrder', showUsed: true,
+    // R-BUD-98, C-BUD-56: a stage reads "NN - Stage Name" in a list of choices, NN = its rank by Sort Order.
+    pickerLabel: '{rank} - {name}',
+  }),
   idSpec: { kind: 'sequence', prefix: 'S', pad: 2, floor: 7 },
   titleField: 'name',
   removal: 'hard',
@@ -138,7 +147,10 @@ export const phaseTemplateItem: EntityDef = {
   key: 'phaseTemplateItem',
   label: 'Phase Template Activity',
   labelPlural: 'Phase Template Activities',
-  ...table('tb_phase_template_items', '_PhaseTemplateItems', 'derived', 'Item ID', { separator: ';', taskSeparator: '|' }),
+  // R-CFG-31: a new item goes last in its template (highest Sort Order + 10).
+  ...table('tb_phase_template_items', '_PhaseTemplateItems', 'derived', 'Item ID', {
+    separator: ';', taskSeparator: '|', sortField: 'sortOrder', autoPlace: { within: 'template', step: 10 },
+  }),
   idSpec: { kind: 'derived', parentField: 'template', pad: 2 },
   parent: { entity: 'phaseTemplate', field: 'template' },
   titleField: 'type',

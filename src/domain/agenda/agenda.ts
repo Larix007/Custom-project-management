@@ -2,7 +2,7 @@
 // grouped with their open sub-items, ranked by the date of their next action,
 // in an overdue block followed by one band per week. Pure: statuses are read
 // through their roles before, dates are ISO days, every threshold is given.
-import { addDays, toDayNumber, weekStart, type IsoDate } from '../util/dates';
+import { addDays, toDayNumber, weekday, type IsoDate } from '../util/dates';
 import { clean } from '../util/text';
 
 export type Urgency = 'overdue' | 'near' | 'normal';
@@ -84,8 +84,10 @@ export const earlierOf = (a: IsoDate, b: IsoDate): IsoDate => (a <= b ? a : b);
 export const urgencyOf = (date: IsoDate, asOf: IsoDate, warningDays: number): Urgency => (date < asOf ? 'overdue' : day(date) - day(asOf) <= warningDays ? 'near' : 'normal');
 /** R-PLN-67: everything late is in, then up to the horizon. */
 export const isWithinHorizon = (date: IsoDate, asOf: IsoDate, horizonDays: number): boolean => day(date) - day(asOf) <= horizonDays;
-/** R-PLN-67: N weeks end on the Sunday of the Nth week, this one counted. */
-export const horizonDaysForWeeks = (asOf: IsoDate, weeks: number): number => (weeks <= 0 ? 0 : day(weekStart(asOf)) + weeks * 7 - 1 - day(asOf));
+/** The first day of the week of a date; weeks start on `firstWeekday` (1 = Monday … 7 = Sunday): Monday as in the Tracker, else the day the user chose. */
+export const weekOf = (date: IsoDate, firstWeekday = 1): IsoDate => addDays(date, -((weekday(date) - firstWeekday + 7) % 7));
+/** R-PLN-67: N weeks end on the last day of the Nth week (a Sunday when weeks start on Monday), this one counted. */
+export const horizonDaysForWeeks = (asOf: IsoDate, weeks: number, firstWeekday = 1): number => (weeks <= 0 ? 0 : day(weekOf(asOf, firstWeekday)) + weeks * 7 - 1 - day(asOf));
 
 export interface WeekBounds { min: number; max: number; default: number }
 /** R-PLN-75: a stored number of weeks; blank, text or out of bounds reads as the default. */
@@ -104,7 +106,7 @@ export function tryWeeksField(text: unknown, bounds: WeekBounds): { ok: true; we
 export const effectiveDate = (planned: IsoDate | null, postponed: IsoDate | null): IsoDate | null => postponed ?? planned;
 /** R-PLN-71: a follow-up after the due date passes it. */
 export const postponementPasses = (postponed: IsoDate | null, due: IsoDate | null): boolean => postponed !== null && due !== null && postponed > due;
-export const bandKey = (date: IsoDate, asOf: IsoDate): Band => (date < asOf ? 'overdue' : weekStart(date));
+export const bandKey = (date: IsoDate, asOf: IsoDate, firstWeekday = 1): Band => (date < asOf ? 'overdue' : weekOf(date, firstWeekday));
 /** R-PLN-69: by key, then due date (the key when there is none), then id. */
 export function compareKeys(keyA: number, dueA: number, idA: string, keyB: number, dueB: number, idB: string): number {
   return keyA !== keyB ? Math.sign(keyA - keyB) : dueA !== dueB ? Math.sign(dueA - dueB) : idA < idB ? -1 : idA > idB ? 1 : 0;
@@ -133,6 +135,7 @@ function subRow(sub: AgendaSub, asOf: IsoDate, warningDays: number): AgendaRow {
 /** R-PLN-64..73: the agenda of the open items and of their open sub-items. */
 export function buildAgenda(
   items: readonly AgendaItem[], subs: readonly AgendaSub[] | null, asOf: IsoDate, warningDays: number, horizonDays: number, hasSubItems: boolean,
+  firstWeekday = 1,
 ): AgendaResult {
   const open = new Map<string, AgendaSub[]>();
   for (const sub of subs ?? []) {
@@ -163,7 +166,7 @@ export function buildAgenda(
     if (item.followUp) flags.push(postponementPasses(item.followUp, item.due) ? 'postponedPastDue' : 'postponed');
     const head: AgendaRow = {
       kind: 'item', id: item.id, itemId: item.id, label: item.label, indent: 0, blocked: item.blocked, due: item.due, startBy: start?.date ?? null,
-      next: item.due ? key : null, urgency: item.due ? urgencyOf(key, asOf, warningDays) : null, flags, band: bandKey(key, asOf), drawn: true, comments: clean(item.comments),
+      next: item.due ? key : null, urgency: item.due ? urgencyOf(key, asOf, warningDays) : null, flags, band: bandKey(key, asOf, firstWeekday), drawn: true, comments: clean(item.comments),
     };
     // Sub-items by the date they are ranked on, the received order kept among equals, the undated last.
     ranked.sort((a, b) => (a.rank && b.rank ? (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.index - b.index) : a.rank ? -1 : b.rank ? 1 : a.index - b.index));

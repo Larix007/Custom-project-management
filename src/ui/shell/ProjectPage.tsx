@@ -61,10 +61,19 @@ export function ProjectPage({ route }: { route: Extract<Route, { page: 'project'
       </header>
       {plugins.projectStrips.entries().map(([id, Strip]) => <Strip key={id} projectId={project.id} />)}
       {views.length > 0 ? (
-        <Tabs
-          tabs={views.map((candidate) => ({ id: candidate.id, label: candidate.label }))} active={view?.id ?? ''} label={t('shell.views')} class="page__tabs"
-          onChange={(id) => app.navigate({ page: 'project', projectId: project.id, viewId: id })}
-        />
+        <div class="page__tabs-row">
+          <Tabs
+            tabs={views.map((candidate) => ({ id: candidate.id, label: candidate.label }))} active={view?.id ?? ''} label={t('shell.views')} class="page__tabs"
+            onChange={(id) => app.navigate({ page: 'project', projectId: project.id, viewId: id })}
+          />
+          {/* The "?" of the view shown: drawn only when the help is plugged in. */}
+          {view && app.registry.get('help.view') ? (
+            <IconButton
+              icon="help" label={`${app.registry.label('help.view', app.ctx())} — ${view.label}`} class="page__help" aria-haspopup="dialog"
+              onClick={() => void app.run('help.view', { args: { view: view.id } })} data-testid="view-help"
+            />
+          ) : null}
+        </div>
       ) : null}
       <div class="page__body" role="tabpanel" aria-label={view?.label}>
         {view && View ? <View key={`${project.id}:${view.id}`} view={view} projectId={project.id} />

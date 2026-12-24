@@ -18,7 +18,12 @@ describe('removing a view folder', () => {
     // Adapted with the budget lot: the dialogs of the budget (entry, spread, periods, currencies) are a view folder too.
     // Adapted with the variance lot: the derived multi-section report (view kind "report") is a view folder too.
     // Adapted with the adjustments and baseline versions lot: their windows (budget-adjust, budget-versions) are view folders too.
-    expect(removable).toEqual(['agenda', 'budget', 'budget-adjust', 'budget-versions', 'checkpoints', 'comments', 'configuration', 'dashboard', 'gantt', 'matrix', 'outline', 'overview', 'planning', 'preferences', 'projects', 'settings', 'templates', 'variance', 'work']);
+    // Adapted with the imports lot: the import wizard and the editor of its profiles are a view folder too.
+    // Adapted with the configuration lot: the referential screens and the setup guide are view folders too.
+    // Adapted with the shell lot: the maintenance windows (verify, log, about, developer tools, keyboard sheet) are a view folder too.
+    // Adapted with the documents and archives lot: the documents (view kind "documents", the File tab) and the project archives are view folders too.
+    // Adapted with the help lot: the help panel (F1, the "?" of the views) is a view folder too.
+    expect(removable).toEqual(['agenda', 'archive', 'budget', 'budget-adjust', 'budget-versions', 'checkpoints', 'comments', 'configuration', 'dashboard', 'documents', 'gantt', 'guide', 'help', 'imports', 'maintenance', 'matrix', 'outline', 'overview', 'planning', 'preferences', 'projects', 'referentials', 'settings', 'templates', 'variance', 'work']);
   });
 
   it.each(removable)('still type-checks and bundles without ui/views/%s, two lines of src/main.tsx aside', async (view) => {

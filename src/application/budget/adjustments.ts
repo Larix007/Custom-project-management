@@ -46,6 +46,9 @@ export function adjustmentRows(ctx: BudgetContext, projectId: string): Adjustmen
   const category = dimensions.find((dimension) => dimension.key === adjustments.category);
   const line = dimensions.find((dimension) => dimension.kind === 'line');
   const rows: AdjustmentRow[] = [];
+  // R-DAT-68, R-DAT-81 (Dat_Forecast.ProjectAdjustments): none is read for a deleted project.
+  const root = ctx.work?.levels[0];
+  if (root && ctx.reader.isHidden(root.entity, projectId)) return rows;
   for (const rec of ctx.reader.table(entity).find(fields.project, projectId)) {
     if (!isAdjustmentRec(ctx, rec)) continue;
     const dims = dimsOfRec(ctx, rec);

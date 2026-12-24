@@ -34,3 +34,18 @@ export function boundedLines(lines: readonly string[], max: number, more: (count
   if (lines.length <= max) return lines.slice();
   return [...lines.slice(0, max), more(lines.length - max)];
 }
+
+/** Distance between the notes and the edge of the window they stand by. */
+export const NOTE_EDGE = 20;
+export const NOTE_GAP = 8;
+
+/**
+ * The room the page leaves under itself while notes show at the bottom of the
+ * window: their height, the margin under them and a gap above, so that a note
+ * never covers the last row of a view (the scroll bar of the Gantt, the last
+ * milestone). Notes shown at the top take no room at the bottom.
+ */
+export function noteRoom(position: string, notesHeight: number): number {
+  if (position === 'top' || notesHeight <= 0) return 0;
+  return Math.ceil(notesHeight) + NOTE_EDGE + NOTE_GAP;
+}

@@ -85,6 +85,10 @@ export interface ForecastOptions {
   spread?: { entity: string; fields: { item: string; project?: string; month: string; amount: string; percent?: string } };
   /** A dimension whose value, when the item and its type give none, is suggested by the name of the type (R-BUD-04). */
   suggestFromTypeName?: string;
+  /** R-SCH-57, R-SCH-58: the words of the notes a change of level writes on the items it cuts at the current month. */
+  levelPast?: { noteHead?: string; completed?: string; cancelled?: string };
+  /** F-SCH-15, R-SCH-99: the words of the budget of an item in its form: without amount ("--"), a negative cost, a currency without rate. */
+  summary?: { none?: string; negative?: string; noRate?: string };
 }
 
 export interface CurrencyOptions {

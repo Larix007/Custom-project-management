@@ -35,6 +35,8 @@
 
 .toasts { position: fixed; left: 50%; bottom: 20px; z-index: 130; display: flex; flex-direction: column; gap: 8px; align-items: center; transform: translateX(-50%); pointer-events: none; }
 .toasts--top { bottom: auto; top: 64px; }
+/* While a dialog is open, the notes stand at the top of the window: none covers the buttons at the foot of the dialog, however narrow the window. */
+:root:has(.scrim) .toasts:not(.toasts--top) { bottom: auto; top: 12px; }
 .toasts--bottom-start { left: 88px; transform: none; align-items: flex-start; }
 .toasts--bottom-end { left: auto; right: 20px; transform: none; align-items: flex-end; }
 .toast {
@@ -59,3 +61,19 @@
 .drawer__footer { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .drawer__hint { margin-right: auto; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
 .menu:focus-visible { box-shadow: none; }
+
+/* The calendar of the date entries: weeks start on the day the user chose. */
+.calendar { padding: 8px; min-width: 0; }
+.calendar__head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.calendar__title { flex: 1 1 auto; text-align: center; font-weight: 650; text-transform: capitalize; }
+.calendar__grid { display: grid; grid-template-columns: repeat(7, 32px); gap: 2px; }
+.calendar__weekday { display: grid; place-items: center; height: 22px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: capitalize; }
+.calendar__day {
+  display: grid; place-items: center; height: 28px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink);
+  font: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.calendar__day:hover { background: var(--fill); }
+.calendar__day--out { color: var(--muted); }
+.calendar__day--today { box-shadow: inset 0 0 0 1px var(--accent); }
+.calendar__day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+.calendar__foot { display: flex; justify-content: flex-end; margin-top: 6px; }

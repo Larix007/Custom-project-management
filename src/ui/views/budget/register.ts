@@ -3,15 +3,31 @@
 // the computed scenario) and the dialogs they open. Purchase orders and
 // project events are records of the pack: the generic record screens show
 // them, with the rules application/budget installs on the store.
+import { budgetContext } from '../../../application/budget/context';
+import { itemDeletionWarning, orderImpacts } from '../../../application/budget/order-report';
 import type { Register } from '../../shell/plugins';
 import { BudgetDialogs } from './BudgetDialogs';
 import { budgetCommands } from './commands';
 import { PivotView } from './PivotView';
+import { ItemBudgetPanel, hasItemBudget } from './ItemBudgetPanel';
+import { PIVOT_VIEW, servicesOf } from './state';
 import './pivot.css';
 
 export const register: Register = (plugins) => {
   plugins.overlays.register('budget.dialogs', BudgetDialogs);
   plugins.commands.register('budget', budgetCommands);
   // The pivot tree with a time axis: any pack shows a ledger with it (the Tracker calls it "Budget").
-  plugins.views.register('pivot', PivotView);
+  plugins.views.register(PIVOT_VIEW, PivotView);
+  // F-SCH-15: the Budget section of the form of a work item: gap to the estimate, what the budget counts, Spread..., Open Budget.
+  plugins.recordPanels.register('budget', { title: 'budget.item.tab', component: ItemBudgetPanel, applies: hasItemBudget });
+  // R-SCH-62: deleting a work item that carries typed entries or a counted forecast says what leaves the budget, whatever the screen.
+  plugins.deletionWarnings.register('budget', (app, entity, ids) => {
+    const services = servicesOf(app);
+    if (budgetContext(services)?.work?.options.item.entity !== entity) return [];
+    const warning = itemDeletionWarning(services, ids);
+    return warning === '' ? [] : [warning];
+  });
+  // R-BUD-88: after an order changed its amount, its status or its project, the entries that cite its number are counted; none is changed.
+  plugins.saveReports.register('budget.orders', (app, change) =>
+    orderImpacts(servicesOf(app), change).map((text) => ({ text, title: app.t('budget.order.impact.title') })));
 };

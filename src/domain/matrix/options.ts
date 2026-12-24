@@ -6,6 +6,8 @@
 // and can be changed in the application. Tracker inventory 03 (R-SMX-01,
 // R-SMX-06..08, R-SMX-26, R-SMX-35, R-SMX-37, C-SMX-01..03).
 
+import type { MatrixSettingKeys } from './settings';
+
 export const MATRIX_FEATURE = 'matrix';
 
 /** A computed column: a derivation registered under `name`, with the parameters the pack gives it. */
@@ -132,6 +134,8 @@ export interface MatrixOptions {
   orders: DateOrder[];
   /** R-SMX-86: ids of the commands of other features the menu of a cell offers ('-' separates groups): dependencies, plan from the selected date, baselines. */
   menu: string[];
+  /** The settings a view starts from and the colours a user gave the families (C-DAT-03..11, C-DAT-20..26). */
+  defaultsFrom?: MatrixSettingKeys;
 }
 
 export interface DateOrder {
@@ -178,6 +182,7 @@ export function readMatrixOptions(raw: unknown): MatrixOptions | undefined {
     subItemsFirst: raw.subItemsFirst !== false,
     orders: Array.isArray(raw.orders) ? (raw.orders as DateOrder[]) : [],
     menu: Array.isArray(raw.menu) ? raw.menu.filter((entry): entry is string => typeof entry === 'string' && entry !== '') : [],
+    ...(isObject(raw.defaultsFrom) ? { defaultsFrom: raw.defaultsFrom as MatrixSettingKeys } : {}),
   };
 }
 

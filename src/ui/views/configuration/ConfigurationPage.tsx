@@ -11,8 +11,9 @@ import { FileSection } from './FileSection';
 import { FormsSection } from './FormsSection';
 import { LabelsSection } from './LabelsSection';
 import { ListsSection } from './ListsSection';
+import { OptionsSection } from './OptionsSection';
 
-const SECTIONS = ['lists', 'fields', 'forms', 'labels', 'file'] as const;
+const SECTIONS = ['lists', 'fields', 'forms', 'labels', 'options', 'file'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export function ConfigurationPage({ route }: { route: Extract<Route, { page: 'configuration' }> }): JSX.Element {
@@ -21,7 +22,7 @@ export function ConfigurationPage({ route }: { route: Extract<Route, { page: 'co
   const section: Section = SECTIONS.includes(route.section as Section) ? (route.section as Section) : 'lists';
   const go = (next: string, item?: string): void => app.navigate({ page: 'configuration', section: next, item });
   const titles: Record<Section, string> = {
-    lists: t('config.lists'), fields: t('config.fields'), forms: t('config.forms'), labels: t('config.labels'), file: t('config.file'),
+    lists: t('config.lists'), fields: t('config.fields'), forms: t('config.forms'), labels: t('config.labels'), options: t('config.options'), file: t('config.file'),
   };
   return (
     <div class="page" data-testid="configuration-page">
@@ -43,6 +44,7 @@ export function ConfigurationPage({ route }: { route: Extract<Route, { page: 'co
         {section === 'fields' ? <FieldsSection item={route.item} onItem={(item) => go('fields', item)} /> : null}
         {section === 'forms' ? <FormsSection item={route.item} onItem={(item) => go('forms', item)} /> : null}
         {section === 'labels' ? <LabelsSection /> : null}
+        {section === 'options' ? <OptionsSection item={route.item} onItem={(item) => go('options', item)} /> : null}
         {section === 'file' ? <FileSection /> : null}
       </section>
     </div>

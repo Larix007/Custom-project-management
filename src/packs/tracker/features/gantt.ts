@@ -28,7 +28,7 @@ export const ganttFeature = {
   columns: ['item', 'root', 'line', 'stage', 'status', 'start', 'end'],
   itemOrder: 'type',
   // F-PLN-35: the entries of the other subsystems join this list by their command id (lists, budget, documents).
-  menu: ['work.predecessors', 'work.levelChange', '-', 'planning.baseline.take', 'planning.baseline.list', '-', 'nav.projects'],
+  menu: ['work.predecessors', 'work.levelChange', '-', 'planning.baseline.take', 'planning.baseline.list', '-', 'budget.open', 'nav.projects'],
 };
 
 export const ganttViews: ViewDef[] = [

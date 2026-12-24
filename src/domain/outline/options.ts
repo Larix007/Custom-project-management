@@ -70,6 +70,11 @@ export interface OutlineOptions {
   /** The lines of the lower levels are nodes under the project (PN Levels). */
   lines: boolean;
   group?: GroupTier;
+  /**
+   * The groups and the lines take a number in the codes ("1" the phase, "1.1" its first task). `false`: only the
+   * items are numbered, 1, 2, 3 in the order of the tree, whether the groups are shown or not.
+   */
+  numberTiers: boolean;
   fields: OutlineFields;
   wbs: WbsScheme;
   rollUp: RollUpOptions;
@@ -134,6 +139,7 @@ export function readOutlineOptions(raw: unknown, work: WorkOptions, entities: re
   return {
     lines: given.lines ?? levelCount > 1,
     group,
+    numberTiers: given.numberTiers !== false,
     fields: {
       sort: fieldOf(item, fields.sort) ?? fieldOf(item, namedSort),
       progress, effort,

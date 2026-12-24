@@ -5,7 +5,7 @@ import { matrixRefusal } from '../../domain/matrix/messages';
 import { MATRIX_FEATURE, type MatrixOptions } from '../../domain/matrix/options';
 import { ok, refused, type GestureInfo, type Result } from '../../domain/model/records';
 import { clean } from '../../domain/util/text';
-import type { MatrixContext } from './context';
+import { matrixOptions, type MatrixContext } from './context';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -47,7 +47,9 @@ export function changeMatrixOptions(ctx: MatrixContext, patch: Partial<MatrixOpt
 export function setFamilyColor(ctx: MatrixContext, family: string, color: unknown, gesture: GestureInfo): Result<void> {
   const read = readColor(color);
   if (!read.ok) return read;
-  return changeMatrixOptions(ctx, { families: ctx.options.families.map((candidate) => (candidate.key === family ? { ...candidate, color: read.value } : candidate)) }, gesture);
+  // The families of the workspace, without the colours a user's own settings put over them (C-DAT-04..08).
+  const families = matrixOptions(ctx.services)?.families ?? ctx.options.families;
+  return changeMatrixOptions(ctx, { families: families.map((candidate) => (candidate.key === family ? { ...candidate, color: read.value } : candidate)) }, gesture);
 }
 
 /** F-SMX-09: the columns a sheet shows when a view holds none of its own. */

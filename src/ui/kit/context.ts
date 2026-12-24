@@ -25,6 +25,8 @@ export interface DisplayFormats {
   date(iso: string): string;
   /** The user types dates month first. */
   monthFirst: boolean;
+  /** 1 = Monday … 7 = Sunday: the first day of the week in the calendars (a preference); Monday when absent. */
+  firstWeekday?: number;
 }
 
 const PLAIN_FORMATS: DisplayFormats = { group: ' ', decimal: '.', date: (iso) => iso, monthFirst: false };

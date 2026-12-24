@@ -3,6 +3,7 @@
 // orders and the materialised copy of the computed scenario. Any screen
 // offers them by their id (a menu of the pack, the palette, a toolbar).
 import { budgetContext } from '../../../application/budget/context';
+import { budgetProjectOf } from '../../../application/budget/item-summary';
 import { projectJournal } from '../../../application/budget/corrections';
 import { materializeForecast } from '../../../application/budget/export';
 import { checkOrders, fixOrderAmounts } from '../../../application/budget/orders';
@@ -10,7 +11,7 @@ import { closeMonth, monthOffered, periodQuestion } from '../../../application/b
 import type { Command } from '../../../application/commands';
 import { formatCents } from '../../../domain/util/money';
 import type { App } from '../../shell/app-model';
-import { budgetDialogs, servicesOf } from './state';
+import { budgetDialogs, PIVOT_VIEW, servicesOf } from './state';
 
 export function budgetCommands(app: App): Command[] {
   const ctx = () => budgetContext(app.ws);
@@ -19,11 +20,24 @@ export function budgetCommands(app: App): Command[] {
     return work && selection?.entity === work.options.item.entity && selection.ids.length === 1 ? selection.ids[0] : undefined;
   };
   const off = (key: string): string => app.t(key);
+  /** The budget screen of the pack: its first project view drawn as the pivot of the ledger. */
+  const budgetView = () => (ctx() ? app.projectViews().find((view) => view.kind === PIVOT_VIEW) : undefined);
   return [
     {
-      id: 'budget.spread', label: () => app.t('budget.spread.open'), writes: true, group: 'budget',
+      // R-SCH-100: not a writing command: on a read-only workspace the window opens locked.
+      id: 'budget.spread', label: () => app.t('budget.spread.open'), writes: false, group: 'budget',
       enabled: (c) => (ctx()?.options.forecast?.spread && itemOf(c.selection) ? true : off('budget.spread.open')),
       run: (c) => { const itemId = itemOf(c.selection); if (itemId) budgetDialogs.set({ spread: { itemId, total: c.args?.total } }); },
+    },
+    {
+      // F-SCH-05, C-SCH-49: Open Budget: the budget screen of the pack, on the project of what is selected (a line, a work item, a project).
+      id: 'budget.open', label: () => app.t('budget.open'), writes: false, group: 'budget',
+      enabled: (c) => (budgetView() && (budgetProjectOf(servicesOf(app), c.selection) ?? c.project ?? app.currentProject()) ? true : app.t('budget.open.select')),
+      run: (c) => {
+        const view = budgetView();
+        const projectId = budgetProjectOf(servicesOf(app), c.selection) ?? c.project ?? app.currentProject();
+        if (view && projectId) app.navigate({ page: 'project', projectId, viewId: view.id });
+      },
     },
     {
       id: 'budget.entry', label: () => app.t('budget.entry.new'), writes: true, group: 'budget',

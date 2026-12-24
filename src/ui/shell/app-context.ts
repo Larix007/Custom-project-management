@@ -32,11 +32,14 @@ export function useUi<T>(select: (state: UiSnapshot) => T): T {
 export function useDataVersion(): number {
   const app = useApp();
   const [version, setVersion] = useState(0);
+  const drawnAt = app.refreshes();
   useEffect(() => {
     const bump = (): void => setVersion((current) => current + 1);
     const offStore = app.ws.store.subscribe(bump);
     const offConfig = app.ws.config.subscribe(bump);
     const offRefresh = app.onRefresh(bump);
+    // The workspace was locked or unlocked between the drawing and now (another window writes it, R-APP-07): draw again.
+    if (app.refreshes() !== drawnAt) bump();
     return () => {
       offStore();
       offConfig();

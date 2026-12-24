@@ -5,6 +5,7 @@
 import { missingRateRefusal, normalizedCode, retainedCurrency } from '../../domain/budget/currency';
 import { suggestValue, type LedgerEntry } from '../../domain/budget/entries';
 import { convertedAmounts, hasBudgetAmount, itemAmounts, type ConvertedSpread, type ManualLine, type SpreadResult } from '../../domain/budget/forecast';
+import { needsReview } from '../../domain/budget/manual';
 import { scenarioValue, spreadKindOf, type LedgerDimension } from '../../domain/budget/options';
 import type { SpreadKind } from '../../domain/budget/spread';
 import { effective } from '../../domain/data/effective';
@@ -180,10 +181,12 @@ export interface ProjectForecast {
   entries: LedgerEntry[];
   /** The items left out for want of a rate: "P-100 / 0332 - Design (CAD)". */
   noRate: { item: string; label: string; codes: string[] }[];
+  /** R-DAT-69: the living items in the manual mode whose lines are to review (percentages beyond 100, a negative line). */
+  review: string[];
 }
 
 function compute(ctx: BudgetContext, projectId: string): ProjectForecast {
-  const result: ProjectForecast = { project: projectId, currency: projectCurrency(ctx, projectId), items: [], entries: [], noRate: [] };
+  const result: ProjectForecast = { project: projectId, currency: projectCurrency(ctx, projectId), items: [], entries: [], noRate: [], review: [] };
   const work = ctx.work;
   const forecast = ctx.options.forecast;
   const root = work?.levels[0];
@@ -193,6 +196,8 @@ function compute(ctx: BudgetContext, projectId: string): ProjectForecast {
   // In the order of the table, whatever was written last.
   for (const item of ctx.reader.table(work.options.item.entity).all()) {
     if (textOf(item[root.workItemField]) !== projectId) continue;
+    // R-DAT-69: only the living items in the manual mode that hold lines are looked at.
+    if (kindOfItem(ctx, item) === 'manual' && !ctx.reader.isHidden(work.options.item.entity, item.id) && needsReview(manualLines(ctx, item.id))) result.review.push(item.id);
     if (!hasBudgetAmount(countsInBudget(ctx, item), cents(item[forecast.fields.cost]), kindOfItem(ctx, item))) continue;
     const spread = itemSpread(ctx, item);
     if (spread.months.length === 0 && spread.notDated === 0) continue;

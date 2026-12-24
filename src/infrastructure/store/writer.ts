@@ -5,6 +5,7 @@ import type { ReadOptions, Table } from '../../domain/model/reading';
 import type { RemoveOptions, UpdateOptions, Writer } from '../../application/ports/store';
 import type { EntityDef } from '../../domain/model/schema';
 import { nextDerivedId, nextSequenceId, uniqueUuid } from '../../domain/util/ids';
+import { makeUniqueCode, typeCodeFromName } from '../../domain/util/text';
 import { checkRecord, restrictingReferrers } from '../../domain/data/constraints';
 import { logWrite, type Core, type LogEntry, type TxState } from './core';
 import { itemName, type EntityInfo } from '../../domain/data/schema-index';
@@ -39,8 +40,12 @@ function newId(core: Core, info: EntityInfo, values: Record<string, unknown>): s
       }
       return nextDerivedId(parentId, ids(), spec.pad ?? 2);
     }
-    case 'code':
+    case 'code': {
+      // R-CFG-16: the code a name forms, unique among every record ever created (deleted ones included).
+      const name = spec.from ? values[spec.from] : undefined;
+      if (typeof name === 'string' && name.trim().length > 0) return makeUniqueCode(typeCodeFromName(name, spec.max), ids(), spec.max);
       return fail({ code: 'ID_REQUIRED', entity: info.def.key, message: `A ${itemName(info.def)} needs a code.` });
+    }
   }
 }
 

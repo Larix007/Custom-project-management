@@ -6,7 +6,7 @@ import {
   createDashboards, createPreferences, createSavedViews, createShortcutEditor,
   type DashboardService, type Preferences, type ProfileService, type SavedViewService, type ShortcutEditor,
 } from '../../application/personal';
-import { arrangeTabs, formatDate } from '../../domain/personal';
+import { arrangeTabs, firstWeekday, formatDate } from '../../domain/personal';
 import type { Identity } from '../../application/ports/system';
 import type { Workspace } from '../../application/workspace/open';
 import { deviceIdentity, type Booted } from '../../application/workspace/session';
@@ -19,17 +19,24 @@ import type { DisplayFormats, Translate } from '../kit/context';
 import { createGridHub, type GridHub } from '../kit/grid/hub';
 import type { Notifier } from '../kit/notify';
 import { AGENDA_TEXTS } from '../../application/agenda/texts';
+import { ARCHIVE_TEXTS } from '../../application/archive/texts';
+import { DOCUMENT_TEXTS } from '../../application/documents/texts';
 import { BUDGET_TEXTS } from '../../application/budget/texts';
 import { ADJUST_TEXTS } from '../../application/budget-adjust/texts';
 import { VERSION_TEXTS } from '../../application/budget-versions/texts';
 import { CHECKPOINT_TEXTS } from '../../application/checkpoints/texts';
 import { GANTT_TEXTS } from '../../application/gantt/texts';
+import { GUIDE_TEXTS } from '../../application/guide/texts';
+import { HELP_TEXTS } from '../../application/help/texts';
+import { IMPORT_TEXTS } from '../../application/imports/texts';
+import { MAINTENANCE_TEXTS } from '../../application/maintenance/texts';
 import { MATRIX_TEXTS } from '../../application/matrix/texts';
 import { COMMENT_TEXTS } from '../../application/comments/texts';
 import { OUTLINE_TEXTS } from '../../application/outline/texts';
 import { OVERVIEW_TEXTS } from '../../application/overview/texts';
 import { PROJECTS_TEXTS } from '../../application/projects/texts';
 import { PLANNING_TEXTS } from '../../application/planning/texts';
+import { REFERENTIALS_TEXTS } from '../../application/referentials/texts';
 import { TEMPLATE_TEXTS } from '../../application/templates/texts';
 import { WORK_TEXTS } from '../../application/work/texts';
 import { VARIANCE_TEXTS } from '../../application/variance/texts';
@@ -117,6 +124,8 @@ export interface App {
   setReadOnly(reason: string | null): void;
   /** Called when something the store does not announce changed (the read-only state). */
   onRefresh(listener: () => void): () => void;
+  /** How many times that happened: a screen drawn before it listens sees what it missed. */
+  refreshes(): number;
 }
 
 export interface AppParts {
@@ -142,14 +151,15 @@ export function createApp(parts: AppParts): App {
   const i18n = createI18n({
     locale: language === 'auto' ? pack().locale : language, labels: () => pack().labels,
     extra: {
-      en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en, ...WORK_TEXTS.en, ...MATRIX_TEXTS.en, ...PLANNING_TEXTS.en, ...GANTT_TEXTS.en, ...CHECKPOINT_TEXTS.en, ...BUDGET_TEXTS.en, ...ADJUST_TEXTS.en, ...VERSION_TEXTS.en, ...AGENDA_TEXTS.en, ...TEMPLATE_TEXTS.en, ...OUTLINE_TEXTS.en, ...OVERVIEW_TEXTS.en, ...COMMENT_TEXTS.en, ...PROJECTS_TEXTS.en, ...VARIANCE_TEXTS.en },
-      fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr, ...WORK_TEXTS.fr, ...MATRIX_TEXTS.fr, ...PLANNING_TEXTS.fr, ...GANTT_TEXTS.fr, ...CHECKPOINT_TEXTS.fr, ...BUDGET_TEXTS.fr, ...ADJUST_TEXTS.fr, ...VERSION_TEXTS.fr, ...AGENDA_TEXTS.fr, ...TEMPLATE_TEXTS.fr, ...OUTLINE_TEXTS.fr, ...OVERVIEW_TEXTS.fr, ...COMMENT_TEXTS.fr, ...PROJECTS_TEXTS.fr, ...VARIANCE_TEXTS.fr },
+      en: { ...DOCUMENT_TEXTS.en, ...ARCHIVE_TEXTS.en, ...KIT_TEXTS.en, ...SHELL_TEXTS.en, ...MAINTENANCE_TEXTS.en, ...REFERENTIALS_TEXTS.en, ...GUIDE_TEXTS.en, ...HELP_TEXTS.en, ...WORK_TEXTS.en, ...MATRIX_TEXTS.en, ...PLANNING_TEXTS.en, ...GANTT_TEXTS.en, ...IMPORT_TEXTS.en, ...CHECKPOINT_TEXTS.en, ...BUDGET_TEXTS.en, ...ADJUST_TEXTS.en, ...VERSION_TEXTS.en, ...AGENDA_TEXTS.en, ...TEMPLATE_TEXTS.en, ...OUTLINE_TEXTS.en, ...OVERVIEW_TEXTS.en, ...COMMENT_TEXTS.en, ...PROJECTS_TEXTS.en, ...VARIANCE_TEXTS.en },
+      fr: { ...DOCUMENT_TEXTS.fr, ...ARCHIVE_TEXTS.fr, ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr, ...MAINTENANCE_TEXTS.fr, ...REFERENTIALS_TEXTS.fr, ...GUIDE_TEXTS.fr, ...HELP_TEXTS.fr, ...WORK_TEXTS.fr, ...MATRIX_TEXTS.fr, ...PLANNING_TEXTS.fr, ...GANTT_TEXTS.fr, ...IMPORT_TEXTS.fr, ...CHECKPOINT_TEXTS.fr, ...BUDGET_TEXTS.fr, ...ADJUST_TEXTS.fr, ...VERSION_TEXTS.fr, ...AGENDA_TEXTS.fr, ...TEMPLATE_TEXTS.fr, ...OUTLINE_TEXTS.fr, ...OVERVIEW_TEXTS.fr, ...COMMENT_TEXTS.fr, ...PROJECTS_TEXTS.fr, ...VARIANCE_TEXTS.fr },
     },
   });
   const t: Translate = (key, params) => i18n.t(key, params);
   const projectEntity = pack().levels.find((level) => !level.parent)?.entity ?? pack().entities[0]?.key ?? '';
   let drawerGuard: (() => Promise<boolean>) | null = null;
   const refreshListeners = new Set<() => void>();
+  let refreshCount = 0;
   // The kernel words the read-only refusal in English; a command that writes is refused for that reason first.
   const lockedReason = (id: string): string | undefined => {
     const readOnly = ws.store.readOnly();
@@ -180,7 +190,7 @@ export function createApp(parts: AppParts): App {
     formats() {
       const signs = prefs.numberSigns();
       const format = prefs.dateFormat();
-      return { group: signs.group, decimal: signs.decimal, date: (iso) => formatDate(iso, format), monthFirst: format === 'mdy' };
+      return { group: signs.group, decimal: signs.decimal, date: (iso) => formatDate(iso, format), monthFirst: format === 'mdy', firstWeekday: firstWeekday(prefs.weekStart()) };
     },
     async switchProfile(id) {
       const switched = booted.profiles.switchTo(id);
@@ -273,19 +283,21 @@ export function createApp(parts: AppParts): App {
       return refOptions(ws.store, field, { containerEntity: projectEntity, containerId, self });
     },
     refLabel(field, id) {
-      return refTitle(ws.store, field.ref, id);
+      return refTitle(ws.store, field.ref, id, t('common.inactive'));
     },
     reload: parts.reload,
     startOver: parts.startOver,
     restore: parts.restore,
     setReadOnly(reason) {
       ws.store.setReadOnly(reason);
+      refreshCount += 1;
       for (const listener of Array.from(refreshListeners)) listener();
     },
     onRefresh(listener) {
       refreshListeners.add(listener);
       return () => refreshListeners.delete(listener);
     },
+    refreshes: () => refreshCount,
   };
 
   /** The drawer changes only when what it holds is saved or given up. */

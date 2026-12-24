@@ -27,9 +27,14 @@ export function outlineOptions(services: WorkServices, ctx: WorkContext | undefi
 }
 
 /** The breakdown of one project, read through `reader` (the store, or the writer of a transaction). */
-export function outlineModel(services: WorkServices, projectId: string, reader: Reader = services.store): OutlineModel | undefined {
+/**
+ * The breakdown of a project. `numbering.tiers` false: the screen hides the groups and the lines, so they take no
+ * number: the rows it shows read 1, 2, 3 and not "3" for the first one after two hidden phases.
+ */
+export function outlineModel(services: WorkServices, projectId: string, reader: Reader = services.store, numbering?: { tiers?: boolean }): OutlineModel | undefined {
   const ctx = contextOf(services, reader);
-  const options = outlineOptions(services, ctx);
+  const read = outlineOptions(services, ctx);
+  const options = read && numbering?.tiers === false ? { ...read, numberTiers: false } : read;
   if (!ctx || !options) return undefined;
   const outline = buildOutline(ctx, options, projectId);
   if (!outline) return undefined;

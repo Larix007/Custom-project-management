@@ -104,7 +104,8 @@ export const purchaseOrder: EntityDef = {
   key: 'purchaseOrder',
   label: 'Purchase Order',
   labelPlural: 'Purchase Orders',
-  ...table('tb_purchase_orders', '_PurchaseOrders', 'uuid', 'PO ID'),
+  // F-BUD-40: the form of an order shows its lines under its own fields (master-detail).
+  ...table('tb_purchase_orders', '_PurchaseOrders', 'uuid', 'PO ID', { detailList: 'poLine' }),
   parent: { entity: 'project', field: 'project' },
   titleField: 'number',
   removal: 'hard',

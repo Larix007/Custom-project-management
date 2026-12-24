@@ -140,8 +140,12 @@ export type IdSpec =
   | { kind: 'sequence'; prefix: string; pad?: number; floor?: number }
   /** `<parent id>-NN`, numbered within the parent. */
   | { kind: 'derived'; parentField: string; pad?: number }
-  /** The id is a readable code supplied by the caller. */
-  | { kind: 'code' };
+  /**
+   * The id is a readable code supplied by the caller; with `from`, a record created without one
+   * forms it from that field (upper case, plain letters, "_" between words, `max` characters,
+   * made unique by _2, _3…) and keeps it for good (R-CFG-16).
+   */
+  | { kind: 'code'; from?: string; max?: number };
 
 /** Class of an entity for maintenance commands such as "reset" (R-APP-51). */
 export type EntityClass = 'work' | 'reference' | 'system';

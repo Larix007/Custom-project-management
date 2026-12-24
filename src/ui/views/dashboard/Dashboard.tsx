@@ -1,12 +1,13 @@
 // A composable dashboard (architecture § 8 bis D): the widgets the features
 // plugged in, laid in reading order on a grid of twelve columns. The user
 // adds, removes, moves and resizes them with buttons - every control works
-// from the keyboard; his layout is one of his preferences, over the layout
+// from the keyboard - and reorders them by dragging a widget by its header
+// onto another one; his layout is one of his preferences, over the layout
 // the workspace delivers, which "reset" brings back.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import type { DashboardScope } from '../../../application/personal';
-import { DASHBOARD_COLUMNS, widgetMoves } from '../../../domain/personal';
+import { DASHBOARD_COLUMNS, dropSide, widgetMoves } from '../../../domain/personal';
 import { Button, IconButton } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
 import type { IconName } from '../../kit/icons';
@@ -24,6 +25,9 @@ export function Dashboard({ scope, projectId }: DashboardProps): JSX.Element {
   const { t, plugins, notifier } = app;
   useDataVersion();
   const [arranging, setArranging] = useState(false);
+  // The widget being dragged and the one it is over, with the side it would be dropped on.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
   const dashboards = app.personal.dashboards;
   const { layout, dropped, personal } = dashboards.state(scope);
   const readOnly = app.ws.store.readOnly();
@@ -77,11 +81,35 @@ export function Dashboard({ scope, projectId }: DashboardProps): JSX.Element {
           );
           return (
             <article
-              key={widget.id} class={`widget${arranging ? ' widget--arranging' : ''}`} data-testid="widget" data-widget={widget.type} data-id={widget.id}
+              key={widget.id} data-testid="widget" data-widget={widget.type} data-id={widget.id}
+              class={`widget${arranging ? ' widget--arranging' : ''}${dragged === widget.id ? ' widget--dragged' : ''}${over?.id === widget.id ? ` widget--drop-${over.side}` : ''}`}
               data-columns={widget.columns} data-rows={widget.rows} aria-label={title}
               style={{ gridColumn: `span ${widget.columns}`, gridRow: `span ${widget.rows}` }}
+              // Drag and drop beside the buttons: a widget dropped on another one takes the place before or after it.
+              onDragOver={arranging && dragged && dragged !== widget.id ? (event) => {
+                event.preventDefault();
+                const box = event.currentTarget.getBoundingClientRect();
+                const side = dropSide(event.clientX, box.left, box.width);
+                if (over?.id !== widget.id || over.side !== side) setOver({ id: widget.id, side });
+              } : undefined}
+              onDrop={arranging && dragged ? (event) => {
+                event.preventDefault();
+                const box = event.currentTarget.getBoundingClientRect();
+                const moved = dragged;
+                setDragged(null);
+                setOver(null);
+                if (moved !== widget.id) done(dashboards.place(scope, moved, widget.id, dropSide(event.clientX, box.left, box.width)));
+              } : undefined}
             >
-              <header class="widget__head">
+              <header
+                class="widget__head" draggable={arranging && !locked} title={arranging ? t('dashboard.dragHint') : undefined}
+                onDragStart={(event) => {
+                  event.dataTransfer?.setData('text/plain', widget.id);
+                  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+                  setDragged(widget.id);
+                }}
+                onDragEnd={() => { setDragged(null); setOver(null); }}
+              >
                 <h2 class="widget__title">{title}</h2>
                 {arranging ? (
                   <div class="widget__controls" role="group" aria-label={t('dashboard.controlsOf', { widget: title })}>

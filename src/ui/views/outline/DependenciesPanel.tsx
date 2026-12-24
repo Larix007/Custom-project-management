@@ -17,7 +17,7 @@ import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import type { App } from '../../shell/app-model';
 import type { RecordPanelProps } from '../../shell/plugins';
-import { servicesOf } from './state';
+import { outlineUi, servicesOf } from './state';
 
 /** The project a work item belongs to, through its line. */
 function projectOf(app: App, id: string): string | undefined {
@@ -49,7 +49,7 @@ export function DependenciesPanel({ entity, id }: RecordPanelProps): JSX.Element
   const [problem, setProblem] = useState('');
   const services = servicesOf(app);
   const projectId = projectOf(app, id);
-  const model = projectId ? outlineModel(services, projectId) : undefined;
+  const model = projectId ? outlineModel(services, projectId, undefined, outlineUi.numbering(projectId)) : undefined;
   const node = model ? nodeOfRecord(model.outline, entity, id) : undefined;
   if (!model || !node || !projectId) return <EmptyState title={t('outline.deps.none')} />;
   const { ctx, outline } = model;

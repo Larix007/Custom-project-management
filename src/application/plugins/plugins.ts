@@ -5,7 +5,7 @@
 // chooses what is active: a view by its kind, a calculation or a reader by its
 // name, a command by its id.
 import type { ImportProfile } from '../../domain/model/pack';
-import type { Result } from '../../domain/model/records';
+import type { ChangeSet, Result } from '../../domain/model/records';
 import type { Derivation } from '../../domain/model/rules';
 import type { FieldKindRules } from '../../domain/records/entry';
 import type { Command } from '../commands/registry';
@@ -76,6 +76,23 @@ export interface RecordPanelPlugin<TPanel, THost> {
   count?(host: THost, entity: string, id: string): number | undefined;
 }
 
+/**
+ * What a feature has to say before records are deleted (the entries of the
+ * budget a work item carries, R-SCH-62): the sentences it returns are added to
+ * the confirmation of the deletion; none when it has nothing to say.
+ */
+export type DeletionWarning<THost> = (host: THost, entity: string, ids: readonly string[]) => string[];
+
+/** What a feature says once a gesture is written (R-BUD-88): shown to the user after the save, nothing being changed. */
+export interface SavedReport {
+  text: string;
+  title?: string;
+  level?: 'info' | 'warning';
+}
+
+/** Reads the change a gesture just wrote and returns what must be said of it; undone and redone gestures are not reported. */
+export type SaveReport<THost> = (host: THost, change: ChangeSet) => SavedReport[];
+
 export interface Plugins<P extends Presentation = Presentation> {
   /** By kind of view (ViewDef.kind): "grid", "gantt"… */
   views: Registry<P['view']>;
@@ -97,6 +114,10 @@ export interface Plugins<P extends Presentation = Presentation> {
   widgets: Registry<WidgetPlugin<P['widget']>>;
   /** By panel id: the tabs features add to the drawer of a record, in the order they were plugged in. */
   recordPanels: Registry<RecordPanelPlugin<P['recordPanel'], P['host']>>;
+  /** By feature: what it warns of before a deletion of records, whatever the screen the deletion is asked from. */
+  deletionWarnings: Registry<DeletionWarning<P['host']>>;
+  /** By feature: what it reports after a gesture was written, whatever the screen that wrote it. */
+  saveReports: Registry<SaveReport<P['host']>>;
 }
 
 export function createPlugins<P extends Presentation = Presentation>(): Plugins<P> {
@@ -112,7 +133,31 @@ export function createPlugins<P extends Presentation = Presentation>(): Plugins<
     updateHandlers: createRegistry('update handler'),
     widgets: createRegistry('widget'),
     recordPanels: createRegistry('record panel'),
+    deletionWarnings: createRegistry('deletion warning'),
+    saveReports: createRegistry('save report'),
   };
+}
+
+/** Every sentence the features have to say before these records are deleted, in the order they were plugged in. */
+export function deletionWarningsFor<THost>(plugins: { deletionWarnings: Registry<DeletionWarning<THost>> }, host: THost, entity: string, ids: readonly string[]): string[] {
+  const lines: string[] = [];
+  for (const warn of plugins.deletionWarnings.values()) {
+    for (const line of warn(host, entity, ids)) if (line.trim().length > 0 && !lines.includes(line)) lines.push(line);
+  }
+  return lines;
+}
+
+/** What the features report of a written gesture; a report that fails is left out, never the save. */
+export function saveReportsFor<THost>(plugins: { saveReports: Registry<SaveReport<THost>> }, host: THost, change: ChangeSet): SavedReport[] {
+  const reports: SavedReport[] = [];
+  for (const report of plugins.saveReports.values()) {
+    try {
+      for (const one of report(host, change)) if (one.text.trim().length > 0) reports.push(one);
+    } catch {
+      // A report is a courtesy: the gesture is written whatever it says.
+    }
+  }
+  return reports;
 }
 
 /** The reader of an import profile: the one it names, else the one of its format. */

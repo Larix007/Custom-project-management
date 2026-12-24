@@ -2,6 +2,7 @@
 import type { EntityDef, FieldDef, FieldKind } from '../../../domain/model/schema';
 import { bool, code, copy, date, deletionMarks, int, list, memo, money, num, ref, sys, text } from '../fields';
 import type { Extra } from '../fields';
+import { levelFieldsLayout } from '../features/level-fields';
 import { CUSTOM, LEGACY, PROJECT_ARCHIVE, table } from './shared';
 
 const ECE: Extra = { ...CUSTOM, group: 'ece', help: 'Written by the ECE import; empty = nothing imported.' };
@@ -23,7 +24,7 @@ function facade(
 
 // R-DAT-94: one living PN Level per project and part; R-DAT-36: deleted with its
 // project, its deletion cascades to its activities; R-DAT-45: archived with its project.
-export const transition: EntityDef = {
+const base: EntityDef = {
   key: 'transition',
   label: 'PN Level',
   labelPlural: 'PN Levels',
@@ -107,3 +108,6 @@ export const transition: EntityDef = {
     text('qnStatus', 'PN QN # Status', CUSTOM),
   ],
 };
+
+// F-SCH-39: the groups of the "PN Level Fields" view are the layout of the form (changed in Configuration > Forms).
+export const transition: EntityDef = { ...base, options: { ...base.options, formLayout: levelFieldsLayout(base.fields) } };

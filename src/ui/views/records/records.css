@@ -8,3 +8,9 @@
 .records__grid { flex: 1 1 auto; min-height: 220px; display: flex; flex-direction: column; }
 .records--embedded .records__grid { min-height: 260px; height: 360px; flex: none; }
 .drawer__tabs { margin: -6px 0 14px; }
+
+/* A record with a child grid (an order and its lines): the list under the form. */
+.record-detail { margin-top: 18px; border-top: 1px solid var(--color-border, #d0d7de); padding-top: 12px; }
+.record-detail__title { margin: 0 0 8px; font-size: var(--font-size-md, 14px); font-weight: 600; }
+/* Restore Deleted: restoring is the one thing its list is for, so the button of each line always shows. */
+.records--restore .grid__actions-inner { visibility: visible; }

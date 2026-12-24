@@ -18,6 +18,8 @@ export interface OutlinePatch {
   lines?: boolean;
   /** The groups of the project are shown even without an item. */
   showEmptyGroups?: boolean;
+  /** The groups and the lines take a number in the codes. */
+  numberTiers?: boolean;
 }
 
 /** Changes the options of the breakdown; refused whole when a value cannot be used. Every screen reads the new ones at once. */
@@ -34,6 +36,7 @@ export function updateOutlineOptions(services: OutlineServices, patch: OutlinePa
   }
   if (patch.rollUp) change.rollUp = { ...current.rollUp, ...patch.rollUp };
   if (patch.lines !== undefined) change.lines = patch.lines;
+  if (patch.numberTiers !== undefined) change.numberTiers = patch.numberTiers;
   if (patch.showEmptyGroups !== undefined && current.group) change.group = { ...current.group, showEmpty: patch.showEmptyGroups };
   if (Object.keys(change).length === 0) return ok(current);
   const saved = services.config.updateOverrides((draft) => {

@@ -7,7 +7,7 @@ import type { JSX } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { setFamilyColor, setSheetDefaults, setStageColor, setTypeStage } from '../../../application/matrix/catalogue';
 import { applyMatrixClear, planMatrixClear } from '../../../application/matrix/clear';
-import { matrixContext, type MatrixContext } from '../../../application/matrix/context';
+import { initialMatrixState, matrixContext, type MatrixContext } from '../../../application/matrix/context';
 import { applyEntries, lineValues, type MatrixTarget } from '../../../application/matrix/edits';
 import { massSelection, type MassPick } from '../../../application/matrix/mass';
 import { buildMatrix, knownTypeColumns, type MatrixRow } from '../../../application/matrix/model';
@@ -71,8 +71,10 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
   ], [known, options]);
   const stageRecs = work.options.stages ? work.reader.table(work.options.stages.entity).all() : [];
   const gridViews = useGridViews(`matrix:${sheet.id}`, allIds, (id) => id.replace(/^[fts]:/, ''));
+  // C-DAT-03, C-DAT-09..11, C-DAT-20..26: a view the user never arranged starts from the settings of the pack.
+  const firstState = useMemo(() => initialMatrixState(ctx), [ctx, version]);
   // R-SMX-79, R-SMX-82..84: the state the view carries, read for the workspace of today.
-  const read = readMatrixState(gridViews.state.extra?.matrix, options, sheet, stageRecs.map((stage) => stage.id), subWord);
+  const read = readMatrixState(gridViews.state.extra?.matrix ?? firstState, options, sheet, stageRecs.map((stage) => stage.id), subWord);
   const state = read.state;
   const stateKey = JSON.stringify({ ...state, notes: '' });
   const setState = (next: MatrixState): void => {

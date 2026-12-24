@@ -13,7 +13,7 @@ import type { Cents } from '../../domain/util/money';
 import { clean, textOf } from '../../domain/util/text';
 import type { BudgetContext, BudgetServices } from './context';
 import { applyPlan, type EntryAnswers, type EntryStep, type PlanOptions, type PlanOutcome } from './entries';
-import { kindOfItem } from './forecast';
+import { kindOfItem, projectForecast } from './forecast';
 import { dimensionEntity, dimensionLabel, natureOf, projectEntries, type StoredEntry } from './ledger';
 import { pivotCell, type PivotModel, type PivotRow } from './pivot-model';
 
@@ -65,6 +65,7 @@ export function cellList(services: BudgetServices, model: PivotModel, row: Pivot
   const lines = row.nature === 'computed' ? withIdleItems(listed, all, column) : listed;
   const work = ctx.work;
   const itemEntity = work?.options.item.entity;
+  const review = new Set(row.nature === 'computed' ? projectForecast(services, model.projectId)?.review ?? [] : []);
   const scenario = row.scenario ? ctx.lists.label(ctx.options.scenarios.list, row.scenario) || row.scenario : '';
   const header = index === null ? i18n.t('budget.column.total') : model.headers[index] ?? '';
   return {
@@ -79,7 +80,8 @@ export function cellList(services: BudgetServices, model: PivotModel, row: Pivot
         open: item && itemEntity ? { entity: itemEntity, id: item.id } : stored !== '' ? { entity: ctx.options.ledger.entity, id: stored } : null,
         entry: stored, values: dimensions.map((dimension) => dimensionLabel(ctx, dimension, dims[dimension.key] ?? '')),
         month: line.month ? monthLabel(line.month) : i18n.t('budget.column.notDated'), amount: line.amount,
-        note: item && row.nature === 'computed' ? i18n.t(`budget.spread.kind.${kindOfItem(ctx, item)}`) : '',
+        // R-DAT-69 (Bmx_CellList.REVIEW_TEXT): a manual spread written from outside that does not hold says so.
+        note: item && row.nature === 'computed' ? i18n.t(`budget.spread.kind.${kindOfItem(ctx, item)}`) + (review.has(item.id) ? ` - ${i18n.t('budget.spread.toReview')}` : '') : '',
       };
     }),
   };

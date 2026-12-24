@@ -11,7 +11,10 @@ import { openWorkspace } from '../../support/workspace';
 async function open(pack = GENERIC_PACK, who = { name: 'alex' }) {
   let tick = 0;
   // Each gesture gets its own instant, so that the order of the comments and of the history is the order written.
-  const clock = (): string => `2026-12-24T10:00:${String(tick++ % 60).padStart(2, '0')}Z`;
+  // Adapted with the documents lot: the minutes follow the seconds, so that the instants keep growing past the sixtieth
+  // reading (opening the generic pack reads the clock once per delivered list value, and it delivers more of them).
+  const two = (n: number): string => String(n % 60).padStart(2, '0');
+  const clock = (): string => { const n = tick++; return `2026-12-24T10:${two(Math.floor(n / 60))}:${two(n)}Z`; };
   const ws = await openWorkspace({ pack, adapter: new MemoryAdapter(), user: () => who.name, debounceMs: 0, clock });
   return { ws, who };
 }

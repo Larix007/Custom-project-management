@@ -6,13 +6,14 @@ import { displayLabel } from '../../../domain/agenda/wording';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import type { WidgetProps } from '../../shell/plugins';
 import { servicesOf } from './state';
+import { firstWeekday } from '../../../domain/personal/formats';
 
 const SHOWN = 6;
 
 function useAgenda(projectId: string | undefined) {
   const app = useApp();
   useDataVersion();
-  return { app, agenda: readAgenda(servicesOf(app), { projectId }) };
+  return { app, agenda: readAgenda(servicesOf(app), { projectId, firstWeekday: firstWeekday(app.personal.prefs.weekStart()) }) };
 }
 
 export function AgendaWidget({ projectId }: WidgetProps): JSX.Element {

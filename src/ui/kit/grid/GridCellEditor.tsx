@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { FieldKind } from '../../../domain/model/schema';
 import { filterChoices, stepIndex, type Choice } from '../choices';
 import { parseDateEntry } from '../../../domain/util/dates';
+import { DatePopover } from '../Calendar';
 import { useT } from '../context';
 import { Icon } from '../icons';
 import { Popover } from '../Popover';
@@ -34,7 +35,7 @@ const NONE = '\u0000none';
 export function GridCellEditor(props: CellEditorProps): JSX.Element {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
-  const native = useRef<HTMLInputElement>(null);
+  const [calendar, setCalendar] = useState(false);
   // The list is anchored to the text box once it exists.
   const [anchor, setAnchor] = useState<HTMLInputElement | null>(null);
   const hasChoices = props.choices !== undefined;
@@ -99,18 +100,14 @@ export function GridCellEditor(props: CellEditorProps): JSX.Element {
         <>
           <button
             type="button" class="grid__editor-affix" tabIndex={-1} aria-label={t('kit.pickDate')} title={t('kit.pickDate')}
+            aria-haspopup="dialog" aria-expanded={calendar ? 'true' : 'false'}
             // The focus stays in the editor: opening the calendar is not a blur.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              const element = native.current;
-              if (!element) return;
-              element.value = parseDateEntry(props.text.trim()) ?? '';
-              if (typeof element.showPicker === 'function') element.showPicker();
-            }}
+            onClick={() => setCalendar(!calendar)}
           >
             <Icon name="calendar" size="sm" />
           </button>
-          <input ref={native} type="date" class="input-wrap__native" tabIndex={-1} aria-hidden="true" onChange={(event) => props.onPick(event.currentTarget.value)} />
+          {calendar ? <DatePopover anchor={anchor} value={parseDateEntry(props.text.trim()) ?? ''} onPick={props.onPick} onClose={() => setCalendar(false)} /> : null}
         </>
       ) : null}
       {hasChoices ? (

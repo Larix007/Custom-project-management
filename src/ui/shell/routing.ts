@@ -16,6 +16,8 @@ export type Route =
   | { page: 'preferences'; section?: string }
   /** The configuration of the workspace: a section, and what is edited in it (an entity, a list). */
   | { page: 'configuration'; section?: string; item?: string }
+  /** The referentials of the workspace: the list of one reference entity (the first one when absent). */
+  | { page: 'referentials'; entity?: string }
   /** A workbench of the developers, reached by its address only: the grid on generated data (#/dev/grid). */
   | { page: 'dev'; tool: 'grid' };
 
@@ -50,6 +52,8 @@ export function parseRoute(hash: string): Route {
     case 'configuration':
       if (second === undefined) return { page: 'configuration' };
       return third === undefined ? { page: 'configuration', section: second } : { page: 'configuration', section: second, item: third };
+    case 'referentials':
+      return second === undefined ? { page: 'referentials' } : { page: 'referentials', entity: second };
     case 'dev':
       return second === 'grid' ? { page: 'dev', tool: 'grid' } : HOME;
     default:
@@ -78,6 +82,8 @@ export function routeHash(route: Route): string {
     case 'configuration':
       if (route.section && route.item) return path('configuration', route.section, route.item);
       return route.section ? path('configuration', route.section) : path('configuration');
+    case 'referentials':
+      return route.entity ? path('referentials', route.entity) : path('referentials');
     case 'dev':
       return path('dev', route.tool);
   }
@@ -89,7 +95,7 @@ export function sameRoute(a: Route, b: Route): boolean {
 
 /** The entry of the rail a route belongs to. */
 export function railEntry(route: Route): 'projects' | 'dashboard' | 'templates' | 'settings' {
-  if (route.page === 'dev' || route.page === 'preferences' || route.page === 'configuration') return 'settings';
+  if (route.page === 'dev' || route.page === 'preferences' || route.page === 'configuration' || route.page === 'referentials') return 'settings';
   return route.page === 'project' || route.page === 'projects' ? 'projects' : route.page;
 }
 

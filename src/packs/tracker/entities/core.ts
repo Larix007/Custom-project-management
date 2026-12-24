@@ -5,11 +5,30 @@ import { CUSTOM, PROJECT_ARCHIVE, table } from './shared';
 
 // R-DAT-94: Project Number unique among the living projects; R-DAT-36: its deletion
 // cascades to its PN Levels, activities and tasks; R-DAT-44: archived when closed.
+// The three pages of the project form of the Tracker (frm_project: General, Finance, Comments & References), as the
+// groups of the generated form, in the order of the original; changed in Configuration > Forms.
+const PROJECT_PAGES: [string, string[]][] = [
+  ['General', [
+    'number', 'name', 'relatedProject', 'type', 'status', 'phase', 'gwtGateStatus', 'milestoneTemplate', 'phaseTemplate', 'category',
+    'businessUnit', 'engineFamily', 'grouping', 'projectSpace', 'startDate', 'endDate', 'leaderName', 'scope', 'description',
+  ]],
+  ['Finance', [
+    'departmentName', 'departmentNumber', 'eceNumber', 'ioNumber', 'ecarNumber', 'businessCaseNumber', 'mamNumber', 'wbsNumber',
+    'networkNumber', 'emoNumber', 'sap200', 'sap800', 'budgetCurrency',
+  ]],
+  ['Comments & References', ['comments', 'eceComments']],
+];
+const PROJECT_FORM = {
+  order: PROJECT_PAGES.flatMap(([, keys]) => keys),
+  groups: Object.fromEntries(PROJECT_PAGES.flatMap(([page, keys]) => keys.map((key) => [key, page]))),
+};
+
 export const project: EntityDef = {
   key: 'project',
   label: 'Project',
   labelPlural: 'Projects',
-  ...table('tb_projects', 'Projects', 'uuid', 'Project ID'),
+  // R-BUD-98: a project reads "NUMBER - Name" in a list of choices.
+  ...table('tb_projects', 'Projects', 'uuid', 'Project ID', { pickerLabel: '{number} - {name}', formLayout: PROJECT_FORM }),
   businessKey: ['number'],
   titleField: 'name',
   removal: 'soft',
@@ -66,10 +85,13 @@ export const part: EntityDef = {
   key: 'part',
   label: 'Part',
   labelPlural: 'Parts',
-  ...table('tb_parts', 'Parts', 'uuid', 'Part ID'),
+  // R-CFG-08: a part that a living PN Level names is not deleted.
+  ...table('tb_parts', 'Parts', 'uuid', 'Part ID', { keptWhileUsed: [{ entity: 'transition', field: 'part' }] }),
   businessKey: ['number'],
   titleField: 'number',
   removal: 'soft',
+  // R-CFG-08: Status is Active or Inactive, switched from the list.
+  activeField: { field: 'status', active: 'Active', inactive: 'Inactive' },
   undo: true,
   class: 'reference',
   fields: [
@@ -87,10 +109,13 @@ export const supplier: EntityDef = {
   key: 'supplier',
   label: 'Supplier',
   labelPlural: 'Suppliers',
-  ...table('tb_suppliers', 'Suppliers', 'uuid', 'Supplier ID'),
+  // R-BUD-98, C-BUD-55: a supplier reads "NUMBER - Name"; only the active ones are offered, plus the one held, marked "(inactive)".
+  ...table('tb_suppliers', 'Suppliers', 'uuid', 'Supplier ID', { pickerLabel: '{number} - {name}' }),
   businessKey: ['number'],
   titleField: 'name',
-  removal: 'hard',
+  // R-CFG-10: a supplier is deactivated, never deleted.
+  removal: 'deactivate',
+  activeField: { field: 'status', active: 'Active', inactive: 'Inactive' },
   undo: true,
   class: 'reference',
   fields: [

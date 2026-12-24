@@ -99,6 +99,7 @@ function SettingsIndex(): JSX.Element {
         <p class="muted">{t(app.booted.durable ? 'settings.dataText' : 'shell.memoryOnlyText')}</p>
         <div class="card__buttons">
           <Button icon="download" onClick={() => void app.run('workspace.export')} data-testid="export">{t('shell.export')}</Button>
+          <Button icon="download" onClick={() => void app.run('workspace.exportData')} data-testid="export-data">{t('shell.exportData')}</Button>
           <Button icon="upload" disabled={locked} onClick={() => void app.run('workspace.import')} data-testid="import">{t('shell.import')}</Button>
           {app.registry.get('workspace.demo')
             ? <Button icon="database" disabled={locked} onClick={() => void app.run('workspace.demo')}>{t('shell.loadDemo')}</Button> : null}

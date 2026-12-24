@@ -1,13 +1,14 @@
 // Builds dist/jalons.html: ONE self-contained file (JS and CSS inlined), no
 // external request, usable from file:// (architecture § 1, § 2).
 import { build } from 'esbuild';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outFile = resolve(root, 'dist/jalons.html');
 const dev = process.argv.includes('--dev');
+const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
 
 const result = await build({
   absWorkingDir: root,
@@ -26,7 +27,12 @@ const result = await build({
   charset: 'utf8',
   // Fonts and images referenced from CSS or TSX are inlined: nothing is fetched.
   loader: { '.svg': 'dataurl', '.png': 'dataurl', '.woff2': 'dataurl' },
-  define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"' },
+  define: {
+    'process.env.NODE_ENV': dev ? '"development"' : '"production"',
+    // The version and the date of the build are embedded: the "About" box and the new-version notice read them.
+    __JALONS_VERSION__: JSON.stringify(manifest.version ?? '0.0.0'),
+    __JALONS_BUILD__: JSON.stringify(new Date().toISOString()),
+  },
   logLevel: 'warning',
 });
 

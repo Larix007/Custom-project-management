@@ -124,6 +124,15 @@ export function percentTotal(lines: readonly ManualLine[]): Percent {
   return total;
 }
 
+/**
+ * R-DAT-69 (Dom_ManualSpread.PercentsOver, V-227): the lines are percentages that add up to more than 100.
+ * Only data written outside the window can hold them (the window refuses it).
+ */
+export const percentsOver = (lines: readonly ManualLine[]): boolean => isPercentLines(lines) && percentTotal(lines) > HUNDRED;
+
+/** R-DAT-69 (Dat_Forecast.ReviewIds): a manual spread to review: percentages beyond 100 (V-227) or a negative line (V-231). */
+export const needsReview = (lines: readonly ManualLine[]): boolean => lines.length > 0 && (percentsOver(lines) || hasNegativeLine(lines));
+
 /** R-BUD-41: the months a window shows: those of the item's window, plus those of the lines outside it, ascending, each once. */
 export function entryMonths(span: SpreadWindow | null, lines: readonly ManualLine[]): MonthKey[] {
   const months = new Set<MonthKey>(span ? windowMonths(span) : []);

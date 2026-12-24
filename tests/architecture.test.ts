@@ -43,9 +43,10 @@ const SHARED = {
   // `planning`: the date calculation, floats and baselines, which the schedule, Gantt and agenda screens build on.
   // `checkpoints`: milestones and approval gates, whose blocking rule runs in every transaction of a workspace.
   // `budget`: the ledger of monthly amounts, the computed scenario and the currencies, which the schedule (cost cells), the budget grid and the variance report build on.
-  domain: ['model', 'util', 'data', 'lists', 'records', 'config', 'personal', 'work', 'planning', 'checkpoints', 'budget'],
+  // `documents`: the files, links and quotes attached to the records, whose rules run in every transaction of a workspace and which the project archive carries.
+  domain: ['model', 'util', 'data', 'lists', 'records', 'config', 'personal', 'work', 'planning', 'checkpoints', 'budget', 'documents'],
   // `tables`: the export of any table of the application (CSV, XLSX), shared by every screen that shows a grid.
-  application: ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'plugins', 'tables', 'personal', 'work', 'planning', 'checkpoints', 'budget'],
+  application: ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'plugins', 'tables', 'personal', 'work', 'planning', 'checkpoints', 'budget', 'documents'],
   views: ['records'],
 } as const;
 
@@ -62,6 +63,7 @@ const KERNEL: Record<string, string[]> = {
   'domain/planning': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
   'domain/checkpoints': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
   'domain/budget': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
+  'domain/documents': ['model', 'util', 'data', 'lists', 'records', 'config'],
   'application/ports': [],
   'application/commands': ['ports'],
   'application/i18n': ['ports'],
@@ -75,6 +77,7 @@ const KERNEL: Record<string, string[]> = {
   'application/budget': ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'work'],
   'application/tables': ['ports'],
   'application/personal': ['ports', 'commands'],
+  'application/documents': ['ports', 'commands', 'i18n', 'lists', 'records', 'config'],
 };
 
 /** The layers of the interface: the kit knows no screen, the shell knows no view. */

@@ -10,6 +10,7 @@ import { Shortcut } from '../kit/KeyCap';
 import { MenuButton } from '../kit/Menu';
 import { Select } from '../kit/Select';
 import { useApp, useDataVersion, useUi } from './app-context';
+import { surfaceOf } from './surface';
 
 const CREATE_PREFIX = 'create:';
 const PROFILE_PREFIX = 'profile:';
@@ -21,6 +22,8 @@ export function TopBar(): JSX.Element {
   const route = useUi((state) => state.route);
   const saveState = useUi((state) => state.saveState);
   const historyOpen = useUi((state) => state.history);
+  const menuOpen = useUi((state) => state.menu === true);
+  const hasSurface = surfaceOf(app) !== undefined;
   const projectDef = ws.store.entityDef(app.projectEntity);
   const projects = projectDef
     ? ws.store.table(projectDef.key).all().filter((rec) => !ws.store.isHidden(projectDef.key, rec.id))
@@ -110,6 +113,16 @@ export function TopBar(): JSX.Element {
           icon="history" label={`${t('history.open')} (Ctrl+Shift+H)`} pressed={historyOpen} aria-haspopup="dialog"
           onClick={() => void app.run('history.open')} data-testid="open-history"
         />
+        {hasSurface ? (
+          <IconButton
+            icon="command" label={`${t('maintenance.cmd.menu')} (Alt+M)`} pressed={menuOpen} aria-haspopup="dialog"
+            onClick={() => void app.run('shell.menu')} data-testid="open-menu"
+          />
+        ) : null}
+        {/* The help is a plug-in: its "?" is drawn only when its command exists. */}
+        {app.registry.get('help.open') ? (
+          <IconButton icon="help" label={`${app.registry.label('help.open', app.ctx())} (F1)`} aria-haspopup="dialog" onClick={() => void app.run('help.open')} data-testid="open-help" />
+        ) : null}
         <MenuButton
           items={createItems} onRun={create} label={t('common.create')} text={t('common.create')} icon="plus" variant="primary" testId="create"
           header={readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined}

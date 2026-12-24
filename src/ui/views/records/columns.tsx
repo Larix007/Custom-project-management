@@ -1,5 +1,6 @@
 // The columns of a list of records, derived from the entity definition: a
 // field added to the schema appears in the grid (architecture § 5.1).
+import { effective } from '../../../domain/data/effective';
 import type { Rec } from '../../../domain/model/records';
 import type { EntityDef, FieldDef, ViewColumn } from '../../../domain/model/schema';
 import { editText, formatValue, isSystemManaged, readField, type TreeRow } from '../../../domain/records';
@@ -53,8 +54,11 @@ export function recordColumns(app: App, def: EntityDef, options: ColumnOptions =
   const columns = ordered.map(({ field, view }): GridColumn<Row> => {
     const isList = field.kind === 'list';
     const isRef = field.kind === 'ref';
+    // R-DAT-85: a read-only copy of a linked record (the Project Number of a PN Level) stores nothing: the list shows what it follows.
+    const follows = field.readOnly === true && field.inherit !== undefined;
+    const read = (row: Row): unknown => (follows ? effective(store, app.ws.settings, def.key, row.rec, field.key) : row.rec[field.key]);
     const text = (row: Row): string => {
-      const value = row.rec[field.key];
+      const value = read(row);
       if (value === null || value === undefined || value === '') return '';
       if (isRef) return app.refLabel(field, String(value));
       if (field.kind === 'multiref') return (Array.isArray(value) ? value : [value]).map((id) => app.refLabel(field, String(id))).join('; ');
@@ -66,7 +70,7 @@ export function recordColumns(app: App, def: EntityDef, options: ColumnOptions =
       kind: field.kind,
       width: view?.width ?? (field.key === titleKey ? 280 : undefined),
       band: view?.family,
-      value: (row) => row.rec[field.key],
+      value: read,
       text,
       editText: (row) => (isList || isRef ? text(row) : editText(field, row.rec[field.key], { kinds })),
       editable: () => {

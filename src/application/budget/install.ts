@@ -15,8 +15,11 @@ import type { Cents } from '../../domain/util/money';
 import { clean, textOf } from '../../domain/util/text';
 import { lineLabel, rootIdOf } from '../../domain/work/model';
 import { refusalText } from '../i18n/i18n';
+import { setLevelPastHook } from '../work/level-past';
 import { budgetContext, budgetOptions, type BudgetServices } from './context';
 import { deletionProblem } from './currencies';
+import { journalFollowRule } from './journal-follow';
+import { levelPastHookOf } from './level-past';
 import { projectCurrency } from './forecast';
 import { entryOfRec, isDerivedRec, natureOf, projectEntries } from './ledger';
 import { orderRules } from './orders';
@@ -26,6 +29,9 @@ const cents = (value: unknown): Cents | null => (typeof value === 'number' ? val
 
 export function installBudget(services: BudgetServices): void {
   const { store } = services;
+  // R-SCH-57: a change of level of a type keeps the past of the budget on the old items.
+  const past = levelPastHookOf(services);
+  if (past) setLevelPastHook(store, past);
   // The engine's wording of the budget, for every use case that speaks (a pack label of the same key wins).
   const texts = services.i18n as { register?: (locale: 'en' | 'fr', dictionary: Record<string, string>) => void };
   texts.register?.('en', BUDGET_TEXTS.en);
@@ -140,6 +146,9 @@ export function installBudget(services: BudgetServices): void {
       return undefined;
     },
   });
+
+  // F-DAT-18, R-DAT-83: the journal of the corrections follows the key of the line it names.
+  rules.push(journalFollowRule(services));
 
   for (const rule of rules) store.addRule(rule);
 }

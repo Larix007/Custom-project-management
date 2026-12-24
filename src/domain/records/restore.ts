@@ -21,6 +21,18 @@ export function restoreLabel(def: EntityDef | undefined, candidate: RestoreCandi
 }
 
 /**
+ * Dom_Deleted.UniqueLabel: the first label stays as it is, a second one that
+ * reads the same (case aside) takes " #2", the third " #3"… `taken` remembers
+ * the labels given, in lower case.
+ */
+export function uniqueLabel(label: string, taken: Set<string>): string {
+  let candidate = label;
+  for (let n = 2; taken.has(candidate.toLowerCase()); n += 1) candidate = `${label} #${n}`;
+  taken.add(candidate.toLowerCase());
+  return candidate;
+}
+
+/**
  * One choice per candidate, in the order given (the newest deletion first);
  * two labels that coincide are told apart by a number (R-APP-53).
  */
@@ -28,17 +40,8 @@ export function restoreChoices(
   candidates: readonly RestoreCandidate[], defOf: (entity: string) => EntityDef | undefined,
   labelOf: (def: EntityDef | undefined, candidate: RestoreCandidate) => string = restoreLabel,
 ): RestoreChoice[] {
-  const used = new Map<string, number>();
-  const totals = new Map<string, number>();
-  const labels = candidates.map((candidate) => labelOf(defOf(candidate.entity), candidate));
-  for (const label of labels) totals.set(label, (totals.get(label) ?? 0) + 1);
-  return candidates.map((candidate, index) => {
-    const label = labels[index]!;
-    if ((totals.get(label) ?? 0) < 2) return { candidate, label };
-    const rank = (used.get(label) ?? 0) + 1;
-    used.set(label, rank);
-    return { candidate, label: `${label} [${rank}]` };
-  });
+  const taken = new Set<string>();
+  return candidates.map((candidate) => ({ candidate, label: uniqueLabel(labelOf(defOf(candidate.entity), candidate), taken) }));
 }
 
 /** Number of rows that came back WITH the element (itself aside). */

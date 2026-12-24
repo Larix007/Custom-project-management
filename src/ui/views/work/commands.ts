@@ -9,6 +9,9 @@ import { reportText } from '../../../domain/work/templates';
 import type { App } from '../../shell/app-model';
 import { workDialogs } from './state';
 
+/** The command of the complete Dependencies window, when a feature brings one (asked by id: no feature imports another). */
+const FULL_WINDOW = 'planning.dependencies';
+
 export function workCommands(app: App): Command[] {
   const ctx = () => contextOf(app.ws);
   const one = (entity: string | undefined, selection: { entity: string; ids: string[] } | undefined): string | undefined =>
@@ -39,6 +42,8 @@ export function workCommands(app: App): Command[] {
       run: (c) => {
         const itemId = one(ctx()?.options.item.entity, c.selection);
         if (!itemId) return;
+        // F-SCH-34: where the schedule is calculated, the window also tells the float, the critical path and what follows the item.
+        if (app.state(FULL_WINDOW, { selection: c.selection }).enabled) { void app.run(FULL_WINDOW, { selection: c.selection }); return; }
         const links = predecessorsOf(app.ws, itemId);
         const text = links.length === 0 ? app.t('work.predecessors.none') : links.map((link) => `${link.label} (${app.t(link.sourceKey)})`).join('\n');
         void app.notifier.report(app.t('work.predecessors'), text);

@@ -4,6 +4,8 @@
 .shell__skip:focus { left: 8px; }
 .shell__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .shell__content { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+/* While notes show at the bottom, the page ends above them: a note never covers the last row of a view. */
+.shell__main { padding-bottom: var(--note-room, 0px); }
 .shell__content:focus-visible { box-shadow: none; }
 .shell__banner {
   display: flex; align-items: center; gap: 8px; padding: 6px 20px; background: var(--orange-tint); color: var(--orange-dark);
@@ -52,6 +54,8 @@
 .page__subtitle { flex: none; }
 .page__lead { color: var(--muted); margin-top: 2px; }
 .page__tabs { flex: none; }
+.page__tabs-row { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.page__tabs-row > .page__tabs { flex: 1 1 auto; min-width: 0; }
 .page__body { flex: 1 1 auto; min-height: 320px; display: flex; flex-direction: column; }
 .page__back { display: inline-flex; align-items: center; gap: 4px; flex: none; align-self: flex-start; text-decoration: none; font-weight: 500; }
 .page__back:hover { text-decoration: underline; }
@@ -178,3 +182,30 @@
 .topbar__profile:hover { background: var(--fill); }
 .topbar__profile-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar__menu { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
+
+/* The error boundary: a readable report and the ways to go on (F-APP-35). */
+.failure { display: flex; flex-direction: column; gap: 12px; max-width: 760px; margin: 8vh auto; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.failure__title { font-size: 18px; color: var(--red-dark); }
+.failure__text { color: var(--text-2); }
+.failure__report { max-height: 40vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--radius-control); background: var(--bg); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+.failure__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* "All commands": the command surface of the pack (F-APP-38). */
+.surface { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.surface__search { width: 100%; }
+.surface__body { display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow: auto; padding-right: 2px; }
+.surface__group { margin: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); min-width: 0; }
+.surface__group > legend { padding: 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.surface__controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.surface__control { gap: 8px; }
+.surface__control--large { font-weight: 600; }
+
+/* Printing: the view alone, on the whole page, without the chrome of the application. */
+@media print {
+  html, body, #app { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .rail, .topbar, .shell__skip, .toasts, .scrim, #layers, .page__tabs, .page__tabs-row, .page__back, .shell__banner { display: none !important; }
+  .shell, .shell__main, .shell__content, .page, .page__body { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+  .shell__main { padding-bottom: 0 !important; }
+  * { box-shadow: none !important; }
+  [data-noprint] { display: none !important; }
+}

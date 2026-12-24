@@ -75,10 +75,10 @@ export const settings: SettingDef[] = [
     { group: 'gantt', list: 'GANTT_CRITICAL_PATH' }),
   shared('PredecessorsSeeded', 'Default predecessors written', 'bool', ['bool', false],
     'The default chain of predecessors of the catalogue was written once; links a user removed never come back.',
-    { group: 'technical', options: { technical: true } }),
+    { group: 'technical', options: { technical: true, hidden: true } }),
   shared('ScheduleToday', 'Schedule today anchor', 'date', ['date', null],
     'Derived at each drawing of the Schedule and the Agenda; never copied by an import.',
-    { group: 'technical', options: { technical: true, derived: true } }),
+    { group: 'technical', options: { technical: true, derived: true, hidden: true } }),
   // --- v2
   user('Perf', 'Performance log', 'bool', ['bool', false], 'Logs the duration of the measured operations.', { group: 'developer' }),
   user('ProjectScheduleFixedColumns', 'Project Schedule fixed columns', 'text', ['text', ''],

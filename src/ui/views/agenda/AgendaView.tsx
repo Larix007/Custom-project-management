@@ -8,6 +8,7 @@ import { agendaOptions, readAgenda, saveComments, type AgendaLine, type CommentE
 import { contextOf } from '../../../application/work/context';
 import { horizonDaysForWeeks, tryWeeksField } from '../../../domain/agenda/agenda';
 import { bandLabel, displayLabel, flagText, infoLine } from '../../../domain/agenda/wording';
+import { firstWeekday } from '../../../domain/personal/formats';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
 import { DataGrid, type CellFormat, type GridColumn } from '../../kit/grid';
@@ -26,12 +27,15 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
   useDataVersion();
   const services = servicesOf(app);
   const options = agendaOptions(ws);
+  const packMenu: string[] = Array.isArray(view.options?.menu) ? (view.options.menu as string[]) : [];
   const subItems = contextOf(ws)?.options.subItems;
   const [scope, setScope] = useState<'project' | 'all'>('project');
   const [mine, setMine] = useState(false);
   const [weeksText, setWeeksText] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const agenda = readAgenda(services, { projectId: scope === 'project' ? projectId : undefined, mine: mine ? meOf(app) : undefined });
+  // The weeks of the bands start on the day the user chose (preference "first day of the week").
+  const firstDay = firstWeekday(app.personal.prefs.weekStart());
+  const agenda = readAgenda(services, { projectId: scope === 'project' ? projectId : undefined, mine: mine ? meOf(app) : undefined, firstWeekday: firstDay });
   const gridViews = useGridViews(`agenda:${view.id}`, COLUMN_IDS, (id) => t(`agenda.col.${id}`));
   const dateText = app.formats().date;
   const columns = useMemo((): GridColumn<AgendaLine>[] => {
@@ -72,7 +76,7 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
       if (!written.ok) app.notifier.note(app.say(written.refusal), { level: 'warning' });
     }
   };
-  const horizon = horizonDaysForWeeks(agenda.today, agenda.weeks);
+  const horizon = horizonDaysForWeeks(agenda.today, agenda.weeks, firstDay);
   const info = infoLine({ ...agenda.result, horizonDays: horizon }, dateText(agenda.today), t as never);
   let previousBand = '';
   const firstOfBand = new Set<string>();
@@ -124,6 +128,8 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
             { kind: 'separator' },
             ...(options.scheduleView ? [{ kind: 'command' as const, id: 'schedule', label: t('agenda.showInSchedule'), enabled: line !== undefined }] : []),
             { kind: 'command', id: 'project', label: t('agenda.openProject'), enabled: line !== undefined && line.projectId !== '' },
+            // F-PLN-57: the commands the pack adds to this menu (Open Budget), on the project of the line.
+            ...(line && line.projectId !== '' ? app.menu(packMenu, { project: line.projectId }) : []),
           ];
         }}
         onMenuRun={(id, target) => {
@@ -134,6 +140,7 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
           else if (id === 'project') app.openRecord(app.projectEntity, line.projectId);
           else if (id === 'addSub' && subItems) app.openCreate(subItems.entity, { [subItems.fields.parent]: subItems.maxDepth === 1 ? line.itemId : line.id }, [subItems.fields.parent]);
           else if (id === 'schedule' && options.scheduleView) app.navigate({ page: 'project', projectId: line.projectId, viewId: options.scheduleView });
+          else if (packMenu.includes(id)) void app.run(id, { project: line.projectId });
         }}
         onEdit={(batch) => {
           // R-PLN-76: the comment is the only cell of the agenda that is written; one gesture for the whole batch.

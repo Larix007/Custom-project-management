@@ -101,6 +101,8 @@ export const PLAN_MESSAGES = {
   BL_GONE: 'A version compared no longer exists: compare again.',
   BL_ALTERED_Q: 'A version to compare is Altered: compare anyway?',
   BL_IMMUTABLE: 'A version of a baseline never changes: it can be neither modified nor deleted.',
+  // R-DAT-96: the lines of a version that left the draft state (the wording of the Tracker for an approved version).
+  REV_FROZEN: 'Baseline v{version} is approved: it is read-only.',
   BL_REMOVED_VERSIONS: 'Versions removed outside the application (their numbers are never given again): {versions}.',
   BL_INTACT: 'Intact',
   BL_ALTERED: 'Altered',

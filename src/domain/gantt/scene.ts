@@ -179,7 +179,7 @@ export function bodyScene(input: SceneInput): Shape[] {
   return shapes;
 }
 
-export interface AxisInput { scale: Scale; origin: number; zoom: number; left: number; width: number; bandHeight: number; headerHeight: number; colors: GanttColors; months?: readonly string[]; today: number }
+export interface AxisInput { scale: Scale; origin: number; zoom: number; left: number; width: number; bandHeight: number; headerHeight: number; colors: GanttColors; months?: readonly string[]; today: number; /** 1 = Monday … 7 = Sunday: the first day of a week column (the preference of the user); Monday when absent. */ firstWeekday?: number }
 
 /** The header of the window: the band (months or years) and the columns of the scale; `grid` holds the vertical lines of the body. */
 export function axisScene(input: AxisInput): { header: Shape[]; grid: number[] } {
@@ -188,7 +188,7 @@ export function axisScene(input: AxisInput): { header: Shape[]; grid: number[] }
   const grid: number[] = [];
   const from = dayAtX(0, origin, zoom, left);
   const to = dayAtX(width, origin, zoom, left);
-  const ticks = ticksOf(scale, from, to, input.months);
+  const ticks = ticksOf(scale, from, to, input.months, undefined, input.firstWeekday);
   const top = scale === 'year' ? 0 : input.bandHeight;
   let band = null as { x: number; label: string } | null;
   const closeBand = (): void => {

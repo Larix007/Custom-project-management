@@ -28,6 +28,12 @@ function childLists(app: App, def: EntityDef): { def: EntityDef; field: string }
   return children;
 }
 
+/** The child list a pack shows under the form of its parent: `options.detailList` = "entity" or "entity.field". */
+function detailList(def: EntityDef, children: readonly { def: EntityDef; field: string }[]): { def: EntityDef; field: string } | undefined {
+  const named = def.options?.detailList;
+  return typeof named === 'string' ? children.find((child) => child.def.key === named || `${child.def.key}.${child.field}` === named) : undefined;
+}
+
 export function RecordDrawer(): JSX.Element | null {
   const app = useApp();
   const drawer = useUi((state) => state.drawer);
@@ -83,7 +89,8 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
           {...form} mode="create" preset={drawer.preset} layout={laid(hidden)}
           onSubmit={(values) => {
             const sortField = sortFieldOf(def)?.key;
-            if (sortField && values[sortField] === undefined) {
+            // A catalogue that places its new records itself (R-CFG-19) is given no order here.
+            if (sortField && values[sortField] === undefined && def.options?.autoPlace === undefined) {
               values[sortField] = nextSortValue(siblingsOf(app, def, { id: '', _v: 0, ...values }), sortField);
             }
             const created = createRecord(ws.store, def.key, values, app.gesture('create', def));
@@ -106,7 +113,10 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
     const next = siblings[index + delta];
     if (next) app.openRecord(def.key, next, siblings);
   };
-  const children = childLists(app, def);
+  const everyChild = childLists(app, def);
+  // F-BUD-40: a record with a child grid: the pack names the list shown under the form itself (an order and its lines), not behind a tab.
+  const detail = detailList(def, everyChild);
+  const children = everyChild.filter((child) => child !== detail);
   const count = (child: { def: EntityDef; field: string }): number =>
     ws.store.table(child.def.key).find(child.field, record.id).filter((rec) => !ws.store.isHidden(child.def.key, rec.id)).length;
   // The tabs features plug in (dependencies, comments, history) come after the lists of what the record contains.
@@ -126,7 +136,7 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
 
   return (
     <Drawer
-      title={recordTitle(def, record, ws.store)} eyebrow={`${def.label} · ${record.id}`} testId="drawer" wide={children.length > 0 || panels.length > 0}
+      title={recordTitle(def, record, ws.store)} eyebrow={`${def.label} · ${record.id}`} testId="drawer" wide={everyChild.length > 0 || panels.length > 0}
       onClose={() => app.closeDrawer()}
       onPrevious={siblings.length > 1 ? () => step(-1) : undefined} onNext={siblings.length > 1 ? () => step(1) : undefined}
       previousDisabled={index <= 0} nextDisabled={index < 0 || index >= siblings.length - 1}
@@ -140,7 +150,7 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
           entity={shownChild.def.key} embedded testId={`children-${shownChild.def.key}`}
           scope={{ field: shownChild.field, id: record.id, preset: childPreset(shownChild.def, shownChild.field, def, record) }}
         />
-      ) : (
+      ) : (<>
         <EntityForm
           {...form} mode={readOnly.on ? 'view' : 'edit'} record={record} layout={laid(container ? [container] : [])}
           onSubmit={(values) => {
@@ -155,7 +165,16 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
             notifier.note(t('records.saved', { label: def.label }));
           }}
         />
-      )}
+        {detail ? (
+          <section class="record-detail" data-testid="record-detail" aria-label={detail.def.labelPlural}>
+            <h3 class="record-detail__title">{detail.def.labelPlural} ({count(detail)})</h3>
+            <RecordList
+              entity={detail.def.key} embedded testId={`children-${detail.def.key}`}
+              scope={{ field: detail.field, id: record.id, preset: childPreset(detail.def, detail.field, def, record) }}
+            />
+          </section>
+        ) : null}
+      </>)}
     </Drawer>
   );
 }

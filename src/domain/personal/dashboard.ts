@@ -85,6 +85,27 @@ export function moveWidget(layout: DashboardLayout, id: string, delta: number): 
   return { version: LAYOUT_VERSION, widgets };
 }
 
+/**
+ * Puts a widget just before or just after another one in reading order (drag
+ * and drop); unchanged when either is unknown, when they are the same, or
+ * when it is there already.
+ */
+export function placeWidget(layout: DashboardLayout, id: string, targetId: string, side: 'before' | 'after'): DashboardLayout {
+  const from = layout.widgets.findIndex((widget) => widget.id === id);
+  if (from < 0 || id === targetId || !layout.widgets.some((widget) => widget.id === targetId)) return layout;
+  const widgets = layout.widgets.slice();
+  const [moved] = widgets.splice(from, 1);
+  const at = widgets.findIndex((widget) => widget.id === targetId) + (side === 'after' ? 1 : 0);
+  if (at === from) return layout;
+  widgets.splice(at, 0, moved!);
+  return { version: LAYOUT_VERSION, widgets };
+}
+
+/** The side of a widget a pointer is on: its first half before, its second half after. */
+export function dropSide(pointer: number, start: number, size: number): 'before' | 'after' {
+  return pointer < start + size / 2 ? 'before' : 'after';
+}
+
 /** Changes the size of a widget by steps, within the grid. */
 export function resizeWidget(layout: DashboardLayout, id: string, change: Partial<WidgetSize>): DashboardLayout {
   return {

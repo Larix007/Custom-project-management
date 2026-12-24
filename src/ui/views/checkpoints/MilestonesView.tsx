@@ -29,6 +29,7 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
   const [scope, setScope] = useState<'project' | 'all'>('project');
   const [localShow, setLocalShow] = useState('');
   const options = derived?.options;
+  const packMenu: string[] = Array.isArray(view.options?.menu) ? (view.options.menu as string[]) : [];
   const gridViews = useGridViews(`checkpoints:${view.id}`, options?.columns ?? [], (id) => t(`checkpoints.col.${id}`));
   const dateText = app.formats().date;
   const columns = useMemo((): GridColumn<CheckpointRow>[] => {
@@ -131,6 +132,8 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
             // F-PLN-47: the records of the row; the line is greyed on a checkpoint of the project itself.
             { kind: 'command', id: 'line', label: t('checkpoints.openLine'), enabled: row !== undefined && lineEntity(row) !== undefined },
             { kind: 'command', id: 'project', label: t('checkpoints.openProject'), enabled: row !== undefined },
+            // F-PLN-47: the commands the pack adds to this menu (Open Budget), on the project of the row.
+            ...(row ? app.menu(packMenu, { project: row.projectId }) : []),
           ];
         }}
         onMenuRun={(id, target) => {
@@ -141,6 +144,7 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
           else if (id === 'check') check(row);
           else if (id === 'project') app.openRecord(app.projectEntity, row.projectId);
           else if (id === 'line') { const entity = lineEntity(row); if (entity) app.openRecord(entity, row.lineId); }
+          else if (packMenu.includes(id)) void app.run(id, { project: row.projectId });
         }}
       />
     </div>

@@ -2,10 +2,11 @@
 // entry stays on screen) and tidies it when the focus leaves, using the
 // tolerant readings of core/util (R-SCH-21, R-SCH-85, C-APP-62).
 import type { JSX, TargetedKeyboardEvent } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { parseColor } from '../../domain/records/entry';
 import { parseDateEntry } from '../../domain/util/dates';
 import { formatCents, parseMoney } from '../../domain/util/money';
+import { DatePopover } from './Calendar';
 import { useT } from './context';
 import { Icon } from './icons';
 
@@ -94,16 +95,11 @@ export function tidyDate(text: string): string {
 
 export function DateInput(props: EntryInputProps): JSX.Element {
   const t = useT();
-  const native = useRef<HTMLInputElement>(null);
-  const openPicker = (): void => {
-    const element = native.current;
-    if (!element) return;
-    element.value = parseDateEntry(props.value.trim()) ?? '';
-    if (typeof element.showPicker === 'function') element.showPicker();
-    else element.focus();
-  };
+  const wrap = useRef<HTMLDivElement>(null);
+  // The calendar of the kit: its weeks start on the day the user chose (the one of the browser follows the device).
+  const [open, setOpen] = useState(false);
   return (
-    <div class="input-wrap">
+    <div class="input-wrap" ref={wrap}>
       <input
         {...common(props)} type="text" class="input" placeholder={props.placeholder ?? 'yyyy-mm-dd'}
         onInput={(event) => props.onInput(event.currentTarget.value)}
@@ -114,16 +110,14 @@ export function DateInput(props: EntryInputProps): JSX.Element {
         }}
       />
       {props.readOnly ? null : (
-        <>
-          <button type="button" class="input-wrap__affix" tabIndex={-1} aria-label={t('kit.pickDate')} title={t('kit.pickDate')} onClick={openPicker}>
-            <Icon name="calendar" />
-          </button>
-          <input
-            ref={native} type="date" class="input-wrap__native" tabIndex={-1} aria-hidden="true"
-            onChange={(event) => props.onInput(event.currentTarget.value)}
-          />
-        </>
+        <button
+          type="button" class="input-wrap__affix" tabIndex={-1} aria-label={t('kit.pickDate')} title={t('kit.pickDate')}
+          aria-haspopup="dialog" aria-expanded={open ? 'true' : 'false'} onClick={() => setOpen(!open)}
+        >
+          <Icon name="calendar" />
+        </button>
       )}
+      {open ? <DatePopover anchor={wrap.current} value={parseDateEntry(props.value.trim()) ?? ''} onPick={(iso) => props.onInput(iso)} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }

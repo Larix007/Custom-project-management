@@ -103,4 +103,31 @@ describe('batch creation (R-SCH-126..131)', () => {
     expect(createBatch(f.services, [bad, good]).ok).toBe(false);
     expect(f.ws.store.table('activity').all()).toHaveLength(0);
   });
+
+  it('F-SCH-35, F-SCH-37, C-SCH-43 the three steps: lines, then types with how many lines already hold them, then the review where a row removed stays removed over Back / Next', () => {
+    const [a, b] = f.partTypes;
+    f.ws.store.tx({ label: 'setup' }, (w) => { w.update('activityType', a!.id, { taskTemplate: null }); w.update('activityType', b!.id, { taskTemplate: null }); });
+    f.activity({ transition: f.x1.id, type: a!.id });
+    const types = [f.get('activityType', a!.id), f.get('activityType', b!.id)];
+    // Step 1: the lines. Step 2: each type says on how many of them it already is (C-SCH-43): "1 of 2", nothing when on none.
+    const lines = [f.x1, f.x2];
+    const onLines = (typeId: string): number => lines.filter((rec) => f.ws.store.table('activity').all().some((item) => item.transition === rec.id && item.type === typeId)).length;
+    expect([alreadyOnText(onLines(a!.id), lines.length), alreadyOnText(onLines(b!.id), lines.length)]).toEqual(['1 of 2', '']);
+    // Step 3: the review; a row is removed, then Back and Next with the same choices: it stays removed (R-SCH-128).
+    const wanted = lines.flatMap((rec) => types.map((type) => ({ rec, type })));
+    const keys = wanted.map((pair) => `${pair.rec.id}|${pair.type.id}`);
+    const removed = new Set([keys[3]!]);
+    const again = mergeKeys(keys, new Set(keys), new Set(), removed);
+    expect(keys.map((key) => again.plan.get(key))).toEqual(['rebuild', 'rebuild', 'rebuild', 'removed']);
+    const drafts = wanted.filter((pair) => again.plan.get(`${pair.rec.id}|${pair.type.id}`) !== 'removed').map((pair) => buildDraft(f.ctx(), line(pair.rec), pair.type, { end: '2027-09-30' }));
+    const review = sortedReview(reviewDrafts(f.services, drafts));
+    expect(review.map((row) => row.verdict).sort()).toEqual(['exists', 'new', 'new']);
+    expect(summaryText(2, 2, 1, 0, 3, 1, NOUNS)).toBe('2 PN Levels x 2 Activity Types = 4 activities: 2 to create, 1 already exists (not changed), 1 removed');
+    // Create: one gesture, one undo.
+    const before = f.ws.store.table('activity').all().length;
+    const done = createBatch(f.services, drafts);
+    expect(done.ok && [done.value.created.length, done.value.skipped]).toEqual([2, 1]);
+    f.ws.store.undo();
+    expect(f.ws.store.table('activity').all().length).toBe(before);
+  });
 });

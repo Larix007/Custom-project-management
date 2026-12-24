@@ -53,7 +53,9 @@ describe('the plug-ins of an application', () => {
     const plugins = createPlugins();
     expect(Object.keys(plugins).sort()).toEqual([
       // Adapted with the project views lot: the tabs features add to the drawer of a record (dependencies, comments, history).
-      'commands', 'derivations', 'fieldKinds', 'importReaders', 'overlays', 'pages', 'projectStrips', 'recordPanels', 'updateHandlers', 'views', 'widgets',
+      // Adapted with the shell lot: a warning before a deletion (R-SCH-62) and a report after a save (R-BUD-88) are extension points too.
+      'commands', 'deletionWarnings', 'derivations', 'fieldKinds', 'importReaders', 'overlays', 'pages', 'projectStrips', 'recordPanels', 'saveReports',
+      'updateHandlers', 'views', 'widgets',
     ]);
     plugins.views.register('grid', 'a grid');
     expect(createPlugins().views.has('grid')).toBe(false);

@@ -36,6 +36,8 @@ export interface RecordListProps {
   testId?: string;
   /** Only the records the hosting screen keeps (its favourites); the counter says how many of all. */
   only?(rec: Rec): boolean;
+  /** The order the hosting screen lists the records in, before any sort of the grid (quotes by date of receipt). */
+  order?(a: Rec, b: Rec): number;
   /** Columns the hosting screen adds after those of the entity (a mark of its own); they are part of the saved views. */
   extraColumns?: readonly GridColumn<Row>[];
   /** What the hosting screen adds to the bar, before the saved views. */
@@ -47,7 +49,7 @@ const ICONS: Record<string, IconName> = {
   'record.activate': 'activate', 'record.deactivate': 'deactivate', 'record.moveUp': 'arrowUp', 'record.moveDown': 'arrowDown',
 };
 
-export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testId, only, extraColumns, tools }: RecordListProps): JSX.Element | null {
+export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testId, only, order, extraColumns, tools }: RecordListProps): JSX.Element | null {
   const app = useApp();
   const { t, ws } = app;
   const version = useDataVersion();
@@ -65,11 +67,12 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
     const living = ws.store.table(entity).all()
       .filter((rec) => !ws.store.isHidden(entity, rec.id) && (!scope || rec[scope.field] === scope.id));
     // Inside a parent's own list the tree starts at that parent's children.
-    const rows = treeRows(orderBySort(living, sortField), scope?.field === parentField ? undefined : parentField);
+    const listed = orderBySort(living, sortField);
+    const rows = treeRows(order ? listed.sort(order) : listed, scope?.field === parentField ? undefined : parentField);
     const used = def.options?.showUsed === true ? usageCounts(ws.store, ws.store.schema(), entity) : undefined;
     const built = recordColumns(app, def, { viewColumns, hidden: scope ? [scope.field, ...Object.keys(scope.preset ?? {})] : [], used, tree: parentField !== undefined });
     return { rows, ...built, columns: extraColumns ? [...built.columns, ...extraColumns] : built.columns, parentField, sortField };
-  }, [def, entity, scope?.field, scope?.id, version, viewColumns, readOnly.on, extraColumns]);
+  }, [def, entity, scope?.field, scope?.id, version, viewColumns, readOnly.on, extraColumns, order]);
 
   const shown = useMemo(
     () => (model ? filterByText(only ? model.rows.filter((row) => only(row.rec)) : model.rows, filter, (row) => rowTexts(model.columns, row)) : []),
@@ -119,7 +122,8 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
       app.openCreate(entity, values, hiddenFields);
       return;
     }
-    if (model.sortField) values[model.sortField] = nextSortValue(model.rows.map((row) => row.rec), model.sortField);
+    // A catalogue that places its new records itself (R-CFG-19) is given no order here.
+    if (model.sortField && def.options?.autoPlace === undefined) values[model.sortField] = nextSortValue(model.rows.map((row) => row.rec), model.sortField);
     const created = createRecord(ws.store, entity, values, app.gesture('create', def));
     if (!created.ok) return app.say(created.refusal);
   };

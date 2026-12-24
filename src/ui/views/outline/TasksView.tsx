@@ -4,7 +4,7 @@
 // parents, dependencies typed by code, a mass change of the selection. Every
 // gesture is one use case, hence one history entry.
 import type { JSX } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { writeOutlineCells } from '../../../application/outline/cells';
 import { outlineModel } from '../../../application/outline/context';
 import { addRow, indentRows, moveRows, outdentRows, stepRow } from '../../../application/outline/gestures';
@@ -47,7 +47,8 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
   const readOnly = ws.store.readOnly();
   const folded = outlineUi.folded(projectId);
 
-  const model = useMemo(() => outlineModel(services, projectId), [services, projectId, version]);
+  const flatCodes = !outlineUi.numbering(projectId).tiers;
+  const model = useMemo(() => outlineModel(services, projectId, undefined, { tiers: !flatCodes }), [services, projectId, version, flatCodes]);
   const itemEntity = model?.ctx.options.item.entity ?? view.entity ?? '';
   const itemDef = ws.store.entityDef(itemEntity);
   const gridViews = useGridViews(
@@ -58,6 +59,8 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
   const wantsGroups = gridViews.state.extra?.groups ?? view.options?.groups ?? false;
   const hasTiers = model ? model.outline.nodes.some((node) => node.kind === 'group' || node.kind === 'line') : false;
   const showGroups = wantsGroups === true && hasTiers;
+  // The codes follow what is shown: hidden phases take no number (the first task is 1, never 3).
+  useEffect(() => { outlineUi.setTiersShown(projectId, wantsGroups === true); }, [projectId, wantsGroups]);
   const sortedOrGrouped = gridView.sorted || gridView.filtered || gridViews.state.groupBy.length > 0 || filter.trim() !== '';
   const blocked = readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : sortedOrGrouped ? t('outline.blocked') : undefined;
 

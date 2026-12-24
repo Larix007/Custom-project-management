@@ -8,18 +8,21 @@ import { createI18n } from '../../application/i18n/i18n';
 import { deviceUserName, rememberProfileDraft, type ProfileDraft } from '../../application/personal';
 import type { Environment } from '../../application/ports/environment';
 import type { WorkspaceStorage } from '../../application/ports/storage';
-import { keepStoredWorkspace, leaveWorkspace, listRestorePoints, restoreWorkspace } from '../../application/workspace/restore-points';
+import { keepBeforeUpgrade, keepStoredWorkspace, leaveWorkspace, listRestorePoints, restoreWorkspace } from '../../application/workspace/restore-points';
 import {
   bootWorkspace, emptyStorage, readWorkspaceFile, themeMemory, writeSnapshot, type Booted,
 } from '../../application/workspace/session';
+import { openingTexts, upgradePlan } from '../../application/workspace/upgrade';
 import type { ConfigPack } from '../../domain/model/pack';
 import type { Snapshot } from '../../domain/model/records';
+import { ENGINE_SCHEMA } from '../../domain/workspace/format';
 import { KitContext, type Translate } from '../kit/context';
 import { createNotifier, NotifierHost } from '../kit/notify';
 import { KIT_TEXTS } from '../kit/texts';
 import { AppContext, useDataVersion } from './app-context';
 import { createApp, type App as AppModel } from './app-model';
 import { applyTheme } from './commands';
+import { ErrorBoundary } from './ErrorBoundary';
 import { FirstRun } from './FirstRun';
 import { followWrites } from './history-actions';
 import { findPack, firstRunLocale, resolveOpening, type PackOption } from './pack-choice';
@@ -27,8 +30,11 @@ import { followPreferences, LAST_ROUTE_KEY } from './personalise';
 import { HOME, homeRoute, parseRoute, routeHash, sameRoute } from './routing';
 import { Shell } from './Shell';
 import type { ShellPlugins } from './plugins';
+import { surfaceCommands } from './surface';
 import { SHELL_TEXTS } from './texts';
 import { createUiState } from './ui-state';
+import { followUpkeep } from './upkeep';
+import { pickWorkspaceIn, putBackIn } from './takeover';
 
 export interface AppProps {
   /** The packs a workspace can start from; the first one is the default. */
@@ -49,7 +55,7 @@ type Boot =
 function KitScope({ app, children }: { app: AppModel; children: ComponentChildren }): JSX.Element {
   useDataVersion();
   const { prefs } = app.personal;
-  const kit = useMemo(() => ({ t: app.t, grids: app.grids, formats: app.formats() }), [app, prefs.dateFormat(), prefs.numberFormat()]);
+  const kit = useMemo(() => ({ t: app.t, grids: app.grids, formats: app.formats() }), [app, prefs.dateFormat(), prefs.numberFormat(), prefs.weekStart()]);
   return <KitContext.Provider value={kit}>{children}</KitContext.Provider>;
 }
 
@@ -61,6 +67,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
   // Counts the workspaces opened: the screens of one never outlive it (import, restoration).
   const opened = useRef(0);
   const unfollow = useRef<(() => void) | null>(null);
+  const unkeep = useRef<(() => void) | null>(null);
   // What the first-run screen asked of the user: the profile the workspace he starts will open with.
   const draft = useRef<ProfileDraft>({ name: deviceUserName(env.memory) });
   // The screens shown before a pack is chosen speak the language of the browser.
@@ -71,7 +78,11 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
   }, [locale]);
   const failed = (error: unknown): void => setBoot({ state: 'failed', problem: error instanceof Error ? error.message : String(error) });
 
-  const open = async (pack: ConfigPack, storage: WorkspaceStorage): Promise<void> => {
+  const open = async (pack: ConfigPack, storage: WorkspaceStorage, stored?: Snapshot | null): Promise<void> => {
+    const started = env.host?.now() ?? 0;
+    // A workspace of an older schema is converted at the opening: it is set aside first, as it was (R-GAP-02).
+    const plan = upgradePlan(stored ?? null);
+    const kept = plan.backup && stored ? await keepBeforeUpgrade(env, stored) : null;
     const booted = await bootWorkspace(env, {
       pack, storage, onSaveState: (saveState) => ui.set({ saveState }),
       derivations: plugins.derivations.entries(), handlers: Object.fromEntries(plugins.updateHandlers.entries()),
@@ -83,10 +94,12 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     followWrites(app);
     // The commands of every feature, in the order the features were plugged in.
     for (const commands of plugins.commands.values()) app.registry.registerAll(commands(app));
+    // Then the controls of the command surface of the pack that are not plain commands (F-APP-38).
+    app.registry.registerAll(surfaceCommands(app));
     // The shortcuts of the pack then those of the user, his theme, his density, his notes.
     unfollow.current?.();
     unfollow.current = followPreferences(app);
-    ui.set({ drawer: null, selection: null, palette: false, history: false });
+    ui.set({ drawer: null, selection: null, palette: false, history: false, menu: false });
     // A visit that names no page starts on the home page the user chose.
     if (opened.current === 0 && window.location.hash.replace(/^#\/?/, '') === '') {
       const home = homeRoute(app.personal.prefs.home(), env.memory.get(LAST_ROUTE_KEY), (page) => plugins.pages.get(page) !== undefined);
@@ -96,8 +109,17 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       }
     }
     setBoot({ state: 'ready', app, opened: ++opened.current });
-    // What the opening has to say once (a workspace written by a newer version…).
-    for (const notice of booted.ws.notices) void notifier.inform(notice, { level: 'warning' });
+    // What the opening has to say, in the words of the pack (R-GAP-01, R-GAP-02): the read-only reason, the notices given once.
+    const { ws } = booted;
+    const said = openingTexts({
+      verdict: ws.verdict, storedSchema: stored?.schemaVersion ?? ENGINE_SCHEMA, minEngine: stored?.minEngineSchema ?? ENGINE_SCHEMA, engine: ENGINE_SCHEMA,
+      readOnly: ws.store.readOnly().on ? ws.store.readOnly().reason ?? '' : '', notices: ws.notices, backup: kept ? app.t('history.pointsWhere') : undefined,
+    }, (key, fallback, params) => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback));
+    if (said.reason !== undefined && said.reason !== ws.store.readOnly().reason) app.setReadOnly(said.reason);
+    for (const notice of said.notices) void notifier.inform(notice, { level: 'warning' });
+    // The activity log, the reports after a save, the backup of the day, the room left in the storage.
+    unkeep.current?.();
+    unkeep.current = followUpkeep(app, { milliseconds: env.host ? env.host.now() - started : undefined });
   };
 
   /** Opens what the storage holds, or asks what to start from. */
@@ -105,7 +127,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     try {
       const { storage, stored } = await env.storage.open();
       const opening = resolveOpening(packs, stored);
-      if (opening.kind === 'open') await open(opening.pack, storage);
+      if (opening.kind === 'open') await open(opening.pack, storage, stored);
       else if (opening.kind === 'unknown') setBoot({ state: 'choose', storage, notice: t('firstRun.unknownPack', { pack: opening.packId }), unopened: stored ?? undefined });
       else setBoot({ state: 'choose', storage });
     } catch (error) {
@@ -146,7 +168,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       if (!restored.ok) return t('history.pointGone');
       current.current = null;
       leaveScreens();
-      await open(pack, storage);
+      await open(pack, storage, restored.value);
     } catch (error) {
       failed(error);
     }
@@ -182,7 +204,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       }
     };
     const importFile = async (): Promise<string | void> => {
-      const file = await env.files.pickText('.json,application/json');
+      const file = await pickWorkspaceIn(env);
       if (!file) return;
       const read = readWorkspaceFile(env, file.text);
       if (!read.ok) return t('shell.importUnreadable', { file: file.name, problem: read.refusal.message });
@@ -191,7 +213,8 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       await keepUnopened();
       rememberProfileDraft(env.memory, draft.current);
       await writeSnapshot(storage, read.value);
-      await open(pack, storage);
+      await putBackIn(env, file.files);
+      await open(pack, storage, read.value);
     };
     return (
       <FirstRun
@@ -205,7 +228,9 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
   return (
     <AppContext.Provider value={app}>
       <KitScope app={app}>
-        <Shell key={boot.opened} />
+        <ErrorBoundary key={boot.opened} app={app}>
+          <Shell />
+        </ErrorBoundary>
         <NotifierHost notifier={notifier} />
       </KitScope>
     </AppContext.Provider>

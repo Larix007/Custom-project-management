@@ -1,0 +1,44 @@
+/* The help panel: a search box, the contents, a topic drawn from its Markdown. */
+.help { display: flex; flex-direction: column; gap: 12px; }
+.help__bar { display: flex; align-items: center; gap: 8px; }
+.help__bar .input-wrap { flex: 1 1 auto; }
+.help__section { margin: 14px 0 4px; font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.help__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.help__item { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.help__item:hover, .help__item:focus-visible { background: var(--accent-tint); }
+.help__item-title { font-weight: 600; }
+.help__item-text { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.help__count { font-size: 12px; color: var(--muted); }
+.help__tag { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--accent-tint); font-size: 11px; font-weight: 500; }
+.help__edit { display: flex; flex-direction: column; gap: 8px; }
+.help__edit label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.help__edit textarea { min-height: 260px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: inherit; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+.help__edit input { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: inherit; font: inherit; }
+.help__hint { font-size: 12px; color: var(--muted); }
+.help__preview { padding: 10px 12px; border: 1px dashed var(--line); border-radius: var(--radius-control); }
+.help-md { font-size: 13.5px; line-height: 1.55; }
+.help-md > :first-child { margin-top: 0; }
+.help-md p, .help-md ul, .help-md ol { margin: 0 0 10px; }
+.help-md ul, .help-md ol { padding-left: 22px; }
+.help-md li { margin: 2px 0; }
+.help-md li > ul, .help-md li > ol { margin: 2px 0 4px; }
+.help-md__h1 { margin: 0 0 10px; font-size: 19px; font-weight: 680; }
+.help-md__h2 { margin: 18px 0 8px; font-size: 15.5px; font-weight: 660; }
+.help-md__h3 { margin: 14px 0 6px; font-size: 13.5px; font-weight: 660; }
+.help-md__h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.help-md__code { padding: 1px 5px; border-radius: 4px; background: var(--bg); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.help-md__pre { margin: 0 0 10px; padding: 10px; border-radius: var(--radius-control); background: var(--bg); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
+.help-md__link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.help-md__link[aria-disabled='true'] { color: var(--muted); cursor: not-allowed; }
+.help-md__link--command::after { content: ' ›'; }
+.help-md__note { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 0 var(--radius-control) var(--radius-control) 0; background: var(--accent-tint); }
+.help-md__note > :last-child { margin-bottom: 0; }
+.help-md__note--warning { border-left-color: var(--amber, #b7791f); background: var(--amber-tint, rgba(183, 121, 31, 0.12)); }
+.help-md__note--tip { border-left-color: var(--green, #2f855a); background: var(--green-tint, rgba(47, 133, 90, 0.12)); }
+.help-md__table-wrap { margin: 0 0 10px; overflow-x: auto; }
+.help-md__table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.help-md__table th, .help-md__table td { padding: 5px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.help-md__table th { background: var(--bg); font-weight: 650; }
+.help-md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line); }
+.page__help { margin-left: auto; }
+@media print { .drawer[data-testid='help-panel'] { position: static; width: auto; box-shadow: none; border: 0; } }

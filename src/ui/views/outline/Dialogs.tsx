@@ -53,7 +53,7 @@ function OptionsDialog(): JSX.Element | null {
   const levels = app.ws.config.pack().levels;
   const save = (): void => {
     const saved = updateOutlineOptions(services, {
-      wbs: draft.wbs, rollUp: draft.rollUp, lines: draft.lines, showEmptyGroups: draft.group?.showEmpty,
+      wbs: draft.wbs, rollUp: draft.rollUp, lines: draft.lines, showEmptyGroups: draft.group?.showEmpty, numberTiers: draft.numberTiers,
     }, t('outline.options.gesture'));
     if (!saved.ok) return setProblem(app.say(saved.refusal));
     close();
@@ -114,6 +114,10 @@ function OptionsDialog(): JSX.Element | null {
             <legend>{t('outline.options.tiers')}</legend>
             {levels.length > 1 ? <Toggle checked={draft.lines} label={t('outline.options.lines', { lines: levels.slice(1).map((level) => level.labelPlural).join(', ') })} onChange={(lines) => setDraft({ ...draft, lines })} /> : null}
             {draft.group ? <Toggle checked={draft.group.showEmpty} label={t('outline.options.emptyGroups', { groups: groupLabel })} onChange={(showEmpty) => setDraft({ ...draft, group: { ...draft.group!, showEmpty } })} /> : null}
+            <Toggle
+              id="outline-number-tiers" checked={draft.numberTiers} onChange={(numberTiers) => setDraft({ ...draft, numberTiers })}
+              label={t('outline.options.numberTiers', { groups: [draft.group ? groupLabel : '', ...(draft.lines ? levels.slice(1).map((level) => level.labelPlural) : [])].filter((part) => part !== '').join(', ') })}
+            />
           </fieldset>
         ) : null}
         {problem ? <p class="field__error" role="alert" data-testid="outline-options-problem">{problem}</p> : null}
@@ -132,7 +136,7 @@ function BulkDialog({ projectId, keys }: { projectId: string; keys: string[] }):
   const [problem, setProblem] = useState('');
   const close = (): void => outlineUi.set({ bulk: null });
   const built = useMemo(() => {
-    const model = outlineModel(services, projectId);
+    const model = outlineModel(services, projectId, undefined, outlineUi.numbering(projectId));
     if (!model) return null;
     const rows = outlineRows(model, model.outline.nodes.filter((node) => keys.includes(node.key)), () => true);
     const { columns } = outlineColumns(app, model, undefined, { isFolded: () => false, toggle: () => undefined, draggable: false });

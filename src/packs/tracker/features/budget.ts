@@ -47,6 +47,10 @@ export const budgetFeature: BudgetOptions = {
     spread: { entity: 'activitySpread', fields: { item: 'activity', project: 'project', month: 'periodMonth', amount: 'amount', percent: 'percent' } },
     // R-BUD-04: "Raw Material Allocation" suggests RAW_MATERIALS.
     suggestFromTypeName: 'category',
+    // R-SCH-57, R-SCH-58 (Dom_LevelPast.PAST_HEAD): the head of the notes of an item cut at the current month by a change of level.
+    levelPast: { noteHead: 'Change of level (V-299)', completed: 'Completed', cancelled: 'Cancelled' },
+    // F-SCH-15, R-SCH-99 (Sch_ActivityBudget): what the Budget section of the activity form shows in place of an amount.
+    summary: { none: '--', negative: 'negative, counted 0', noRate: 'no rate ({codes})' },
   },
   currencies: {
     entity: 'currency',

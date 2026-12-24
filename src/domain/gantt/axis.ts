@@ -30,13 +30,16 @@ export const monthOf = (day: number): number => ymd(day).m;
 
 const monthsPerColumn = (scale: Scale): number => (scale === 'month' ? 1 : scale === 'quarter' ? 3 : scale === 'year' ? 12 : 0);
 
-/** R-PLN-46: the first day of the period a day falls in (weeks start on Monday, quarters in January, April, July and October). */
-export function periodStart(day: number, scale: Scale): number {
+/**
+ * R-PLN-46: the first day of the period a day falls in (weeks start on Monday, quarters in January, April, July and October).
+ * `firstWeekday` (1 = Monday … 7 = Sunday) is the first day of the week the user chose in his preferences; Monday as in the Tracker when absent.
+ */
+export function periodStart(day: number, scale: Scale, firstWeekday = 1): number {
   const whole = Math.floor(day);
   if (scale === 'day') return whole;
   if (scale === 'week') {
     const date = fromSerial(whole);
-    return date ? whole - (weekday(date) - 1) : whole;
+    return date ? whole - ((weekday(date) - firstWeekday + 7) % 7) : whole;
   }
   const { y, m } = ymd(whole);
   if (scale === 'month') return serialOf(y, m);
@@ -171,9 +174,9 @@ export function fitZoom(first: number, last: number, width: number): number {
 export interface Tick { start: number; next: number; label: string; band: string | null }
 
 /** The ticks of the visible days only (virtualised axis): each with its header and, where a band starts, the label of the band. */
-export function ticksOf(scale: Scale, fromDay: number, toDay: number, months: readonly string[] = MONTH_NAMES, limit = 2000): Tick[] {
+export function ticksOf(scale: Scale, fromDay: number, toDay: number, months: readonly string[] = MONTH_NAMES, limit = 2000, firstWeekday = 1): Tick[] {
   const ticks: Tick[] = [];
-  let start = periodStart(fromDay, scale);
+  let start = periodStart(fromDay, scale, firstWeekday);
   let previous: number | null = null;
   while (start <= toDay && ticks.length < limit) {
     const next = nextPeriodStart(start, scale);

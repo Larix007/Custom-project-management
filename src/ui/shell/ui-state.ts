@@ -15,6 +15,8 @@ export interface UiSnapshot {
   palette: boolean;
   /** The history panel is open. */
   history: boolean;
+  /** The "All commands" panel (the command surface of the pack) is open. */
+  menu?: boolean;
   saveState: SaveState;
   /** The records selected in the list shown: what commands act upon. */
   selection: { entity: string; ids: string[] } | null;

@@ -79,6 +79,16 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.batch.verdict.edited': 'New (edited)',
   'matrix.batch.verdict.exists': 'Exists: skipped',
   'matrix.batch.verdict.refused': 'Refused',
+  // F-SCH-35..37, R-SCH-126: the three steps of Add Parts Activities and the values the new activities share.
+  'matrix.batch.lines': 'PN Levels ({count})',
+  'matrix.batch.types': 'Activity Types',
+  'matrix.batch.common': 'Common values',
+  'matrix.batch.start': 'Start Date',
+  'matrix.batch.end': 'Forecasted Completion Date',
+  'matrix.batch.completedOn': 'Completed On',
+  'matrix.batch.invalidDate': '{field} is not a valid date.',
+  'matrix.batch.onAll': 'already on all the PN Levels',
+  'matrix.batch.review': 'Review',
   // R-SMX-51: where a column that is not typed in the Schedule is edited.
   'refusal.MX_READ_ONLY_COLUMN': READ_ONLY,
   'refusal.MX_READ_ONLY_COLUMN.project': `${READ_ONLY} Edit it in the project's form (Home tab, Data, Projects).`,

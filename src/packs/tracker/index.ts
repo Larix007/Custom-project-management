@@ -10,12 +10,22 @@ import { budgetFeature, budgetLabels } from './features/budget';
 import { budgetViewLabels, budgetViews } from './features/budget-view';
 import { checkpointsFeature, checkpointViews } from './features/checkpoints';
 import { checkpointLabels } from './features/checkpoints-messages';
+import { archiveFeature, archiveLabels } from './features/archive';
+import { documentViews, documentsFeature } from './features/documents';
+import { documentLabels } from './features/documents-messages';
+import { guideFeature, guideLabels } from './features/guide';
+import { referentialLabels, referentialsFeature } from './features/referentials';
 import { templateGuideFeature, templateLabels } from './features/templates';
 import { ganttFeature, ganttLabels, ganttViews } from './features/gantt';
+import { importsFeature } from './features/imports';
 import { matrixFeature, matrixViews } from './features/matrix';
 import { outlineFeature, outlineViews, overviewFeature, projectDashboard } from './features/outline';
 import { planningFeature } from './features/planning';
 import { planningLabels } from './features/planning-messages';
+import { shellFeature } from './features/shell';
+import { HELP_FEATURE as helpFeature } from './help';
+import { trackerDemo } from './features/shell-demo';
+import { shellLabels } from './features/shell-messages';
 import { workFeature } from './features/work';
 import { adjustLabels } from './features/budget-adjust';
 import { versionLabels } from './features/budget-versions';
@@ -53,22 +63,32 @@ const deliveredNames: PackUpdate = {
   ],
 };
 
+// The home dashboard starts with the progress of the Getting Started guide, then the widgets of the kernel.
+const HOME_DASHBOARD = { widgets: [{ type: 'guide.progress', columns: 4, rows: 2 }, { type: 'counts', columns: 4, rows: 2 }, { type: 'upcoming', columns: 4, rows: 2 }, { type: 'late', columns: 4, rows: 2 }, { type: 'mine', columns: 6, rows: 2 }, { type: 'recent', columns: 6, rows: 2 }] };
+
 export const trackerPack: ConfigPack = {
   id: TRACKER_PACK_ID,
   version: 1,
   locale: 'en',
-  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels },
+  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels, ...shellLabels, ...guideLabels, ...referentialLabels, ...documentLabels, ...archiveLabels },
   entities,
   levels,
   lists,
   settings,
   seeds,
-  views: [...matrixViews, ...ganttViews, ...checkpointViews, ...outlineViews, ...budgetViews, ...varianceViews],
+  views: [...matrixViews, ...ganttViews, ...checkpointViews, ...outlineViews, ...budgetViews, ...varianceViews, ...documentViews],
   importProfiles: [],
   updates: [deliveredNames],
   features: {
-    work: workFeature, matrix: matrixFeature, planning: planningFeature, gantt: ganttFeature, checkpoints: checkpointsFeature, agenda: agendaFeature, templateGuide: templateGuideFeature,
-    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard }, budget: budgetFeature, variance: varianceFeature,
+    documents: documentsFeature, archive: archiveFeature,
+    work: workFeature, matrix: matrixFeature, planning: planningFeature, gantt: ganttFeature, checkpoints: checkpointsFeature, agenda: agendaFeature, templateGuide: templateGuideFeature, guide: guideFeature, referentials: referentialsFeature,
+    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard, home: HOME_DASHBOARD }, budget: budgetFeature, variance: varianceFeature,
+    // The ribbon as a command surface, what Verify and Reset read, and the demonstration (Set_Demo).
+    shell: shellFeature, demo: trackerDemo,
+    // The user guide (F1, the "?" of each view): topics in English and in French, rewritten in the application.
+    help: helpFeature,
+    // The import profiles (From WATS, From ECE), read by the generic import engine.
+    imports: importsFeature,
   },
 };
 

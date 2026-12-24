@@ -14,6 +14,7 @@ import { loadGanttSettings, saveGanttSettings } from '../../../application/gantt
 import { csvOptionsFor } from '../../../application/tables/csv';
 import { exportTable } from '../../../application/tables/export';
 import { fitZoom, SCALE_ZOOM, clampZoom, type Scale } from '../../../domain/gantt/axis';
+import { firstWeekday } from '../../../domain/personal/formats';
 import { keysOf } from '../../../domain/gantt/settings';
 import { effective, readGanttState, writeGanttState, type GanttState } from '../../../domain/gantt/settings';
 import { unfolded, type GanttRow } from '../../../domain/gantt/rows';
@@ -219,7 +220,7 @@ export function GanttView({ view, projectId }: ViewProps): JSX.Element {
             <div class="gantt__chart" style={{ paddingTop: `${offset}px` }}>
               <Timeline
                 rows={shown} model={model} zoom={eff.zoom} scale={eff.scale} origin={first - pad} last={end + pad} rowHeight={display.rowHeight} headerHeight={display.headerHeight}
-                top={top} floats={eff.floats} links={eff.links} months={months} label={`${view.label} - ${model.info(eff.scale)}`} help={t('gantt.keys')}
+                top={top} floats={eff.floats} links={eff.links} months={months} firstWeekday={firstWeekday(app.personal.prefs.weekStart())} label={`${view.label} - ${model.info(eff.scale)}`} help={t('gantt.keys')}
                 canMove={canMove} canLink={!locked && canLink(services)} tooltip={(row, hit) => tooltipOf(app, model, row, hit)} floatText={(days) => t('gantt.float', { days })}
                 onScrollBy={(pixels) => { const element = scroller(); if (element) element.scrollTop += pixels; }}
                 onZoom={setZoom} onOpen={(row) => openRow(app, model, row)} onMenu={menuAt} onDrag={drag} onLink={link} onApi={(next) => { timeline.current = next; }}

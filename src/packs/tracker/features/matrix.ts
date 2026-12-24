@@ -99,8 +99,30 @@ export const matrixFeature: Partial<MatrixOptions> = {
     'planning.all.selected', 'planning.all.first', 'planning.all.last', '-',
     'planning.baseline.take', 'planning.baseline.list', '-',
     // R-SMX-49: the spread of the activity of the cell (its months, its Forecasted Cost when the spread is manual).
-    'budget.spread', '-', 'core.undo',
+    // F-SCH-05: Open Budget shows the budget of the project of the line.
+    'budget.spread', 'budget.open', '-', 'core.undo',
   ],
+  // C-DAT-03..11, C-DAT-20..26: what the workbook settings said of the Schedule is where a view starts from and the
+  // colours a user gave the families; what the user arranges afterwards is kept by the saved views.
+  defaultsFrom: {
+    modes: {
+      deadline: 'Tracker_ScheduleDeadlineMode', comments: 'Tracker_ScheduleCommentsMode',
+      lead: 'Tracker_ScheduleLeadTimeMode', cost: 'Tracker_ScheduleForecastCostMode',
+    },
+    subItems: 'Tracker_ScheduleTasksMode',
+    familyColors: {
+      PROJECT: 'Tracker_ScheduleColor_Project', PART: 'Tracker_ScheduleColor_Part', TRANSITION: 'Tracker_ScheduleColor_Transition',
+      ACTUAL_SUPPLIER: 'Tracker_ScheduleColor_Supplier', FUTURE_SUPPLIER: 'Tracker_ScheduleColor_Supplier', DERIVED: 'Tracker_ScheduleColor_Computed',
+    },
+    otherFamilyColor: 'Tracker_ScheduleColor_Computed',
+    sheets: {
+      line: { layout: 'Tracker_ScheduleFixedColumns', hiddenStages: 'Tracker_ScheduleHiddenStages', view: 'Tracker_ScheduleView', viewSheet: 'PART' },
+      project: { layout: 'Tracker_ProjectScheduleFixedColumns', hiddenStages: 'Tracker_ProjectScheduleHiddenStages', view: 'Tracker_ProjectScheduleView', viewSheet: 'PROJECT' },
+    },
+    layoutSeparator: '|',
+    stageSeparator: ';',
+    views: { entity: 'scheduleView', fields: { sheet: 'sheet', layout: 'fixedColumns', mode: 'mode', hiddenStages: 'hiddenStages' } },
+  },
 };
 
 /** F-SMX-01, F-SMX-02: the two sheets of the Schedule, as tabs of a project. */

@@ -1,0 +1,28 @@
+/* The maintenance windows: reports, the activity log, "About", the developer tools. */
+.upkeep__report { max-height: 52vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--radius-control); background: var(--bg); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.upkeep__done { padding: 6px 10px; border-radius: var(--radius-control); background: var(--green-tint, var(--accent-tint)); color: var(--green-dark); font-weight: 600; }
+.upkeep__name { font-size: 16px; margin: 0 0 8px; }
+.upkeep__facts { display: grid; grid-template-columns: 1fr; gap: 4px; margin: 0; }
+.upkeep__fact { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+.upkeep__fact dt { color: var(--muted); }
+.upkeep__fact dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
+.upkeep__filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.upkeep__filter { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.upkeep__filter--grow { flex: 1 1 180px; }
+.upkeep__lines { list-style: none; margin: 0; padding: 8px; max-height: 48vh; overflow: auto; border-radius: var(--radius-control); background: var(--bg); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.upkeep__line { display: grid; grid-template-columns: 150px 52px 1fr; gap: 8px; }
+.upkeep__line time { color: var(--muted); }
+.upkeep__line--error b, .upkeep__line--error span { color: var(--red-dark); }
+.upkeep__line--warn b { color: var(--orange-dark); }
+.upkeep__line--perf b { color: var(--accent-dark); }
+.upkeep__keys { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow: auto; }
+.upkeep__keylist { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 24px; }
+.upkeep__keylist li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line-soft); break-inside: avoid; }
+.upkeep__keygroup h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.upkeep__inspector { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.upkeep__tablewrap { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.upkeep__table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.upkeep__table th, .upkeep__table td { padding: 3px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.upkeep__table th { position: sticky; top: 0; background: var(--surface); }
+.upkeep__table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.upkeep__diagnostics { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

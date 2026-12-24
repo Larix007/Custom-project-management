@@ -25,8 +25,12 @@ export interface StorageGateway {
   open(): Promise<{ storage: WorkspaceStorage; stored: Snapshot | null }>;
 }
 
-/** Why a restore point was taken: before a file replaced the workspace, before another one was started, or on demand. */
-export type RestoreReason = 'import' | 'startOver' | 'restore' | 'manual';
+/**
+ * Why a restore point was taken: before a file replaced the workspace, before another one was started, on demand;
+ * before the data was reset (F-APP-20), before the workspace was converted to a newer schema (R-GAP-02), or as the
+ * automatic backup of the day (rotated: the setting says how many are kept).
+ */
+export type RestoreReason = 'import' | 'startOver' | 'restore' | 'manual' | 'reset' | 'migration' | 'backup';
 
 /** A whole workspace kept aside so that replacing or leaving it can be undone (architecture § 8 bis A). */
 export interface RestorePoint {

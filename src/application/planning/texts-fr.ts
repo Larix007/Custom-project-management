@@ -87,6 +87,7 @@ export const PLAN_FR: Record<PlanCode, string> = {
   BL_GONE: "Une version comparée n'existe plus : relancez la comparaison.",
   BL_ALTERED_Q: 'Une version à comparer est altérée : comparer quand même ?',
   BL_IMMUTABLE: "Une version de référence ne change jamais : elle ne peut être ni modifiée ni supprimée.",
+  REV_FROZEN: 'La version v{version} est approuvée : elle est en lecture seule.',
   BL_REMOVED_VERSIONS: "Versions retirées hors de l'application (leurs numéros ne sont jamais redonnés) : {versions}.",
   BL_INTACT: 'Intacte',
   BL_ALTERED: 'Altérée',

@@ -105,7 +105,8 @@ describe('changing the level of a type (F-SCH-41, R-SCH-52..56, R-SCH-58, R-SCH-
     const [merged] = living();
     expect(living()).toHaveLength(1);
     expect([merged!.transition ?? null, merged!.status, merged!.forecastedCompletionDate, merged!.forecastedTotalCost]).toEqual([null, 'IN PROGRESS', '2027-03-25', 1500]);
-    expect(merged!.comments).toBe('0332417130: Waiting');
+    // R-SCH-57: the new activity says what it took and that the past stays on the old ones (Dom_LevelPast.TargetNote).
+    expect(merged!.comments).toBe('0332417130: Waiting\nChange of level (V-299): takes the forecast from 2027-01 of the PN Level items 0332417130, 0332417131; their past (actual 0.00, baseline 0.00) stays on them.');
     expect(f.ws.store.table('task').all().map((task) => task.activity)).toEqual([merged!.id]);
     expect(String(f.get('activity', a1.id).comments)).toBe('Waiting | Change of level (V-298): converted to the Project line.');
     expect(f.get('activity', a2.id)._deletedOn).toBeTruthy();
@@ -123,19 +124,21 @@ describe('changing the level of a type (F-SCH-41, R-SCH-52..56, R-SCH-58, R-SCH-
     f.ws.store.tx({ label: 'setup' }, (w) => w.update('activityType', type.id, { taskTemplate: null, predecessors: [] }));
     const source = f.activity({ type: type.id, forecastedCompletionDate: '2027-04-10', status: 'IN PROGRESS', comments: 'Note', forecastedTotalCost: 1001 });
     f.ws.store.tx({ label: 'task' }, (w) => w.insert('task', { activity: source.id, title: 'Call' }));
+    const NOTE = 'Change of level (V-299): takes the forecast from 2027-01 of the Project item; its past (actual 0.00, baseline 0.00) stays on it.';
     const result = changeTypeLevel(f.services, { typeId: type.id, newLevel: 'TRANSITION', choice: 'convert' });
     expect(result.ok && [result.value.converted, result.value.created]).toEqual([1, 2]);
     const copies = living();
     expect(copies.map((rec) => rec.transition)).toEqual([f.x1.id, f.x2.id]);
     expect(copies.map((rec) => [rec.status, rec.forecastedCompletionDate, rec.comments, rec.forecastedTotalCost])).toEqual([
-      ['IN PROGRESS', '2027-04-10', 'Note', 500], ['IN PROGRESS', '2027-04-10', 'Note', 501],
+      ['IN PROGRESS', '2027-04-10', `Note\n${NOTE}`, 500], ['IN PROGRESS', '2027-04-10', `Note\n${NOTE}`, 501],
     ]);
     expect(f.ws.store.table('task').all().map((task) => task.activity)).toEqual([copies[0]!.id]);
     // The reverse conversion restores the project activity the first one deleted (R-SCH-58).
     const back = changeTypeLevel(f.services, { typeId: type.id, newLevel: 'PROJECT', choice: 'convert' });
     expect(back.ok && [back.value.converted, back.value.created]).toEqual([2, 0]);
     expect(living().map((rec) => rec.id)).toEqual([source.id]);
-    expect(f.get('activity', source.id).forecastedTotalCost).toBe(2002);
+    // The cost went with the conversion and comes back with it: never counted twice (Ref_LevelWrite.TakeCostOff).
+    expect(f.get('activity', source.id).forecastedTotalCost).toBe(1001);
   });
 
   it('R-SCH-54, R-SCH-56 delete removes the activities of the old level; a project without open PN Level is left as it is by a conversion', () => {

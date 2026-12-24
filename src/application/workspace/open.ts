@@ -14,8 +14,11 @@ import { createSettingsService } from '../config/settings';
 import { runPackUpdates, type UpdateHandler, type UpdateReport } from '../config/updates';
 import { installBudget } from '../budget/install';
 import { installCheckpoints } from '../checkpoints/install';
+import { installDocuments } from '../documents/rules';
 import { createI18n } from '../i18n/i18n';
 import { installPlanning } from '../planning/install';
+import { installInUseGuard } from '../records/in-use';
+import { installPlacement } from '../records/placement';
 import { installWork } from '../work/install';
 import { createListService, listFieldRule, type ListEditor } from '../lists/service';
 import type { ConfigService, GestureNamer, I18n, KernelServices, SettingsService } from '../ports/services';
@@ -165,6 +168,11 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   installPlanning({ store, config, settings, lists, clock, user, i18n });
   installCheckpoints({ store, config, settings, lists, clock, user, i18n });
   installBudget({ store, config, settings, lists, clock, user, i18n });
+  installDocuments({ store, config, settings, lists, clock, user, i18n });
+  // An ordered catalogue that places its new records itself (entity option `autoPlace`).
+  installPlacement(store);
+  // A record that others still use is not deleted (entity option `keptWhileUsed`).
+  installInUseGuard(store);
   followHistorySettings(store, settings);
 
   let seed: SeedReport = { lists: {}, records: {} };

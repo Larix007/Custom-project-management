@@ -4,7 +4,8 @@
 import type { Command, Ctx } from '../../../application/commands';
 import type { Rec, Refusal } from '../../../domain/model/records';
 import type { EntityDef } from '../../../domain/model/schema';
-import { childPreset, containerField, editTargetProblem, isActiveRecord, listPolicy, recordTitle, selfParentField, type MassReport } from '../../../domain/records';
+import { cascadeText, childPreset, containerField, deleteQuestion, editTargetProblem, nounOf, isActiveRecord, listPolicy, recordTitle, selfParentField, type MassReport } from '../../../domain/records';
+import { deletionWarningsFor } from '../../../application/plugins/plugins';
 import { deleteRecords, moveRecord, setRecordsActive } from '../../../application/records/actions';
 import type { App } from '../../shell/app-model';
 
@@ -104,7 +105,7 @@ export function recordCommands(app: App): Command[] {
       enabled: (ctx) => {
         const target = targetOf(app, ctx);
         if (!target) return none();
-        if (!listPolicy(target.def).canDelete) return t('refusal.LIST_NO_DELETE');
+        if (!listPolicy(target.def).canDelete) return app.say({ code: 'LIST_NO_DELETE', message: t('refusal.LIST_NO_DELETE'), params: { variant: target.def.key } });
         return some(target);
       },
       async run(ctx) {
@@ -113,13 +114,22 @@ export function recordCommands(app: App): Command[] {
         const policy = listPolicy(def);
         const impact = policy.restorable ? store.deleteImpact(def.key, ids) : { total: ids.length, counts: {}, hidden: {} };
         const first = store.table(def.key).get(ids[0]!);
-        const lines = [ids.length === 1 && first
-          ? t('records.deleteOne', { item: def.label.toLowerCase(), title: recordTitle(def, first, app.ws.store) })
-          : t('records.deleteMany', { count: ids.length, items: def.labelPlural.toLowerCase() })];
-        const more = impact.total - ids.length;
-        if (more > 0) lines.push(t('records.deleteWith', { count: more }));
-        lines.push(t(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood'));
-        const yes = await notifier.confirm(lines.join('\n'), { title: t('records.delete'), destructive: true, yes: t('records.delete'), no: t('kit.cancel') });
+        // What leaves with the selection, kind by kind (Dom_Deleted.CascadeText), in the words of the pack where it has some for this list.
+        const cascade = cascadeText(impact, def.key, ids.length, store.schema());
+        const params = {
+          item: nounOf(def.label), items: nounOf(def.labelPlural), count: ids.length, cascade,
+          title: first ? recordTitle(def, first, app.ws.store) : '', key: first ? (def.businessKey ?? []).map((field) => String(first[field] ?? '')).join(' ') : '',
+        };
+        const own = (key: string): string | undefined => { const worded = t(`${key}.${def.key}`, params); return worded === `${key}.${def.key}` ? undefined : worded; };
+        const question = deleteQuestion({
+          ask: ids.length === 1 && first ? own('records.deleteOne') ?? t('records.deleteOne', params) : t('records.deleteMany', params),
+          withCascade: own('records.deleteWith') ?? t('records.deleteWith', params),
+          alone: own('records.deleteAlone'),
+          after: own(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood') ?? t(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood'),
+          spaced: own('records.deleteWith') !== undefined,
+          // What the features have to say of what these records carry (R-SCH-62: the budget of a work item).
+        }, cascade, deletionWarningsFor(app.plugins, app, def.key, ids));
+        const yes = await notifier.confirm(question, { title: t('records.delete'), destructive: true, yes: t('records.delete'), no: t('kit.cancel') });
         if (!yes) return;
         const result = deleteRecords(store, def.key, ids, app.gesture('delete', def));
         if (!result.ok) {

@@ -6,8 +6,10 @@ import { lastUserGesture } from '../../application/history/panel';
 import type { Command } from '../../application/commands';
 import type { App } from './app-model';
 import { importOverWorkspace, removeRestorePoint, takeRestorePoint } from '../../application/workspace/restore-points';
+import { exportData } from '../../application/tables/contract';
 import { exportWorkspace, readWorkspaceFile, themeMemory } from '../../application/workspace/session';
 import { PREFS } from '../../domain/model/preferences';
+import { pickWorkspaceFile, putBackFiles, saveWorkspaceFile } from './takeover';
 
 export function applyTheme(theme: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = theme;
@@ -107,15 +109,23 @@ export function shellCommands(app: App): Command[] {
       async run() {
         await ws.persistence?.flush();
         const name = ws.settings.getText('organisation', '') || t('app.name');
-        const file = exportWorkspace(env, ws, name);
-        env.files.saveText(file.fileName, file.text);
-        notifier.note(t('shell.exported', { file: file.fileName }));
+        // With the files of its documents when it has some: one bundle carries both.
+        const saved = await saveWorkspaceFile(app, exportWorkspace(env, ws, name));
+        notifier.note(t('shell.exported', { file: saved }));
+      },
+    },
+    {
+      // F-DAT-24: the business tables for a reporting tool, in loading order, without the deleted rows.
+      id: 'workspace.exportData', label: () => t('shell.exportData'), writes: false, group: 'workspace',
+      run() {
+        const done = exportData(env, ws, ws.settings.getText('organisation', '') || t('app.name'));
+        notifier.note(t(done.checks.length > 0 ? 'shell.exportedDataChecks' : 'shell.exportedData', { file: done.fileName, tables: done.tables, count: done.rows, checks: done.checks.length }));
       },
     },
     {
       id: 'workspace.import', label: () => t('shell.import'), writes: true, group: 'workspace',
       async run() {
-        const file = await env.files.pickText('.json,application/json');
+        const file = await pickWorkspaceFile(app);
         if (!file) return;
         const read = readWorkspaceFile(env, file.text);
         if (!read.ok) {
@@ -136,6 +146,7 @@ export function shellCommands(app: App): Command[] {
         if (!yes) return;
         // The workspace replaced is set aside first: the import is undone by restoring it.
         const point = await importOverWorkspace(env, app.booted, read.value);
+        await putBackFiles(app, file.files);
         await app.reload();
         notifier.note(t('history.imported'), { duration: 15000, action: { label: t('shell.undo'), run: () => void undoImport(point.id) } });
       },

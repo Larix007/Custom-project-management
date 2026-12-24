@@ -21,6 +21,47 @@ function describe(id: string, snapshot: Snapshot, takenBy: string, reason: Resto
   };
 }
 
+/** The day (yyyy-mm-dd) of an instant. */
+const dayOf = (instant: string): string => instant.slice(0, 10);
+
+/**
+ * The automatic backups to remove once a new one is taken: those beyond the
+ * number kept, the most recent ones staying. Points taken for another reason
+ * are never rotated here (they follow the setting of the restore points).
+ */
+export function backupsToRemove(points: readonly RestorePoint[], keep: number): string[] {
+  const backups = points.filter((point) => point.reason === 'backup').sort((a, b) => (a.takenOn < b.takenOn ? 1 : a.takenOn > b.takenOn ? -1 : 0));
+  return backups.slice(Math.max(0, Math.floor(keep))).map((point) => point.id);
+}
+
+/** Whether the automatic backup of the day is still to take: none kept (`keep` 0) or one already taken today means no. */
+export function backupDue(points: readonly RestorePoint[], today: string, keep: number): boolean {
+  if (Math.floor(keep) < 1) return false;
+  return !points.some((point) => point.reason === 'backup' && dayOf(point.takenOn) === dayOf(today));
+}
+
+/**
+ * The automatic backup (autosave keeps the workspace current, the backup keeps
+ * yesterday's): one restore point a day, taken at the first opening of the day,
+ * the oldest going beyond `keep`. Resolves with the point taken, null when none
+ * was due. `force` takes one now whatever the day.
+ */
+export async function takeDailyBackup(env: PointEnv, ws: Workspace, keep: number, force = false): Promise<RestorePoint | null> {
+  const points = await env.restorePoints.list();
+  if (!force && !backupDue(points, env.clock(), keep)) return null;
+  await ws.persistence?.flush();
+  const snapshot = buildSnapshot(ws.store, env.clock);
+  const point = describe(env.newId(), snapshot, ws.user(), 'backup');
+  await env.restorePoints.save(point, snapshot);
+  for (const id of backupsToRemove(await env.restorePoints.list(), Math.max(1, keep))) await env.restorePoints.remove(id);
+  return point;
+}
+
+/** Sets aside the workspace as it is stored, before it is converted to a newer schema (R-GAP-02): the copy "as it was before the update". */
+export function keepBeforeUpgrade(env: PointEnv, stored: Snapshot): Promise<RestorePoint> {
+  return setAside(env, { ...stored, savedOn: env.clock() }, '', 'migration', DEFAULT_RESTORE_POINTS + 1);
+}
+
 /** The points kept on this device, the most recent first. */
 export function listRestorePoints(env: Pick<Environment, 'restorePoints'>): Promise<RestorePoint[]> {
   return env.restorePoints.list();

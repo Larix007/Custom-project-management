@@ -3,11 +3,11 @@
 // copyable report window for a long text. A business refusal is shown as a
 // warning, never as an error of the application.
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button } from './Button';
 import { useT } from './context';
 import { Dialog } from './Dialog';
-import { messageChannel, noteText } from './notify-rules';
+import { messageChannel, noteRoom, noteText } from './notify-rules';
 import type { Notifications } from '../../application/ports/notifications';
 
 export type Level = 'info' | 'warning' | 'error';
@@ -176,7 +176,7 @@ export function NotifierHost({ notifier }: { notifier: Notifier }): JSX.Element 
       const cancelLabel = typeof options.cancel === 'string' ? options.cancel : t('kit.cancel');
       modal = (
         <Dialog
-          title={dialog.title ?? t('kit.question')} level={dialog.level === 'info' ? 'question' : dialog.level} wide={long}
+          front title={dialog.title ?? t('kit.question')} level={dialog.level === 'info' ? 'question' : dialog.level} wide={long}
           onClose={answer(options.cancel ? 'cancel' : 'no')} testId="dialog-question"
           footer={(
             <>
@@ -210,7 +210,7 @@ export function NotifierHost({ notifier }: { notifier: Notifier }): JSX.Element 
       const isReport = dialog.kind === 'report';
       modal = (
         <Dialog
-          title={dialog.title ?? levelTitle} level={dialog.level} wide={isReport} onClose={answer('yes')}
+          front title={dialog.title ?? levelTitle} level={dialog.level} wide={isReport} onClose={answer('yes')}
           testId={isReport ? 'dialog-report' : 'dialog-message'}
           footer={(
             <>
@@ -234,9 +234,19 @@ export function NotifierHost({ notifier }: { notifier: Notifier }): JSX.Element 
     }
   }
 
+  // The page leaves room for the notes shown at the bottom: none covers the last row of a view.
+  const toasts = useRef<HTMLDivElement>(null);
+  const shown = notifier.notes().length;
+  const position = notifier.behaviour().position;
+  useLayoutEffect(() => {
+    const room = noteRoom(position, shown > 0 ? toasts.current?.offsetHeight ?? 0 : 0);
+    document.documentElement.style.setProperty('--note-room', `${room}px`);
+    return () => document.documentElement.style.removeProperty('--note-room');
+  }, [shown, position, notifier.notes().map((note) => note.id).join(',')]);
+
   return (
     <>
-      <div class={`toasts toasts--${notifier.behaviour().position}`} role="status" aria-live="polite" data-position={notifier.behaviour().position}>
+      <div ref={toasts} class={`toasts toasts--${position}`} role="status" aria-live="polite" data-position={position}>
         {notifier.notes().map((note) => (
           <div key={note.id} class={`toast${note.level !== 'info' ? ' toast--warning' : ''}`} data-testid="toast">
             <span class="toast__text">{note.text}</span>

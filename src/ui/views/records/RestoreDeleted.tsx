@@ -3,7 +3,7 @@
 // brings back the element and everything that was deleted with it.
 import type { JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { restoreChoices, restoredWith, recordTitle, type RestoreChoice } from '../../../domain/records';
+import { pickerLabel, restoreChoices, restoredWith, recordTitle, type RestoreChoice } from '../../../domain/records';
 import { restoreDeleted } from '../../../application/records/actions';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
@@ -17,7 +17,8 @@ export function RestoreDeleted(): JSX.Element {
   const readOnly = ws.store.readOnly();
   const choices = useMemo(
     () => restoreChoices(ws.store.restoreCandidates(), (entity) => ws.store.entityDef(entity), (def, candidate) => {
-      const title = def ? recordTitle(def, candidate.rec) : candidate.id;
+      // R-APP-53: named as the lists of choices name it ("P1 - Name" where the pack says so).
+      const title = def ? pickerLabel(ws.store, def, candidate.rec) : candidate.id;
       const by = candidate.deletedBy.length > 0 ? t('restore.by', { user: candidate.deletedBy }) : '';
       return t('restore.label', { entity: def?.label ?? candidate.entity, title, day: candidate.deletedOn.slice(0, 10), by }).trim();
     }),
@@ -46,7 +47,7 @@ export function RestoreDeleted(): JSX.Element {
   ];
 
   return (
-    <section class="records" data-testid="restore-deleted" aria-label={t('restore.title')}>
+    <section class="records records--restore" data-testid="restore-deleted" aria-label={t('restore.title')}>
       <header class="page__header">
         <div>
           {/* The command says "…" (it opens a screen); the screen itself does not. */}

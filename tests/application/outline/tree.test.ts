@@ -35,6 +35,25 @@ describe('the breakdown of a project', () => {
     expect(f.node('Cadrage').kind).toBe('group');
   });
 
+  it('numbers the rows shown: when the phases are hidden (or take no number) the first task is 1, never 3', async () => {
+    const f = await outlineFixture();
+    const design = f.phase('Conception', 20);
+    const scope = f.phase('Cadrage', 10);
+    const mock = f.task('Maquette', { phase: design });
+    f.task('Plan', { parent: mock });
+    f.task('Divers');
+    f.task('Objectifs', { phase: scope });
+    // The Tasks grid without its phases asks for the codes without the tiers.
+    const flat = outlineModel(f.ws, f.project.id, undefined, { tiers: false })!;
+    expect(flat.outline.nodes.filter((node) => node.kind === 'item').map((node) => `${node.code} ${node.title}`)).toEqual(['1 Objectifs', '2 Maquette', '2.1 Plan', '3 Divers']);
+    expect(flat.outline.nodes.filter((node) => node.kind === 'group').map((node) => node.code)).toEqual(['', '']);
+    // The same as an option of the breakdown, editable in the application: one gesture, undone as one.
+    expect(updateOutlineOptions(f.ws, { numberTiers: false }).ok).toBe(true);
+    expect(f.rows()).toEqual([' Cadrage', '1 Objectifs', ' Conception', '2 Maquette', '2.1 Plan', '3 Divers']);
+    f.ws.store.undo();
+    expect(f.rows()).toEqual(['1 Cadrage', '1.1 Objectifs', '2 Conception', '2.1 Maquette', '2.1.1 Plan', '3 Divers']);
+  });
+
   it('folds: the rows under a collapsed row are left out', async () => {
     const f = await outlineFixture();
     const a = f.task('A');

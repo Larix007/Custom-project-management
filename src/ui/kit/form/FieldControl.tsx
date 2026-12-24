@@ -1,6 +1,7 @@
 // The control of one field of a form, chosen by the kind of the field.
 import type { JSX } from 'preact';
 import type { FieldDef } from '../../../domain/model/schema';
+import { emptyRefLabel } from '../../../domain/records/refs';
 import type { Choice } from '../choices';
 import { ColorInput, DateInput, MoneyInput, NumberInput, TextInput } from '../inputs';
 import { Toggle } from '../Segmented';
@@ -34,6 +35,7 @@ export function FieldControl({ id, field, entry, onEntry, choices, invalid, requ
         <Select
           id={id} choices={choices ?? []} value={typeof entry === 'string' && entry.length > 0 ? entry : null} onChange={onEntry}
           invalid={invalid} required={required} label={field.label} describedBy={describedBy} clearable={field.required !== true}
+          placeholder={field.kind === 'ref' ? emptyRefLabel(field) : undefined}
         />
       );
     case 'multilist': case 'multiref':

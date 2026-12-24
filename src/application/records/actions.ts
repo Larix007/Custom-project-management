@@ -119,7 +119,8 @@ export function deleteRecords(store: Store, entity: string, ids: readonly string
   if (!def) return refused(unknownEntity(entity));
   if (def.removal === 'deactivate') {
     return refused({
-      code: 'LIST_NO_DELETE', entity, message: 'This list does not delete: deactivate the item instead.',
+      // The pack may word it for one list (R-CFG-10: `refusal.LIST_NO_DELETE.supplier`).
+      code: 'LIST_NO_DELETE', entity, message: 'This list does not delete: deactivate the item instead.', params: { variant: entity },
     });
   }
   const item = itemName(def);

@@ -166,7 +166,14 @@ export function sourcingRule(services: WorkServices): StoreRule {
     afterWrite(write) {
       const ctx = contextOf(services, write.reader);
       const options = ctx?.options.sourcing;
-      if (!ctx || !options || write.entity !== options.entity) return;
+      if (!ctx || !options) return;
+      // F-DAT-19: a supplier renamed or renumbered: the facade of every line it sources follows, in the same gesture.
+      if (write.before && write.entity === options.suppliers?.entity) {
+        const lines = new Set(write.reader.table(options.entity).find(options.fields.supplier, write.after.id).map((line) => clean(line[options.fields.line])));
+        for (const lineId of lines) syncFacade(ctx, write.writer, lineId);
+        return;
+      }
+      if (write.entity !== options.entity) return;
       syncFacade(ctx, write.writer, write.after[options.fields.line]);
       if (write.before && !sameValue(write.before[options.fields.line], write.after[options.fields.line])) syncFacade(ctx, write.writer, write.before[options.fields.line]);
     },

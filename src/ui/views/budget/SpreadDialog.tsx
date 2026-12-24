@@ -47,21 +47,24 @@ export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total
     onClose();
   };
   const raised = !percent && totals.total > base && read.lines.length > 0;
+  // R-SCH-100: on a read-only workspace the window opens locked: everything is shown, nothing is saved.
+  const readOnly = app.ws.store.readOnly();
+  const locked = readOnly.on ? app.t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined;
   return (
     <Dialog
       title={app.t('budget.spread.title', { item: itemLabel(ctx.work, view.item) })} onClose={onClose} testId="budget-spread"
       footer={<>
         <Button onClick={onClose}>{app.t('kit.cancel')}</Button>
-        <Button onClick={() => fill(evenLines(months.map((entry) => entry.month as MonthKey), percent, base))} data-testid="budget-spread-even">{app.t('budget.spread.even')}</Button>
-        <Button variant="primary" disabled={view.blocked ? app.say({ code: 'BUD_FC_NEGATIVE', message: '' }) : false} onClick={save}><span data-autofocus data-testid="budget-spread-save">OK</span></Button>
+        <Button disabled={locked ?? false} onClick={() => fill(evenLines(months.map((entry) => entry.month as MonthKey), percent, base))} data-testid="budget-spread-even">{app.t('budget.spread.even')}</Button>
+        <Button variant="primary" disabled={locked ?? (view.blocked ? app.say({ code: 'BUD_FC_NEGATIVE', message: '' }) : false)} onClick={save}><span data-autofocus data-testid="budget-spread-save">OK</span></Button>
       </>}
     >
       <div class="stack">
         <label class="field__label">{app.t('budget.spread.total')} ({view.currency}){' '}
-          <input class="input input--numeric" value={totalText} onInput={(event) => setTotalText((event.target as HTMLInputElement).value)} data-testid="budget-spread-total" />
+          <input class="input input--numeric" value={totalText} readOnly={locked !== undefined} onInput={(event) => setTotalText((event.target as HTMLInputElement).value)} data-testid="budget-spread-total" />
         </label>
         <label class="field__label">
-          <select class="input" value={percent ? 'percent' : 'amount'} onChange={(event) => switchMode((event.target as HTMLSelectElement).value === 'percent')} data-testid="budget-spread-mode">
+          <select class="input" value={percent ? 'percent' : 'amount'} disabled={locked !== undefined} onChange={(event) => switchMode((event.target as HTMLSelectElement).value === 'percent')} data-testid="budget-spread-mode">
             <option value="amount">{app.t('budget.spread.amounts')}</option>
             <option value="percent">{app.t('budget.spread.percents')}</option>
           </select>
@@ -72,7 +75,7 @@ export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total
             {months.map(({ month, outside }) => (
               <tr key={month}>
                 <td>{monthLabel(month)}{outside ? <span class="muted"> ({app.t('budget.spread.outside')})</span> : null}</td>
-                <td><input class="input input--numeric" value={texts[month] ?? ''} onInput={(event) => setTexts({ ...texts, [month]: (event.target as HTMLInputElement).value })} data-testid={`budget-spread-${month}`} /></td>
+                <td><input class="input input--numeric" value={texts[month] ?? ''} readOnly={locked !== undefined} onInput={(event) => setTexts({ ...texts, [month]: (event.target as HTMLInputElement).value })} data-testid={`budget-spread-${month}`} /></td>
               </tr>
             ))}
           </tbody>

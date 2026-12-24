@@ -1,0 +1,22 @@
+/* The import wizard and the editor of the profiles. */
+.imports__steps { display: flex; gap: var(--space-2, 8px); margin: 0 0 var(--space-3, 12px); padding: 0; list-style: none; }
+.imports__step { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border, #d0d5dd); color: var(--text-muted, #667085); font-size: 12px; }
+.imports__step--current { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
+.imports__paste { width: 100%; min-height: 90px; font-family: var(--font-mono, monospace); font-size: 12px; }
+.imports__scroll { max-height: 46vh; overflow: auto; border: 1px solid var(--border, #d0d5dd); border-radius: 6px; }
+.imports__scroll table { width: 100%; }
+.imports__choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 8px 0; }
+.imports__filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.imports__status { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
+.imports__status--create { background: #dcfae6; color: #085d3a; }
+.imports__status--update { background: #dbeafe; color: #1e40af; }
+.imports__status--same { background: #f2f4f7; color: #475467; }
+.imports__status--refused { background: #fee4e2; color: #b42318; }
+.imports__report { white-space: pre-wrap; font-family: var(--font-mono, monospace); font-size: 12px; max-height: 50vh; overflow: auto; border: 1px solid var(--border, #d0d5dd); border-radius: 6px; padding: 8px; margin: 8px 0 0; }
+.imports__warning { color: #b42318; margin: 6px 0; }
+.imports__muted { color: var(--text-muted, #667085); font-size: 12px; }
+.imports__editor { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; min-height: 50vh; }
+.imports__list { display: flex; flex-direction: column; gap: 4px; }
+.imports__list button { text-align: left; }
+.imports__json { width: 100%; min-height: 320px; font-family: var(--font-mono, monospace); font-size: 12px; }
+.imports__columns input[type="text"], .imports__columns select { width: 100%; min-width: 90px; }

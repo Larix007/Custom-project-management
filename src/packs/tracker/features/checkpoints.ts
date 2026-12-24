@@ -29,6 +29,6 @@ export const checkpointsFeature: CheckpointOptions = {
 
 /** The Milestones sheet (C-PLN-53) and the Agenda (C-PLN-63), as views of a project that can also show every project. */
 export const checkpointViews: ViewDef[] = [
-  { id: 'agenda', label: 'Agenda', kind: 'agenda', scope: 'project', entity: 'activity', order: 30 },
-  { id: 'milestones', label: 'Milestones', kind: 'checkpoints', scope: 'project', entity: 'milestone', order: 31 },
+  { id: 'agenda', label: 'Agenda', kind: 'agenda', scope: 'project', entity: 'activity', order: 30, options: { menu: ['budget.open'] } },
+  { id: 'milestones', label: 'Milestones', kind: 'checkpoints', scope: 'project', entity: 'milestone', order: 31, options: { menu: ['budget.open'] } },
 ];

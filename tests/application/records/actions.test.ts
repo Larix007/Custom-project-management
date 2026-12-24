@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { counterText, depthOf, editTargetProblem, filterByText, listPolicy, massReportText, nextSortValue, orderBySort, restoreChoices, restoredWith, selfParentField, sortFieldOf, treeRows, usageCounts } from '../../../src/domain/records';
+import { counterText, depthOf, editTargetProblem, filterByText, listPolicy, massReportText, nextSortValue, orderBySort, restoreChoices, restoredWith, selfParentField, sortFieldOf, treeRows, uniqueLabel, usageCounts } from '../../../src/domain/records';
 import { createRecord, deleteRecords, moveRecord, restoreDeleted, setRecordsActive, updateRecord } from '../../../src/application/records/actions';
 import type { Rec } from '../../../src/domain/model/records';
 import { ENTITIES, fixture } from '../../support/records';
@@ -243,7 +243,7 @@ describe('what a list shows (F-CFG-01)', () => {
   });
 });
 
-describe('Restore Deleted labels (R-APP-53)', () => {
+describe('Restore Deleted labels (R-APP-53, Tst_Deleted)', () => {
   it('labels the candidates with what, when and by whom, and tells twins apart', () => {
     const { store } = fixture();
     const a = createRecord(store, 'project', { code: 'P1', name: 'Alpha' });
@@ -257,9 +257,14 @@ describe('Restore Deleted labels (R-APP-53)', () => {
     const choices = restoreChoices(store.restoreCandidates(), (entity) => store.entityDef(entity));
     expect(choices.map((choice) => choice.label)).toEqual(['Project Alpha (deleted 2026-11-23 by J. Smith)']);
     const twice = restoreChoices([...store.restoreCandidates(), ...store.restoreCandidates()], (entity) => store.entityDef(entity));
+    // Tst_Deleted: the first label stays as it is, the next ones are numbered, case aside.
     expect(twice.map((choice) => choice.label)).toEqual([
-      'Project Alpha (deleted 2026-11-23 by J. Smith) [1]', 'Project Alpha (deleted 2026-11-23 by J. Smith) [2]',
+      'Project Alpha (deleted 2026-11-23 by J. Smith)', 'Project Alpha (deleted 2026-11-23 by J. Smith) #2',
     ]);
+    const taken = new Set<string>();
+    expect(uniqueLabel("Task 'A'", taken)).toBe("Task 'A'");
+    expect(uniqueLabel("task 'a'", taken)).toBe("task 'a' #2");
+    expect(uniqueLabel("Task 'A'", taken)).toBe("Task 'A' #3");
     expect(restoredWith(3)).toBe(2);
     expect(restoredWith(0)).toBe(0);
   });

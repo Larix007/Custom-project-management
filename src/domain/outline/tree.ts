@@ -168,14 +168,17 @@ export function buildOutline(ctx: WorkContext, options: OutlineOptions, projectI
   const projectKey = clean(project[def?.businessKey?.[0] ?? ''] ?? '') || project.id;
   const nodes: OutlineNode[] = [];
   const byKey = new Map<string, OutlineNode>([[root.key, root]]);
-  const number = (node: OutlineNode, path: readonly number[]): void => {
-    node.children.forEach((child, position) => {
-      const own = [...path, position];
-      child.code = wbsCode(own, options.wbs, projectKey);
+  // A tier that takes no number is passed through: the items under it go on with the numbers of its parent.
+  const passed = (node: OutlineNode): boolean => !options.numberTiers && (node.kind === 'group' || node.kind === 'line');
+  const number = (node: OutlineNode, path: readonly number[], next: { rank: number } = { rank: 0 }): void => {
+    for (const child of node.children) {
       nodes.push(child);
       byKey.set(child.key, child);
+      if (passed(child)) { number(child, path, next); continue; }
+      const own = [...path, next.rank++];
+      child.code = wbsCode(own, options.wbs, projectKey);
       number(child, own);
-    });
+    }
   };
   number(root, []);
   return { root, nodes, byKey };

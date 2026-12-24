@@ -28,6 +28,8 @@ export interface AgendaQuery {
   mine?: string;
   /** The weeks shown; the stored number of the user by default (R-PLN-75). */
   weeks?: number;
+  /** 1 = Monday … 7 = Sunday: the first day of the week of the user (his preference); Monday when absent. */
+  firstWeekday?: number;
 }
 /** A row of the agenda with what the screen needs to act on it. */
 export interface AgendaLine extends AgendaRow {
@@ -140,7 +142,7 @@ export function readAgenda(services: AgendaServices, query: AgendaQuery = {}): A
     meta.set(`item:${rec.id}`, { entity: item.entity, projectId, status: rec[fields.status], followUp });
     addSubs(rec.id, rec.id, projectId, 1, new Set());
   }
-  const result = buildAgenda(items, subItems ? subs : null, today, options.warningDays, horizonDaysForWeeks(today, weeks), subItems !== undefined);
+  const result = buildAgenda(items, subItems ? subs : null, today, options.warningDays, horizonDaysForWeeks(today, weeks, query.firstWeekday), subItems !== undefined, query.firstWeekday);
   const lines = result.rows.map((row): AgendaLine => ({ ...row, ...meta.get(`${row.kind}:${row.id}`)! }));
   return { result, lines, weeks, today, options };
 }

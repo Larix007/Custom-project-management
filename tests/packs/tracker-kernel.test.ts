@@ -29,7 +29,9 @@ describe('Tracker pack: loaded by the kernel', () => {
       // Adapted with the Budget lot: the Budget, a pivot tree with a time axis drawn by the pivot view kind.
       ['budget', 'pivot', 'Budget'],
       // Adapted with the variance lot: the Budget Variance, a derived multi-section report drawn by the report view kind.
-      ['budgetVariance', 'report', 'Budget Variance']]);
+      ['budgetVariance', 'report', 'Budget Variance'],
+      // Adapted with the Documents lot: the document references and the quotes of a project, on the shared grid with their files.
+      ['documents', 'documents', 'Documents'], ['quotes', 'documents', 'Quotes']]);
     expect(JSON.parse(JSON.stringify(pack))).toEqual(pack);
     for (const key of ['tracker.level.transition', 'tracker.milestone.closingActivity', 'tracker.schedule.mode.nextDeadline',
       'tracker.view.documents', 'tracker.view.partSchedule', 'tracker.field.nextDeadlineDate']) {

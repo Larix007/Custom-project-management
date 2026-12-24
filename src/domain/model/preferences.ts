@@ -53,6 +53,17 @@ export interface SettingChoice {
   label: string;
 }
 
+/** Keys of the workspace settings of the upkeep: the activity log and the automatic backups (R-APP-40, C-APP-20). */
+export const UPKEEP_PREFS = {
+  /** Lines the activity log of a device keeps. */
+  logLines: 'shell.logLines',
+  /** Automatic backups (restore points taken at the opening, one a day) kept; 0 for none. */
+  backups: 'shell.backupCopies',
+} as const;
+
+export const DEFAULT_LOG_LINES = 500;
+export const DEFAULT_BACKUPS = 3;
+
 type Text = readonly [en: string, fr: string];
 type Choices = readonly (readonly [value: string, en: string, fr: string])[];
 
@@ -75,6 +86,7 @@ const NAVIGATION: Text = ['Navigation', 'Navigation'];
 const NOTES: Text = ['Notifications', 'Notifications'];
 const KEYS: Text = ['Keyboard', 'Clavier'];
 const PERSONAL: Text = ['Personalisation', 'Personnalisation'];
+const UPKEEP: Text = ['Upkeep', 'Entretien'];
 
 const DECLARED: readonly Declared[] = [
   {
@@ -149,6 +161,19 @@ const DECLARED: readonly Declared[] = [
     help: [
       'Off: every user sees the forms as the workspace arranges them.',
       'Désactivé : chaque utilisateur voit les formulaires tels que l’espace les dispose.',
+    ],
+  },
+  {
+    key: UPKEEP_PREFS.logLines, scope: 'workspace', kind: 'integer', group: UPKEEP, default: DEFAULT_LOG_LINES, min: 50, max: 5000,
+    label: ['Lines kept in the activity log', 'Lignes gardées au journal d’activité'],
+    help: ['The activity log of a device keeps that many lines; the oldest go.', 'Le journal d’activité d’un appareil garde ce nombre de lignes ; les plus anciennes partent.'],
+  },
+  {
+    key: UPKEEP_PREFS.backups, scope: 'workspace', kind: 'integer', group: UPKEEP, default: DEFAULT_BACKUPS, min: 0, max: 30,
+    label: ['Automatic backups kept', 'Sauvegardes automatiques gardées'],
+    help: [
+      'A restore point is taken once a day when the workspace opens; that many are kept (0: no automatic backup).',
+      'Un point de restauration est pris une fois par jour à l’ouverture de l’espace ; ce nombre est gardé (0 : aucune sauvegarde automatique).',
     ],
   },
 ];

@@ -1,6 +1,7 @@
 // What the tests of the application run on: the in-memory store engine, the
 // clock and the ids of the machine, a codec, files and a device memory that
 // live in memory. The application itself receives them from src/main.tsx.
+import { testDocuments } from './documents';
 import type { Environment } from '../../src/application/ports/environment';
 import type { PickedFile } from '../../src/application/ports/files';
 import type { DeviceMemory } from '../../src/application/ports/system';
@@ -50,6 +51,7 @@ export function testEnvironment(overrides: Partial<Environment> = {}): TestEnvir
     snapshots: snapshotCodec,
     memory: memoryOfTest(),
     sheets: xlsxWriter,
+    documents: testDocuments(),
     saved: [],
     picked: null,
     files: {

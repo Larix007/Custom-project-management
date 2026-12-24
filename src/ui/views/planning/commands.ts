@@ -1,6 +1,7 @@
 // The commands of the planning (F-PLN-01..07, F-PLN-10..12; F-SCH-20, F-SCH-21, C-SCH-46 on the Schedule): Update Line and
 // Update All in each mode the pack offers, the baselines of the schedule. A
 // calculation never writes by itself: it opens its preview, the user confirms.
+import { dependencyText, dependencyView } from '../../../application/planning/dependency-view';
 import type { Command, Ctx } from '../../../application/commands';
 import { planningOptions } from '../../../application/planning/context';
 import { previewPlan, requestForItem, type PlanRequest } from '../../../application/planning/plan';
@@ -48,6 +49,16 @@ export function planningCommands(app: App): Command[] {
   const hasBaselines = (): boolean => planningOptions(app.ws).baselines !== undefined;
   return [
     ...MODES.flatMap((mode) => [update('line', mode), update('all', mode)]),
+    {
+      // F-SCH-34, R-SCH-125: Dependencies...: read-only; the item, what it waits for and what waits for it, with float and critical path.
+      id: 'planning.dependencies', label: () => app.t('planning.dependencies'), writes: false, group: 'planning',
+      enabled: (c) => (selected(c) ? true : app.t('planning.dependencies.select')),
+      run: (c) => {
+        const itemId = selected(c);
+        const view = itemId ? dependencyView(servicesOf(app), itemId) : undefined;
+        if (view) void app.notifier.report(app.t('planning.dependencies'), dependencyText(view, (key) => app.t(key)));
+      },
+    },
     {
       id: 'planning.options', label: () => app.t('planning.options'), writes: true, group: 'planning',
       enabled: () => (ctx() ? true : app.t('planning.options')),

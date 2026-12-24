@@ -246,7 +246,16 @@ try {
   await page.waitForSelector(testId('projects-page'));
   await expectText(testId('projects-page'), 'Projects');
   if ((await page.locator(`${testId('grid-project')} tbody tr[data-row-id]`).count()) !== 0) throw new Error('the generic project is still there');
-  if ((await page.locator(testId('load-demo')).count()) !== 0) throw new Error('the generic demonstration is offered in a Tracker workspace');
+  // Adapted with the shell lot: the Tracker pack declares its own demonstration (Set_Demo, F-APP-04). What is offered
+  // here is that one, never the generic one; loading it is one gesture, taken back so that the workspace is empty again.
+  await page.click(testId('load-demo'));
+  await page.click(`${testId('dialog-message')} [data-answer="ok"]`);
+  await expectText(testId('projects-page'), 'DEMO-001');
+  if ((await page.locator(testId('projects-page')).innerText()).includes('ATLAS')) throw new Error('the generic demonstration is offered in a Tracker workspace');
+  await page.click(testId('undo'));
+  await page.waitForFunction(() => !document.querySelector('[data-testid="projects-page"]')?.textContent?.includes('DEMO-001'));
+  await page.evaluate(() => document.querySelectorAll('[data-testid="toast"] button[aria-label]').forEach((button) => button.click()));
+  if ((await page.locator(`${testId('grid-project')} tbody tr[data-row-id]`).count()) !== 0) throw new Error('undoing the demonstration leaves projects');
   await trackerLists();
 
   step = 'reload: the Tracker workspace is still there';

@@ -42,6 +42,8 @@ export const planningFeature: Partial<PlanningOptions> = {
     fields: { project: 'project', version: 'version', status: 'status', approvedBy: 'approvedBy', appliedOn: 'appliedOn', comments: 'comments', reference: 'changeReference', createdOn: 'createdOn' },
     statusList: 'BASELINE_STATUS',
     roles: { draft: 'draft', current: 'current', superseded: 'superseded' },
+    // R-DAT-96: the rows of a version: only those of the DRAFT are rewritten.
+    lines: { entity: 'budgetEntry', fields: { project: 'project', version: 'baselineVersion' }, where: { entryType: 'BASELINE' } },
   },
   gantt: { baselineSetting: 'Tracker_GanttBaseline', criticalSetting: 'Tracker_GanttCriticalPath', criticalHidden: 'HIDDEN', nearDays: 14 },
 };

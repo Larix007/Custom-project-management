@@ -25,6 +25,8 @@ export interface OutlineUi {
 let state: OutlineUi = { selection: null, options: false, bulk: null };
 const listeners = new Set<() => void>();
 const folded = new Map<string, Set<string>>();
+/** The projects whose Tasks grid hides the groups and the lines: their rows are numbered without them, on every screen of the breakdown. */
+const flat = new Set<string>();
 
 const emit = (): void => { for (const listener of [...listeners]) listener(); };
 
@@ -37,6 +39,13 @@ export const outlineUi = {
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
+  },
+  /** How the codes of a project are numbered on screen: without the tiers the Tasks grid hides. */
+  numbering: (projectId: string): { tiers: boolean } => ({ tiers: !flat.has(projectId) }),
+  setTiersShown(projectId: string, shown: boolean): void {
+    if (flat.has(projectId) === !shown) return;
+    if (shown) flat.delete(projectId); else flat.add(projectId);
+    emit();
   },
   /** The folded rows of a project, by key. */
   folded: (projectId: string): ReadonlySet<string> => folded.get(projectId) ?? new Set(),
