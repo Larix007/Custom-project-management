@@ -3,7 +3,7 @@
 // "Read-only: <reason>" line heads the menu (R-APP-16, R-APP-32).
 import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { MenuItem } from '../../core/commands';
+import type { MenuItem } from '../../application/commands';
 import { Button, type ButtonVariant } from './Button';
 import { stepIndex } from './choices';
 import type { IconName } from './icons';

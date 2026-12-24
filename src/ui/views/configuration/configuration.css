@@ -1,0 +1,13 @@
+/* The configuration of the workspace: one section at a time, in a card. */
+.config { display: flex; flex-direction: column; gap: 12px; padding: 16px; margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.config__split { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.config__pick { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.config__pick .select { min-width: 240px; }
+.config__add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.config__add .input { flex: 0 1 280px; }
+.config__roles summary { cursor: pointer; }
+.config__role-list { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; }
+.config__role { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.config__form { display: flex; flex-direction: column; gap: 12px; min-width: min(420px, 80vw); }
+.config__field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.link { border: 0; background: transparent; color: var(--accent); cursor: pointer; font-weight: 600; padding: 4px; }

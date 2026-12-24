@@ -1,6 +1,6 @@
 // Budget entries, baseline versions, purchase orders and corrections of actuals
 // (inventory 02 § 4.5).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import {
   code, copy, date, int, list, memo, money, month, ref, refBy, stamp, sys, text, user,
 } from '../fields';

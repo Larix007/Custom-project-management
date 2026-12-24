@@ -1,0 +1,44 @@
+/* View switcher, generated settings, shortcut box, avatars. */
+.viewswitch { display: inline-flex; align-items: center; }
+.viewswitch__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow: auto; }
+.viewswitch__row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.viewswitch__check { flex: none; width: 16px; height: 16px; margin: 0; }
+.viewswitch__name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewswitch__rename { flex: 1 1 auto; display: flex; gap: 6px; }
+.viewswitch__tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.viewswitch__tag { padding: 1px 7px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.viewswitch__tag--on { background: var(--accent-tint); color: var(--accent-dark); }
+.viewswitch__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.viewswitch__problem { padding: 6px 10px; border-radius: var(--radius-control); background: var(--orange-tint); color: var(--red-dark); font-weight: 600; }
+
+.settings { display: flex; flex-direction: column; gap: 14px; }
+.settings__bar { display: flex; align-items: center; gap: 12px; }
+.settings__search { flex: 0 1 340px; }
+.settings__group { gap: 0; }
+.settings__group .card__title { margin-bottom: 6px; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.setting__texts { min-width: 0; }
+.setting__label { font-weight: 600; }
+.setting--changed .setting__label::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.setting__help { color: var(--muted); font-size: 12px; }
+.setting__problem { color: var(--red-dark); font-size: 12px; font-weight: 600; }
+.setting__editor { min-width: 0; }
+.setting__editor .select, .setting__editor .input { width: 100%; }
+
+.shortcut-input { width: 150px; text-align: center; font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
+.shortcut-input:focus { border-color: var(--accent); background: var(--accent-tint); }
+
+.avatar { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+.avatar--lg { width: 40px; height: 40px; font-size: 14px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches__item { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.swatches__item[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface) inset; }
+
+/* Editors of the configuration: plain tables of rows with their controls. */
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: middle; font-weight: 500; }
+.table thead th { font-size: 12px; font-weight: 650; color: var(--muted); border-bottom-color: var(--line); white-space: nowrap; }
+.table tbody tr:hover { background: var(--fill); }
+.input--sm { height: 28px; padding: 0 8px; }
+.layout-editor__moves { white-space: nowrap; text-align: right; }
+.layout-editor__note { margin-left: 6px; font-size: 12px; }

@@ -1,9 +1,9 @@
 // What the command palette offers, read from the application: things to
 // create, places to go, commands, and every record by its name.
-import type { Rec } from '../../core/model/records';
-import type { EntityDef } from '../../core/model/schema';
-import { containerField, isActiveRecord, listPolicy, recordTitle, selfParentField } from '../../core/records';
-import { textOf } from '../../core/util/text';
+import type { Rec } from '../../domain/model/records';
+import type { EntityDef } from '../../domain/model/schema';
+import { containerField, isActiveRecord, listPolicy, recordTitle, selfParentField } from '../../domain/records';
+import { textOf } from '../../domain/util/text';
 import type { App } from './app-model';
 import type { PaletteItem } from './palette-model';
 

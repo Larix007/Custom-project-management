@@ -1,162 +1,127 @@
-// The one grid of the application (architecture § 8 bis B): virtualised rows,
-// frozen first columns, header bands, keyboard navigation, in-place editing,
-// multi-range selection, paste of blocks, column filters and sort, an inline
-// "add" row and actions on the row. Generic: columns and rows come from the caller.
-import type { JSX, TargetedClipboardEvent, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { isNumericKind } from '../../../core/records/entry';
-import { useT } from '../context';
+// The one grid of the application (architecture § 8 bis B): rows and columns
+// virtualised, columns and rows frozen, header bands, the keyboard of a
+// spreadsheet, in-place editing, multi-range selection, fill handle, paste of
+// blocks, sort, filters, grouping, find, export. Generic: columns and rows
+// come from the caller, and every write goes back to it as ONE batch per gesture.
+import type { JSX, TargetedClipboardEvent } from 'preact';
+import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { KitContext } from '../context';
+import { ContextMenu, Menu } from '../Menu';
 import { Popover } from '../Popover';
-import { boundedLines } from '../notify-rules';
-import { copyBlock, parseClipboard, planPaste, toClipboard } from './clipboard';
-import { buildEdits, cellText, editableState, type EditRequest } from './edits';
-import {
-  applyFilters, distinctValues, isFilterActive, sortRows, toggleSort, withFilter, type CellAccess, type ColumnFilter, type Filters,
-  type GridSort,
-} from './filter';
-import { GridBody, type EditingCell } from './GridBody';
-import { GridFilterPanel } from './GridFilterPanel';
-import { BAND_HEIGHT, GridHeader, GUTTER_WIDTH, TITLE_HEIGHT } from './GridHeader';
+import { autoFitColumns, createGridApi, exportDisplayed } from './api';
+import type { PasteTarget } from './clipboard';
+import { cellEditText, performGesture, type EditRequest } from './edits';
+import { toggleSort } from './filter';
+import { clipboardIsForCells } from './focus';
+import { GridBody } from './GridBody';
+import { GridColumnsPanel } from './GridColumnsPanel';
+import { GridFilterPopover } from './GridFilterPopover';
+import { GridFind } from './GridFind';
+import { GridHeader } from './GridHeader';
+import { GridReport } from './GridReport';
 import { GridStatus } from './GridStatus';
-import { gridKeyAction } from './keyboard';
-import { frozenOffsets, rowWindow, scrollToRow } from './layout';
-import {
-  addCell, clampSelection, extendTo, isRowSelected, jumpTo, moveBy, selectAll, selectCell, selectedCells, selectedRows,
-  selectRows, tabFrom, unselectRow, type Cell, type Selection,
-} from './selection';
-import type { CommitKind, GridProps } from './types';
-import { cellOf, revealColumn, useColumnWidths, useViewport } from './viewport';
+import { startReorder, startResize, type DropTarget } from './header-drag';
+import { headerMenuItems, runHeaderAction } from './header-menu';
+import { handleGridKey } from './keys';
+import { columnWindow, rowWindow } from './layout';
+import { clearSelection, clipboardOf, fillSelectionWith, fillSource, pasteContent } from './ops';
+import { onBodyContextMenu, onBodyDoubleClick, onBodyMouseDown, type PointerState } from './pointer';
+import { isWorthShowing, reportLines, type EditReport } from './report';
+import type { EditingCell, GridRuntime } from './runtime';
+import { selectAll, selectCell, type Range, type Selection } from './selection';
+import type { GridProps, MenuTarget } from './types';
+import { useSelectionTotals } from './use-aggregates';
+import { useGridModel } from './use-grid-model';
+import { useGridSync } from './use-grid-sync';
+import { useViewport, type Viewport } from './use-viewport';
+import { moveColumn, setColumnWidth, toggleCollapsed } from './view-state';
 
-const ACTIONS_WIDTH = 112;
-const MAX_PROBLEMS_SHOWN = 8;
 const NO_SELECTION: Selection = { anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 }, ranges: [] };
+/** The window of rows moves by this many rows: a small scroll draws nothing new. */
+const ROW_STEP = 4;
+const COLUMN_STEP = 3;
+
+type Panel =
+  | { type: 'filter'; columnId: string; anchor: Element | null }
+  | { type: 'columns'; anchor: Element | null }
+  | { type: 'menu'; at: { x: number; y: number }; target: MenuTarget }
+  | { type: 'header'; at: { x: number; y: number }; columnId: string };
 
 export function DataGrid<R>(props: GridProps<R>): JSX.Element {
-  const t = useT();
-  const { columns, rows, rowId } = props;
-  const rowHeight = props.rowHeight ?? 34;
-  const gutter = props.selectable !== false;
-  const frozenCount = Math.min(props.frozenCount ?? 0, columns.length);
-  const [sort, setSort] = useState<GridSort[]>([]);
-  const [filters, setFilters] = useState<Filters>({});
+  const kit = useContext(KitContext);
+  const t = kit.t;
+  const model = useGridModel(props);
+  const { columns, display, bounds, metrics } = model;
   const [selection, setSelectionState] = useState<Selection>(NO_SELECTION);
   const [editing, setEditing] = useState<EditingCell | null>(null);
-  const [filterFor, setFilterFor] = useState<{ columnId: string; anchor: Element } | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [report, setReport] = useState<EditReport | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [live, setLive] = useState('');
+  const [fillPreview, setFillPreview] = useState<Range | null>(null);
+  const [dropMark, setDropMark] = useState<DropTarget | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
-  const [scroll, setScroll] = useViewport(container);
   const anchorId = useRef<string | null>(null);
-  const dragging = useRef(false);
+  const pointer = useRef<PointerState>({ dragging: false });
   const commitText = useRef<(() => string) | null>(null);
   const closing = useRef(false);
-  const reported = useRef('');
+  const runtime = useRef<GridRuntime<R> | null>(null);
+  const latest = (): GridRuntime<R> => runtime.current!;
+  const idPrefix = props.testId ?? 'grid';
+  const hasSelection = selection.ranges.length > 0;
+  const writable = props.onEdit !== undefined;
 
-  const access = useMemo<CellAccess<R>>(() => {
-    const byId = new Map(columns.map((column) => [column.id, column]));
-    return {
-      text: (row, id) => (byId.has(id) ? cellText(byId.get(id)!, row) : ''),
-      value: (row, id) => byId.get(id)?.value(row),
-    };
-  }, [columns]);
-  const viewRows = useMemo(() => sortRows(applyFilters(rows, filters, access), sort, access), [rows, filters, sort, access]);
-  const bounds = { rows: viewRows.length, cols: columns.length };
-  const filtered = Object.values(filters).some(isFilterActive);
-  const { colWidths, onResizeStart } = useColumnWidths(columns);
-  const offsets = frozenOffsets(colWidths, frozenCount, gutter ? GUTTER_WIDTH : 0);
-  const frozenWidth = (gutter ? GUTTER_WIDTH : 0) + colWidths.slice(0, frozenCount).reduce((sum, width) => sum + width, 0);
-  const headerHeight = TITLE_HEIGHT + (columns.some((column) => column.band) ? BAND_HEIGHT : 0);
-  const footerHeight = props.addRow ? rowHeight : 0;
-  const tableWidth = (gutter ? GUTTER_WIDTH : 0) + colWidths.reduce((sum, width) => sum + width, 0) + (props.rowActions ? ACTIONS_WIDTH : 0);
-  const win = rowWindow(Math.max(0, scroll.top - headerHeight), scroll.height, rowHeight, viewRows.length);
+  /** The report of the last gesture goes away with the next one: a key or a click in the cells. */
+  const dismiss = (event: Event): void => {
+    if ((report === null && notice === null) || (event.target as HTMLElement).closest('[data-grid-ignore]')) return;
+    if (event instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+    setReport(null);
+    setNotice(null);
+  };
+
+  const windowsOf = (view: Viewport) => ({
+    rows: rowWindow(view.top, view.height, metrics.rowHeight, bounds.rows, undefined, ROW_STEP),
+    cols: columnWindow(metrics.centerOffsets, view.left, view.width - metrics.leftWidth - metrics.rightWidth, undefined, COLUMN_STEP),
+  });
+  const { viewport, onScroll } = useViewport(container, (view) => {
+    const win = windowsOf(view);
+    return `${win.rows.start}:${win.rows.end}:${win.cols.start}:${win.cols.end}`;
+  });
+  const win = windowsOf(viewport);
 
   const setSelection = (next: Selection): void => {
-    anchorId.current = next.ranges.length > 0 && viewRows[next.anchor.row] ? rowId(viewRows[next.anchor.row]!) : null;
+    anchorId.current = next.ranges.length > 0 ? model.idAt(next.anchor.row) : null;
     setSelectionState(next);
   };
   const focusGrid = (): void => container.current?.focus({ preventScroll: true });
-
-  // The rows changed (data written, filter, sort): the active cell follows its record.
-  useEffect(() => {
-    if (selection.ranges.length === 0) return;
-    const id = anchorId.current;
-    const index = id === null ? -1 : viewRows.findIndex((row) => rowId(row) === id);
-    if (index >= 0 && index !== selection.anchor.row) setSelectionState(selectCell({ row: index, col: selection.anchor.col }));
-    else if (index < 0) setSelection(clampSelection(selection, bounds));
-  }, [viewRows]);
-
-  // The active row moved from outside (previous / next of the drawer).
-  useEffect(() => {
-    const wanted = props.activeRowId;
-    if (wanted === undefined || wanted === null || wanted === anchorId.current) return;
-    const index = viewRows.findIndex((row) => rowId(row) === wanted);
-    if (index >= 0) setSelection(selectCell({ row: index, col: selection.ranges.length > 0 ? selection.anchor.col : 0 }));
-  }, [props.activeRowId, viewRows]);
-
-  // Tell the caller which rows are selected, only when that changes; at once, so that a key pressed
-  // right after a click acts on what the screen shows.
-  useLayoutEffect(() => {
-    const ids = selectedRows(selection).map((index) => viewRows[index]).filter((row): row is R => row !== undefined).map(rowId);
-    const active = selection.ranges.length > 0 && viewRows[selection.anchor.row] ? rowId(viewRows[selection.anchor.row]!) : null;
-    const signature = `${active ?? ''}\u0001${ids.join('\u0001')}`;
-    if (signature === reported.current) return;
-    reported.current = signature;
-    props.onSelectionChange?.(ids, active);
-  }, [selection, viewRows]);
-
-  useEffect(() => {
-    props.onViewChange?.({ shown: viewRows.length, total: rows.length, filtered, sorted: sort.length > 0 });
-  }, [viewRows.length, rows.length, filtered, sort.length]);
-
-  // Keep the moving end of the selection in view, under the sticky header and beside the frozen columns.
-  useEffect(() => {
-    const element = container.current;
-    if (!element || selection.ranges.length === 0) return;
-    const top = scrollToRow(selection.focus.row, element.scrollTop, element.clientHeight, rowHeight, headerHeight, footerHeight);
-    if (top !== null) element.scrollTop = top;
-    const col = selection.focus.col;
-    if (col < frozenCount) return;
-    const left = (gutter ? GUTTER_WIDTH : 0) + colWidths.slice(0, col).reduce((sum, width) => sum + width, 0);
-    revealColumn(element, left, colWidths[col] ?? 0, frozenWidth, props.rowActions ? ACTIONS_WIDTH : 0);
-  }, [selection.focus.row, selection.focus.col]);
-
-  const say = (message: string): void => props.onProblem?.(message);
-
-  /** Reads the texts, then writes what changed in one gesture. Returns true when nothing was refused. */
-  const write = (requests: EditRequest<R>[], kind: CommitKind): boolean => {
-    const batch = buildEdits(requests, rowId);
-    if (batch.problems.length > 0) {
-      const lines = boundedLines(batch.problems, MAX_PROBLEMS_SHOWN, (count) => t('grid.andMore', { count }));
-      say(kind === 'paste' ? `${lines.join('\n')}\n\n${t('grid.pasteRefused')}` : lines.join('\n'));
-      return false;
-    }
-    if (batch.edits.length > 0) {
-      const refusal = props.onCommit?.(batch.edits, kind);
-      if (typeof refusal === 'string' && refusal.length > 0) {
-        say(refusal);
-        return false;
-      }
-    }
-    if (kind === 'paste' && batch.locked > 0) say(t('grid.pasteLocked', { count: batch.locked }));
-    return true;
+  const say = (message: string): void => {
+    setNotice(message);
+    setReport(null);
+    props.onProblem?.(message);
   };
 
-  const startEdit = (cell: Cell, replaceWith?: string): void => {
-    const row = viewRows[cell.row];
-    const column = columns[cell.col];
-    if (!row || !column) return;
-    const state = editableState(column, row);
-    if (state !== true) {
-      // Enter on a cell that cannot be changed opens the record; typing says why nothing happens.
-      if (replaceWith === undefined) props.onOpenRow?.(row);
-      else if (state.length > 0) say(state);
-      return;
+  const requestsOf = (targets: readonly PasteTarget[]): { requests: EditRequest<R>[]; skipped: number } => {
+    const requests: EditRequest<R>[] = [];
+    let skipped = 0;
+    for (const target of targets) {
+      const row = model.rowAt(target.row);
+      const column = columns[target.col];
+      if (row === undefined || !column) skipped += 1;
+      else requests.push({ row, column, text: target.text });
     }
-    if (column.kind === 'bool') {
-      write([{ row, column, text: column.value(row) === true ? 'false' : 'true' }], 'toggle');
-      return;
-    }
-    closing.current = false;
-    const initial = column.editText ? column.editText(row) : cellText(column, row);
-    setEditing({ row: cell.row, col: cell.col, text: replaceWith ?? initial, selectAll: replaceWith === undefined });
+    return { requests, skipped };
+  };
+
+  /** ONE gesture: one batch to the hosting view, one report. True when nothing was refused. */
+  const write: GridRuntime<R>['write'] = (requests, kind, extra) => {
+    const done = performGesture(requests, kind, { rowId: props.rowId, onEdit: props.onEdit, lockedReason: t('grid.readOnlyCell'), ...extra });
+    setNotice(null);
+    setReport(isWorthShowing(done) ? done : null);
+    setLive(reportLines(done, t).join(' '));
+    props.onReport?.(done);
+    return done.refused === 0;
   };
 
   const stopEdit = (): void => {
@@ -165,191 +130,148 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
     setEditing(null);
     focusGrid();
   };
-
-  /** Keeps what the editor holds; false when the entry is refused (the editor stays open on what was typed). */
-  const commitEdit = (text?: string): boolean => {
+  const startEdit = (cell: { row: number; col: number }, replaceWith?: string): void => {
+    const row = model.rowAt(cell.row);
+    const column = columns[cell.col];
+    if (row === undefined || !column) return;
+    if (column.kind === 'bool' && !column.editor) {
+      write([{ row, column, text: column.value(row) === true ? 'false' : 'true' }], 'toggle');
+      return;
+    }
+    closing.current = false;
+    setEditing({ row: cell.row, col: cell.col, text: replaceWith ?? cellEditText(column, row), selectAll: replaceWith === undefined });
+  };
+  const commitEdit = (text?: string, fill = false): boolean => {
     if (!editing) return true;
-    const row = viewRows[editing.row];
+    const row = model.rowAt(editing.row);
     const column = columns[editing.col];
-    if (!row || !column) {
+    if (row === undefined || !column) {
       stopEdit();
       return true;
     }
     const kept = text ?? commitText.current?.() ?? editing.text;
-    if (!write([{ row, column, text: kept }], 'edit')) return false;
+    const done = fill ? fillSelectionWith(latest(), kept) : write([{ row, column, text: kept }], 'edit');
+    // A refused entry stays in its editor, for the user to correct it.
+    if (!done && !fill) return false;
     stopEdit();
     return true;
   };
 
-  const toggleRow = (row: number, event: { shiftKey: boolean }): void => {
-    if (isRowSelected(selection, row, bounds)) setSelection(unselectRow(selection, row));
-    else setSelection(selectRows(selection, row, bounds, event.shiftKey && selection.ranges.length > 0 ? 'extend' : 'add'));
+  const rt: GridRuntime<R> = {
+    props, t, model, writable, selection, hasSelection, setSelection, editing, startEdit, commitEdit, stopEdit, write, requestsOf, say,
+    announce: setLive, focus: focusGrid, scroller: () => container.current,
+    pageRows: Math.max(1, Math.floor((viewport.height - metrics.headerHeight) / metrics.rowHeight) - 1),
+    pageCols: Math.max(1, win.cols.end - win.cols.start - 4),
+    fillPreview, setFillPreview,
+    openFilter: (columnId) => setPanel({ type: 'filter', columnId, anchor: container.current?.querySelector(`th[data-column="${CSS.escape(columnId)}"]`) ?? container.current }),
+    openFind: () => setFinding(true),
+    openColumns: () => setPanel({ type: 'columns', anchor: root.current?.querySelector('[data-testid="grid-columns-open"]') ?? container.current }),
+    openMenu: (at, target) => setPanel({ type: 'menu', at, target }),
+    toggleGroup: (key) => model.setView((view) => toggleCollapsed(view, key)),
   };
+  runtime.current = rt;
 
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>): void => {
-    if (event.defaultPrevented || (event.target as HTMLElement).closest('[data-grid-ignore]')) return;
-    const action = gridKeyAction(event, { editing: editing !== null });
-    if (!action) return;
-    const pageRows = Math.max(1, Math.floor((scroll.height - headerHeight) / rowHeight) - 1);
-    switch (action.type) {
-      case 'move': setSelection(moveBy(selection, action.dRow, action.dCol, bounds, action.extend)); break;
-      case 'jump': setSelection(jumpTo(selection, action.to, bounds, action.extend, pageRows)); break;
-      case 'tab': {
-        const next = tabFrom(selection.anchor, bounds, action.backwards);
-        // At the ends, Tab leaves the grid as in any other control.
-        if (!next || selection.ranges.length === 0) return;
-        setSelection(selectCell(next));
-        break;
-      }
-      case 'edit': if (selection.ranges.length > 0) startEdit(selection.anchor, action.replaceWith); break;
-      case 'toggle': {
-        const row = viewRows[selection.anchor.row];
-        const column = columns[selection.anchor.col];
-        if (!row || !column || selection.ranges.length === 0) break;
-        if ((column.kind === 'bool' || column.choices) && editableState(column, row) === true) startEdit(selection.anchor);
-        else toggleRow(selection.anchor.row, { shiftKey: false });
-        break;
-      }
-      case 'selectRow': setSelection(selectRows(selection, selection.anchor.row, bounds, 'replace')); break;
-      case 'selectAll': setSelection(selectAll(bounds)); break;
-      case 'clear': {
-        const requests = selectedCells(selection, bounds)
-          .map((cell) => ({ row: viewRows[cell.row]!, column: columns[cell.col]!, text: '' }))
-          .filter((request) => editableState(request.column, request.row) === true && request.column.kind !== 'bool');
-        if (requests.length > 0) write(requests, 'clear');
-        break;
-      }
-      case 'commit': {
-        const from = editing ? { row: editing.row, col: editing.col } : selection.anchor;
-        if (!commitEdit()) break;
-        const delta = { down: [1, 0], up: [-1, 0], right: [0, 1], left: [0, -1], stay: [0, 0] }[action.then] as [number, number];
-        setSelection(moveBy(selectCell(from), delta[0], delta[1], bounds, false));
-        break;
-      }
-      case 'cancel': stopEdit(); break;
-      // Copy and cut are answered by the clipboard events below.
-      case 'copy': case 'cut': return;
-    }
-    event.preventDefault();
-  };
+  const shownRows = useMemo(() => display.reduce((count, item) => count + (item.kind === 'data' ? 1 : 0), 0), [display]);
+  useGridSync(rt, container, anchorId, setSelectionState, model.view.groupBy.length > 0 ? model.sortedRows.length : shownRows);
+  const totals = useSelectionTotals(selection, bounds, {
+    valueAt: (row, col) => {
+      const record = model.rowAt(row);
+      return record === undefined ? undefined : columns[col]?.value(record);
+    },
+    kindAt: (col) => columns[col]?.kind ?? 'text',
+  }, display);
 
+  // The commands of the application act on the grid that has the focus.
+  const api = useMemo(() => createGridApi(latest), []);
+  useEffect(() => () => {
+    kit.grids?.release(api);
+    props.onApi?.(null);
+  }, []);
+
+  /** The focus decides, not the target of the event: that one follows the text caret, which may sit in the "add" line. */
+  const forCells = (): boolean => clipboardIsForCells<Element>(container.current, document.activeElement);
   const onCopy = (event: TargetedClipboardEvent<HTMLDivElement>, cut: boolean): void => {
-    if (editing || selection.ranges.length === 0 || (event.target as HTMLElement).closest('[data-grid-ignore]')) return;
-    const block = copyBlock(selection, bounds, (row, col) => cellText(columns[col]!, viewRows[row]!));
-    event.clipboardData?.setData('text/plain', toClipboard(block));
+    if (editing || !hasSelection || !forCells()) return;
+    const content = clipboardOf(rt);
+    if (!content) return;
+    event.clipboardData?.setData('text/plain', content.plain);
+    event.clipboardData?.setData('text/html', content.html);
     event.preventDefault();
-    if (cut) {
-      write(selectedCells(selection, bounds).map((cell) => ({ row: viewRows[cell.row]!, column: columns[cell.col]!, text: '' }))
-        .filter((request) => editableState(request.column, request.row) === true), 'clear');
-    }
+    if (cut) clearSelection(rt, 'cut');
+    else setLive(t('grid.copied'));
   };
-
   const onPaste = (event: TargetedClipboardEvent<HTMLDivElement>): void => {
-    if (editing || (event.target as HTMLElement).closest('[data-grid-ignore]')) return;
+    if (editing || !forCells()) return;
     event.preventDefault();
-    if (selection.ranges.length === 0) return;
-    const plan = planPaste(parseClipboard(event.clipboardData?.getData('text/plain') ?? ''), selection, bounds);
-    if (plan.targets.length === 0) {
-      say(t('grid.pasteNothing'));
-      return;
-    }
-    const done = write(plan.targets.map((target) => ({ row: viewRows[target.row]!, column: columns[target.col]!, text: target.text })), 'paste');
-    if (done && plan.clipped > 0) say(t('grid.pasteClipped', { count: plan.clipped }));
+    pasteContent(rt, { plain: event.clipboardData?.getData('text/plain') ?? '', html: event.clipboardData?.getData('text/html') ?? '' });
   };
 
-  const onMouseDown = (event: TargetedMouseEvent<HTMLTableSectionElement>): void => {
-    const target = event.target as HTMLElement;
-    if (event.button !== 0 || target.closest('[data-grid-ignore], [data-grid-editor], .grid__actions')) return;
-    const cell = cellOf(target);
-    if (!cell) return;
-    if (editing && !commitEdit()) {
-      event.preventDefault();
-      return;
-    }
-    const additive = event.ctrlKey || event.metaKey;
-    if (cell.col < 0) {
-      // The gutter selects whole rows; its check box toggles one row.
-      if (target.matches('input')) toggleRow(cell.row, event);
-      else setSelection(selectRows(selection, cell.row, bounds, event.shiftKey && selection.ranges.length > 0 ? 'extend' : additive ? 'add' : 'replace'));
-      event.preventDefault();
-      focusGrid();
-      return;
-    }
-    if (event.shiftKey && selection.ranges.length > 0) setSelection(extendTo(selection, cell));
-    else setSelection(additive ? addCell(selection, cell) : selectCell(cell));
-    dragging.current = true;
-    const stop = (): void => {
-      dragging.current = false;
-      window.removeEventListener('mouseup', stop);
-    };
-    window.addEventListener('mouseup', stop);
-    if (target.matches('input[data-bool]')) {
-      startEdit(cell);
-      event.preventDefault();
-      focusGrid();
-    }
+  const widthOf = (columnId: string): number => metrics.widths[columns.findIndex((column) => column.id === columnId)] ?? 0;
+  const allSelected = bounds.rows > 0 && selection.ranges.some((range) => range.top === 0 && range.bottom >= bounds.rows - 1 && range.left === 0 && range.right >= bounds.cols - 1);
+  const active = hasSelection ? selection.anchor : null;
+  const gutter = metrics.gutterWidth > 0;
+  const leftEnd = model.leftCount;
+  const centerEnd = leftEnd + model.centerCount;
+  const colWidths = (from: number, to: number): JSX.Element[] => {
+    const cols: JSX.Element[] = [];
+    for (let col = from; col < to; col++) cols.push(<col key={columns[col]!.id} style={{ width: `${metrics.widths[col]}px` }} />);
+    return cols;
   };
-
-  const onMouseOver = (event: TargetedMouseEvent<HTMLTableSectionElement>): void => {
-    if (!dragging.current || event.buttons !== 1) return;
-    const cell = cellOf(event.target);
-    if (cell && cell.col >= 0 && (cell.row !== selection.focus.row || cell.col !== selection.focus.col)) setSelection(extendTo(selection, cell));
-  };
-
-  const onDblClick = (event: TargetedMouseEvent<HTMLTableSectionElement>): void => {
-    const cell = cellOf(event.target);
-    if (cell && cell.col >= 0 && !(event.target as HTMLElement).closest('[data-grid-editor], .grid__actions')) startEdit(cell);
-  };
-
-  const onContextMenu = (event: TargetedMouseEvent<HTMLTableSectionElement>): void => {
-    const cell = cellOf(event.target);
-    if (!props.onContextMenu || !cell) return;
-    event.preventDefault();
-    let current = selection;
-    if (!selectedRows(selection).includes(cell.row)) {
-      current = cell.col < 0 ? selectRows(selection, cell.row, bounds, 'replace') : selectCell(cell);
-      setSelection(current);
-    }
-    props.onContextMenu({ x: event.clientX, y: event.clientY }, selectedRows(current).map((index) => rowId(viewRows[index]!)));
-  };
-
-  const setFilter = (columnId: string, filter: ColumnFilter | undefined): void => setFilters((current) => withFilter(current, columnId, filter));
-  const filterColumn = filterFor ? columns.find((column) => column.id === filterFor.columnId) : undefined;
-  const allSelected = viewRows.length > 0 && selection.ranges.some((range) => range.top === 0 && range.bottom >= viewRows.length - 1 && range.left === 0 && range.right >= columns.length - 1);
-  const activeCell = selection.ranges.length > 0 ? selection.anchor : null;
 
   return (
-    <div class="grid" data-testid={props.testId}>
+    <div ref={root} class={`grid grid--${model.view.density}`} data-testid={props.testId}>
+      {finding ? <GridFind rt={rt} latest={latest} onClose={() => { setFinding(false); focusGrid(); }} /> : null}
       <div
-        ref={container} class="grid__scroll" tabIndex={0} role="group" aria-label={props.label}
-        aria-activedescendant={activeCell ? `${props.testId ?? 'grid'}-c-${activeCell.row}-${activeCell.col}` : undefined}
-        onScroll={(event) => {
-          const top = event.currentTarget.scrollTop;
-          setScroll((current) => (current.top === top ? current : { ...current, top }));
-        }}
-        onKeyDown={onKeyDown} onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}
+        ref={container} class="grid__scroll" tabIndex={0} role="grid" aria-label={props.label} aria-multiselectable="true"
+        aria-rowcount={bounds.rows + 1} aria-colcount={bounds.cols} aria-readonly={writable ? undefined : 'true'}
+        aria-activedescendant={active ? `${idPrefix}-c-${active.row}-${active.col}` : undefined}
+        onScroll={onScroll} onKeyDown={(event) => { dismiss(event); handleGridKey(rt, event); }}
+        onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}
         onFocus={() => {
+          kit.grids?.activate(api);
+          props.onApi?.(api);
           // Arriving by keyboard: the first cell becomes the active one.
-          if (selection.ranges.length === 0 && viewRows.length > 0 && !dragging.current) setSelection(selectCell({ row: 0, col: 0 }));
+          if (!hasSelection && bounds.rows > 0 && bounds.cols > 0 && !pointer.current.dragging) setSelection(selectCell({ row: 0, col: 0 }));
         }}
       >
-        <table
-          class="grid__table" role="grid" aria-label={props.label} aria-rowcount={viewRows.length + 1} aria-colcount={columns.length}
-          aria-multiselectable="true" style={{ width: `max(100%, ${tableWidth}px)` }}
-        >
+        <table class="grid__table" role="presentation" style={{ width: `max(100%, ${metrics.totalWidth}px)` }}>
           <colgroup>
-            {gutter ? <col style={{ width: `${GUTTER_WIDTH}px` }} /> : null}
-            {columns.map((column, index) => <col key={column.id} style={{ width: `${colWidths[index]}px` }} />)}
+            {gutter ? <col style={{ width: `${metrics.gutterWidth}px` }} /> : null}
+            {colWidths(0, leftEnd)}
+            {win.cols.before > 0 ? <col style={{ width: `${win.cols.before}px` }} /> : null}
+            {colWidths(leftEnd + win.cols.start, leftEnd + win.cols.end)}
+            {win.cols.after > 0 ? <col style={{ width: `${win.cols.after}px` }} /> : null}
             <col />
-            {props.rowActions ? <col style={{ width: `${ACTIONS_WIDTH}px` }} /> : null}
+            {colWidths(centerEnd, columns.length)}
+            {props.rowActions ? <col style={{ width: `${metrics.actionsWidth}px` }} /> : null}
           </colgroup>
           <GridHeader
-            columns={columns} frozenCount={frozenCount} offsets={offsets} gutter={gutter} actions={props.rowActions !== undefined}
-            sort={sort} filters={filters} sortable={props.sortable !== false} filterable={props.filterable !== false}
-            allSelected={allSelected} openFilter={filterFor?.columnId ?? null}
-            onSort={(columnId, additive) => setSort(toggleSort(sort, columnId, additive))}
-            onOpenFilter={(columnId, anchor) => setFilterFor(filterFor?.columnId === columnId ? null : { columnId, anchor })}
-            onResizeStart={onResizeStart}
+            rt={rt} colWin={win.cols} allSelected={allSelected} openFilter={panel?.type === 'filter' ? panel.columnId : null}
+            onTitlePointerDown={(columnId, event) => {
+              const shift = event.shiftKey;
+              if (!root.current) return;
+              startReorder(event, root.current, {
+                over: (target) => setDropMark(model.features.columns ? target : null),
+                drop: (target) => {
+                  setDropMark(null);
+                  if (target && model.features.columns) model.setView((view) => moveColumn(model.seeds, view, columnId, target.columnId, target.side));
+                },
+                click: () => {
+                  if (props.sortable === false || model.columnById.get(columnId)?.sortable === false) return;
+                  latest().model.setView((view) => ({ ...view, sort: toggleSort(view.sort, columnId, shift) }));
+                },
+              });
+            }}
+            onOpenFilter={(columnId, anchor) => setPanel(panel?.type === 'filter' && panel.columnId === columnId ? null : { type: 'filter', columnId, anchor })}
+            onResizeStart={(columnId, event) => startResize(event, widthOf(columnId), {
+              preview: (width) => model.previewWidth(columnId, width),
+              commit: (width) => {
+                model.previewWidth(null);
+                if (width !== widthOf(columnId)) model.setView((view) => setColumnWidth(model.seeds, view, columnId, width));
+              },
+            })}
+            onAutoFit={(columnId) => autoFitColumns(rt, [columnId])}
+            onHeaderMenu={(columnId, at) => setPanel({ type: 'header', at, columnId })}
             onToggleAll={() => {
               // The focus first: arriving in an empty grid selects its first cell, which the choice made here replaces.
               focusGrid();
@@ -357,9 +279,8 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
             }}
           />
           <GridBody
-            grid={props} viewRows={viewRows} window={win} rowHeight={rowHeight} offsets={offsets} frozenCount={frozenCount} gutter={gutter}
-            selection={selection} bounds={bounds} editing={editing} commitText={commitText} idPrefix={props.testId ?? 'grid'}
-            emptyText={filtered ? t('grid.emptyFiltered') : props.emptyText ?? t('grid.empty')}
+            rt={rt} rowWin={win.rows} colWin={win.cols} handle={fillSource(rt)} commitText={commitText} idPrefix={idPrefix}
+            emptyText={model.filtered ? t('grid.emptyFiltered') : props.emptyText ?? t('grid.empty')}
             onEditText={(text) => setEditing((current) => (current ? { ...current, text } : current))}
             onEditorPick={(value) => {
               commitEdit(value);
@@ -369,8 +290,8 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
               // Leaving a text editor keeps what was typed; leaving a list of choices gives it up.
               if (columns[editing.col]?.choices || !commitEdit()) stopEdit();
             }}
-            onEditorCancel={stopEdit}
-            onMouseDown={onMouseDown} onMouseOver={onMouseOver} onDblClick={onDblClick} onContextMenu={onContextMenu}
+            onMouseDown={(event) => { dismiss(event); onBodyMouseDown(rt, pointer.current, latest, event); }}
+            onDblClick={(event) => onBodyDoubleClick(rt, event)} onContextMenu={(event) => onBodyContextMenu(rt, event)}
             onAdded={() => {
               const element = container.current;
               if (element) requestAnimationFrame(() => { element.scrollTop = element.scrollHeight; });
@@ -378,22 +299,38 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
           />
         </table>
       </div>
+      {report ? <GridReport report={report} onClose={() => setReport(null)} /> : null}
+      {notice && !report ? (
+        <div class="grid__report grid__report--warning" role="alert" data-testid="grid-notice" data-grid-ignore="">
+          <span class="grid__report-lines">{notice}</span>
+          <button type="button" class="btn btn--ghost btn--sm" onClick={() => setNotice(null)}>{t('kit.close')}</button>
+        </div>
+      ) : null}
       <GridStatus
-        shown={viewRows.length} total={rows.length} filtered={filtered} selection={selection} bounds={bounds}
-        valueAt={(row, col) => columns[col]!.value(viewRows[row]!)} kindAt={(col) => columns[col]!.kind}
-        editable={props.onCommit !== undefined && columns.some((column) => column.editable !== undefined && column.editable !== false)}
-        onClearFilters={() => setFilters({})}
+        rt={rt} total={props.rows.length} shown={model.view.groupBy.length > 0 ? model.sortedRows.length : shownRows} totals={totals.totals} pending={totals.pending}
+        onClearFilters={() => model.setView((view) => ({ ...view, filters: {} }))}
+        onColumns={(anchor) => setPanel(panel?.type === 'columns' ? null : { type: 'columns', anchor })}
+        onExport={props.onExport ? (format) => exportDisplayed(rt, format) : undefined}
       />
-      {filterFor && filterColumn ? (
-        <Popover anchor={filterFor.anchor} onClose={() => setFilterFor(null)} align={isNumericKind(filterColumn.kind) ? 'end' : 'start'}>
-          <GridFilterPanel
-            title={filterColumn.title} dateRange={filterColumn.kind === 'date'}
-            values={distinctValues(applyFilters(rows, { ...filters, [filterColumn.id]: { kind: 'text', contains: '' } }, access), filterColumn.id, access)}
-            filter={filters[filterColumn.id]} onFilter={(filter) => setFilter(filterColumn.id, filter)}
-            sortDir={sort.find((spec) => spec.columnId === filterColumn.id)?.dir ?? null}
-            onSort={props.sortable !== false && filterColumn.sortable !== false
-              ? (dir) => setSort(dir ? [{ columnId: filterColumn.id, dir }] : sort.filter((spec) => spec.columnId !== filterColumn.id))
-              : undefined}
+      <div class="grid__live" aria-live="polite" role="status" data-testid="grid-live">{live}</div>
+      {dropMark ? <div class="grid__drop-mark" style={{ left: `${dropMark.x - 1}px`, top: `${dropMark.top}px`, height: `${dropMark.height}px` }} /> : null}
+      {panel?.type === 'filter' ? <GridFilterPopover rt={rt} columnId={panel.columnId} anchor={panel.anchor} onClose={() => { setPanel(null); focusGrid(); }} /> : null}
+      {panel?.type === 'columns' ? (
+        <Popover anchor={panel.anchor} onClose={() => setPanel(null)} align="end">
+          <GridColumnsPanel rt={rt} onClose={() => { setPanel(null); focusGrid(); }} />
+        </Popover>
+      ) : null}
+      {panel?.type === 'menu' && props.menuItems ? (
+        <ContextMenu
+          at={panel.at} items={props.menuItems(panel.target)} header={props.menuHeader} label={props.label}
+          onRun={(id) => props.onMenuRun?.(id, panel.target)} onClose={() => { setPanel(null); focusGrid(); }}
+        />
+      ) : null}
+      {panel?.type === 'header' ? (
+        <Popover anchor={panel.at} onClose={() => setPanel(null)}>
+          <Menu
+            items={headerMenuItems(rt, panel.columnId)} label={model.columnById.get(panel.columnId)?.title ?? ''} onClose={() => setPanel(null)}
+            onRun={(id) => runHeaderAction(latest(), panel.columnId, id, { autoFit: (columnId) => autoFitColumns(latest(), [columnId]) })}
           />
         </Popover>
       ) : null}

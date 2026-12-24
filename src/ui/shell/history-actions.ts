@@ -1,0 +1,88 @@
+// The gestures of the history as the interface runs them: undo one entry
+// (saying which later ones depend on it), undo up to an entry, redo one, and
+// the note that offers "Undo" after every write.
+import type { ChangeSet, GestureInfo, UndoResult } from '../../domain/model/records';
+import { boundedLines } from '../kit/notify-rules';
+import type { App } from './app-model';
+import { exactTime, noteToAdopt, toastsWrite } from './history-model';
+
+const BLOCKERS_SHOWN = 6;
+
+function gestureLines(app: App, gestures: readonly GestureInfo[]): string {
+  const lines = gestures.map((gesture) => `• ${gesture.label}${gesture.at ? ` (${[gesture.by, exactTime(gesture.at)].filter(Boolean).join(', ')})` : ''}`);
+  return boundedLines(lines, BLOCKERS_SHOWN, (count) => app.t('history.andMore', { count })).join('\n');
+}
+
+/** Says how a step of the history ended: one line when it worked, the reason when it was refused. */
+function told(app: App, result: UndoResult, direction: 'undo' | 'redo', back?: () => void): boolean {
+  const { t, notifier } = app;
+  if (!result.ok) {
+    void notifier.inform(app.say(result.refusal), { level: 'warning' });
+    return false;
+  }
+  const count = result.gestures?.length ?? 1;
+  if (count === 0) return true;
+  const text = count > 1 ? t(direction === 'undo' ? 'history.undoneMany' : 'history.redoneMany', { count })
+    : t(direction === 'undo' ? 'undo.done' : 'redo.done', { label: result.gesture.label });
+  notifier.note(text, back ? { action: { label: t(direction === 'undo' ? 'shell.redo' : 'shell.undo'), run: back } } : {});
+  return true;
+}
+
+/**
+ * One entry alone, in either direction. When other gestures wrote the same
+ * data the step is refused; they are named and the user may take them along.
+ */
+async function stepOnly(app: App, id: string, direction: 'undo' | 'redo'): Promise<boolean> {
+  const { t, notifier, ws } = app;
+  const step = (cascade: boolean): UndoResult => (direction === 'undo' ? ws.store.undoOnly(id, { cascade }) : ws.store.redoOnly(id, { cascade }));
+  let result = step(false);
+  const blocked = direction === 'undo' ? 'UNDO_BLOCKED' : 'REDO_BLOCKED';
+  if (!result.ok && result.refusal.code === blocked && result.blockers && result.blockers.length > 0) {
+    const yes = await notifier.confirm(
+      t(direction === 'undo' ? 'history.blockedUndo' : 'history.blockedRedo', { label: result.gesture?.label ?? '', list: gestureLines(app, result.blockers) }),
+      { title: t('history.blockedTitle'), yes: t(direction === 'undo' ? 'history.blockedYesUndo' : 'history.blockedYesRedo'), no: t('kit.cancel') },
+    );
+    if (!yes) return false;
+    result = step(true);
+  }
+  const single = result.ok && (result.gestures?.length ?? 1) === 1;
+  return told(app, result, direction, single ? () => void stepOnly(app, id, direction === 'undo' ? 'redo' : 'undo') : undefined);
+}
+
+/** "Annuler seulement ceci". */
+export function undoEntry(app: App, id: string): Promise<boolean> {
+  return stepOnly(app, id, 'undo');
+}
+
+/** "Rétablir" on an undone line. */
+export function redoEntry(app: App, id: string): Promise<boolean> {
+  return stepOnly(app, id, 'redo');
+}
+
+/** "Annuler jusqu'ici" (the entry included) and "Revenir à ce point" (the entry kept): one step, all or nothing. */
+export function undoUpTo(app: App, id: string, inclusive: boolean): boolean {
+  return told(app, app.ws.store.undoTo(id, { inclusive }), 'undo');
+}
+
+/**
+ * After every write of the user, one line with "Undo" (architecture § 8 bis A).
+ * The screen that made the gesture may already say it in its own words: its
+ * note is then kept and only given the way back.
+ */
+export function followWrites(app: App): () => void {
+  const { notifier, ws, t } = app;
+  return ws.store.subscribe((change: ChangeSet) => {
+    if (!toastsWrite(change)) return;
+    const id = change.historyId!;
+    const before = notifier.notes().reduce((max, note) => Math.max(max, note.id), 0);
+    const action = { label: t('shell.undo'), run: () => void undoEntry(app, id) };
+    // Once the gesture is over: the notes it raised itself are known.
+    setTimeout(() => {
+      // Undone in the meantime (a refused gesture rolled back, a quick Ctrl+Z): nothing to offer.
+      if (!ws.store.undoStack().some((gesture) => gesture.id === id)) return;
+      const adopt = noteToAdopt(notifier.notes(), before);
+      if (adopt === 'none') return;
+      notifier.note(adopt ? adopt.text : change.gesture.label, { level: adopt?.level, action });
+    }, 0);
+  });
+}

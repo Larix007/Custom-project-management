@@ -1,10 +1,10 @@
 // The "grid" kind of view: the list of the records of the view's entity that
 // belong to the project shown.
 import type { JSX } from 'preact';
-import { containerField } from '../../../core/records';
+import { containerField } from '../../../domain/records';
 import { EmptyState } from '../../kit/EmptyState';
 import { useApp } from '../../shell/app-context';
-import type { ViewProps } from '../../shell/slots';
+import type { ViewProps } from '../../shell/plugins';
 import { RecordList } from './RecordList';
 
 export function RecordsView({ view, projectId }: ViewProps): JSX.Element {

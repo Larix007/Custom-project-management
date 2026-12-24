@@ -2,9 +2,9 @@
 // record already carries is always among them, even when the list no longer
 // offers it or the record it points to is gone: it is shown, marked, and
 // kept unless the user changes it (R-CFG-46, R-APP-68).
-import type { ListService } from '../../../core/model/services';
-import type { RefOption } from '../../../core/records/entry';
-import { listKey } from '../../../core/util/text';
+import type { ListService } from '../../../application/ports/services';
+import type { RefOption } from '../../../domain/records/entry';
+import { listKey } from '../../../domain/util/text';
 import type { Choice } from '../choices';
 
 /** The active values of a list, plus the values held that are no longer offered. */

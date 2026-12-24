@@ -11,7 +11,8 @@
     "parity": "node tools/parity.mjs check",
     "parity:mark": "node tools/parity.mjs mark",
     "check": "npm run typecheck && npm run test && npm run build",
-    "smoke": "node tools/smoke.mjs"
+    "smoke": "node tools/smoke.mjs && node tools/smoke-grid.mjs && node tools/smoke-personal.mjs",
+    "smoke:grid": "node tools/smoke-grid.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.4",

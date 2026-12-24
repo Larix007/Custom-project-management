@@ -11,7 +11,7 @@ const dev = process.argv.includes('--dev');
 
 const result = await build({
   absWorkingDir: root,
-  entryPoints: { app: 'src/app.tsx' },
+  entryPoints: { app: 'src/main.tsx' },
   bundle: true,
   write: false,
   outdir: 'dist',

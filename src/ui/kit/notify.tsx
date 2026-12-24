@@ -8,6 +8,7 @@ import { Button } from './Button';
 import { useT } from './context';
 import { Dialog } from './Dialog';
 import { messageChannel, noteText } from './notify-rules';
+import type { Notifications } from '../../application/ports/notifications';
 
 export type Level = 'info' | 'warning' | 'error';
 export type Answer = 'yes' | 'no' | 'cancel';
@@ -46,7 +47,8 @@ interface DialogItem {
   resolve(answer: Answer): void;
 }
 
-export interface Notifier {
+/** The notifier of the interface; it is also the notifications port the use cases speak through. */
+export interface Notifier extends Notifications {
   /** Channel 1: one line at the bottom of the window, gone by itself. */
   note(text: string, options?: NoteOptions): void;
   /** Channel 2 or 3 by length: a message with one way out. */
@@ -57,6 +59,9 @@ export interface Notifier {
   ask(text: string, options?: QuestionOptions): Promise<Answer>;
   /** Channel 3: a long text, locked, scrollable, with "Copy text". */
   report(title: string, text: string, options?: { level?: Level }): Promise<void>;
+  /** How the notes behave for this user: how long they stay, where, and whether a success is said at all. */
+  configure(behaviour: Partial<NoteBehaviour>): void;
+  behaviour(): NoteBehaviour;
   subscribe(listener: () => void): () => void;
   notes(): readonly NoteItem[];
   dialog(): DialogItem | undefined;
@@ -64,8 +69,20 @@ export interface Notifier {
   answer(id: number, answer: Answer): void;
 }
 
+/** A preference of the user: the notifier only applies it. */
+export interface NoteBehaviour {
+  /** Milliseconds a note stays; a note that offers an action stays that much longer by half. */
+  duration: number;
+  position: 'bottom' | 'bottom-start' | 'bottom-end' | 'top';
+  /** False: a note that only confirms a success is not shown; warnings and notes with an action still are. */
+  success: boolean;
+}
+
+export const DEFAULT_NOTE_BEHAVIOUR: NoteBehaviour = { duration: 5000, position: 'bottom', success: true };
+
 export function createNotifier(): Notifier {
   let sequence = 0;
+  let behaviour: NoteBehaviour = DEFAULT_NOTE_BEHAVIOUR;
   let noteItems: NoteItem[] = [];
   let dialogs: DialogItem[] = [];
   const listeners = new Set<() => void>();
@@ -77,14 +94,20 @@ export function createNotifier(): Notifier {
     });
 
   const notifier: Notifier = {
+    configure(change) {
+      behaviour = { ...behaviour, ...change };
+      emit();
+    },
+    behaviour: () => behaviour,
     note(text, options = {}) {
+      if (!behaviour.success && (options.level ?? 'info') === 'info' && !options.action) return;
       const id = ++sequence;
       // One note at a time for the same text: repeating a gesture does not pile them up.
       noteItems = [...noteItems.filter((note) => note.text !== text).slice(-2), {
         id, text: noteText(text), level: options.level ?? 'info', action: options.action,
       }];
       emit();
-      setTimeout(() => notifier.dismissNote(id), options.duration ?? (options.action ? 8000 : 5000));
+      setTimeout(() => notifier.dismissNote(id), options.duration ?? Math.round(behaviour.duration * (options.action ? 1.6 : 1)));
     },
     async inform(text, options = {}) {
       const kind = messageChannel('message', text) === 'report' ? 'report' : 'message';
@@ -213,7 +236,7 @@ export function NotifierHost({ notifier }: { notifier: Notifier }): JSX.Element 
 
   return (
     <>
-      <div class="toasts" role="status" aria-live="polite">
+      <div class={`toasts toasts--${notifier.behaviour().position}`} role="status" aria-live="polite" data-position={notifier.behaviour().position}>
         {notifier.notes().map((note) => (
           <div key={note.id} class={`toast${note.level !== 'info' ? ' toast--warning' : ''}`} data-testid="toast">
             <span class="toast__text">{note.text}</span>

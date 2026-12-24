@@ -30,3 +30,7 @@ export function summaryTable(rows: MatrixRow[], groupBy: 'area' | 'kind'): strin
 export function runExtract(root: string, log?: Log): number;
 export function runCheck(root: string, log?: Log): number;
 export function runMark(root: string, log?: Log): number;
+export function expandIds(text: string): string[];
+export function applySet(rows: MatrixRow[], ids: string[], status: string, note?: string):
+  { changed: string[]; unchanged: string[]; unknown: string[]; badStatus: boolean };
+export function runSet(root: string, change: { ids: string[]; status: string; note?: string }, log?: Log): number;

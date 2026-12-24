@@ -1,6 +1,6 @@
 // The ECE estimate imported from the customer's form, and the rules that map
 // its columns to activity types (inventory 02 § 4.9).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import { code, list, money, num, ref, refBy, stamp, text } from '../fields';
 import { PROJECT_ARCHIVE, table } from './shared';
 

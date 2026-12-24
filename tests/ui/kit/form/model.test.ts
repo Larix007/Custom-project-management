@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Rec } from '../../../../src/core/model/records';
-import type { EntityDef } from '../../../../src/core/model/schema';
+import type { Rec } from '../../../../src/domain/model/records';
+import type { EntityDef } from '../../../../src/domain/model/schema';
 import { listChoices, refChoices } from '../../../../src/ui/kit/form/choices';
 import {
   formGroups, initialDraft, isDirty, lockedKeys, problemsByField, submitDraft,
 } from '../../../../src/ui/kit/form/model';
-import { fixture } from '../../../core/records/fixture';
+import { fixture } from '../../../support/records';
 
 const env = fixture();
 const task: EntityDef = {

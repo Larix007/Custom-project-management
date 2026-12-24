@@ -1,7 +1,7 @@
 // Entities of the generic pack: a project holds phases, work items (with
 // recursive sub-tasks) and approval gates; a gate holds its criteria and its
 // approvers. People and phase templates are reference lists.
-import type { EntityDef } from '../../core/model/schema';
+import type { EntityDef } from '../../domain/model/schema';
 
 const PLANNING = 'Planification';
 const FOLLOW_UP = 'Suivi';

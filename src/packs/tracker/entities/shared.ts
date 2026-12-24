@@ -1,5 +1,5 @@
 // What every Tracker entity says about its original table (schema/tables.yaml).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import type { Extra } from '../fields';
 
 /** How the Tracker forms the key of the table (R-DAT-03, R-DAT-05). */

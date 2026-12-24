@@ -3,7 +3,7 @@
 // fields mirror schema/tables.yaml, the settings schema/settings.yaml; lists and
 // seeds come from the VBA source. Views, import profiles and feature options are
 // the business of the modules that draw and compute: they start empty here.
-import type { ConfigPack, PackUpdate } from '../../core/model/pack';
+import type { ConfigPack, PackUpdate } from '../../domain/model/pack';
 import { entities, levels } from './entities';
 import { labels } from './labels';
 import { lists } from './lists';

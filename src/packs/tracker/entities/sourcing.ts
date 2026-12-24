@@ -1,6 +1,6 @@
 // Sourcing lines, quotes, yearly demand, documents (external references), roles
 // and assignments (inventory 02 § 4.2, § 4.6, § 4.7).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import {
   bool, code, codeId, copy, date, int, list, memo, money, pct, ref, refBy, sys, text,
 } from '../fields';

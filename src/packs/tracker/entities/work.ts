@@ -1,6 +1,6 @@
 // Activities, tasks, the manual spread of an activity and project events
 // (inventory 02 § 4.3, § 4.4, § 4.5).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import {
   copy, date, deletionMarks, int, list, memo, money, month, pct, ref, refBy, refs, sys, text, user,
 } from '../fields';

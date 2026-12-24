@@ -1,23 +1,26 @@
 // The list of the records of ANY entity of the pack (F-CFG-01, R-CFG-22):
 // text filter and "N / M" counter, multi-selection, the commands its removal
-// policy allows, in-place editing, an "add" line, sub-items as a tree, and
-// the derived "Used" column when the entity asks for it.
+// policy allows, in-place editing with the gestures of a spreadsheet (fill,
+// multi-cell paste, sort, filters, grouping, export), an "add" line,
+// sub-items as a tree, and the derived "Used" column when the entity asks for it.
 import type { JSX } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { MenuItem } from '../../../core/commands';
-import type { Rec } from '../../../core/model/records';
-import type { ViewColumn } from '../../../core/model/schema';
-import {
-  counterText, createRecord, filterByText, isActiveRecord, listPolicy, nextSortValue, orderBySort, selfParentField, sortFieldOf,
-  treeRows, updateRecords, usageCounts,
-} from '../../../core/records';
+import type { MenuItem } from '../../../application/commands';
+import type { Rec } from '../../../domain/model/records';
+import type { ViewColumn } from '../../../domain/model/schema';
+import { counterText, filterByText, isActiveRecord, listPolicy, nextSortValue, orderBySort, selfParentField, sortFieldOf, treeRows, usageCounts } from '../../../domain/records';
+import { createRecord } from '../../../application/records/actions';
+import { writeCells } from '../../../application/records/cell-edits';
+import { csvOptionsFor } from '../../../application/tables/csv';
+import { exportTable } from '../../../application/tables/export';
 import { Button, IconButton } from '../../kit/Button';
-import { DataGrid, type CellEdit, type CommitKind } from '../../kit/grid';
+import { DataGrid, ROW_HEIGHTS, type EditAnswer, type EditBatch } from '../../kit/grid';
 import type { IconName } from '../../kit/icons';
 import { SearchInput } from '../../kit/inputs';
-import { ContextMenu } from '../../kit/Menu';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
+import { GRID_MENU_IDS } from '../../shell/grid-commands';
 import { recordColumns, rowTexts, type Row } from './columns';
+import { gridTarget, useGridViews } from './GridViews';
 
 export interface RecordListProps {
   entity: string;
@@ -44,7 +47,6 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
   const drawer = useUi((state) => state.drawer);
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [menu, setMenu] = useState<{ at: { x: number; y: number }; ids: string[]; items: MenuItem[] } | null>(null);
   const viewIds = useRef<string[]>([]);
   const def = ws.store.entityDef(entity);
   const readOnly = ws.store.readOnly();
@@ -75,6 +77,12 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
       if (app.ui.get().selection?.entity === entity) app.ui.set({ selection: null });
     };
   }, [entity, selected, embedded]);
+
+  // The saved views of this list: the same ones in every project.
+  const gridViews = useGridViews(
+    gridTarget(entity, scope?.field), model?.columns.map((column) => column.id) ?? [],
+    (id) => model?.columns.find((column) => column.id === id)?.title ?? def?.fields.find((field) => field.key === id)?.label ?? id,
+  );
 
   if (!def || !model) return null;
   // The ids in the order shown: previous / next of the drawer walk them.
@@ -109,14 +117,24 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
     if (!created.ok) return app.say(created.refusal);
   };
 
-  const commit = (edits: CellEdit<Row>[], kind: CommitKind): string | void => {
-    const gesture = app.gesture(kind === 'paste' ? 'paste' : kind === 'clear' ? 'clear' : 'edit', def);
-    const written = updateRecords(ws.store, entity, edits.map((edit) => ({ id: edit.rowId, patch: { [edit.columnId]: edit.value } })), gesture);
-    if (!written.ok) return app.say(written.refusal);
-    if (edits.length > 1) app.notifier.note(t('records.cellsWritten', { count: edits.length }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
+  /**
+   * ONE gesture of the grid (typing, paste, fill, clear, cut) is one use case, one transaction, one
+   * history entry; the cells the kernel refuses come back to the grid with their reason (R-SMX-60).
+   */
+  const edit = (batch: EditBatch<Row>): EditAnswer => {
+    const gesture = app.gesture(batch.kind === 'toggle' ? 'edit' : batch.kind, def);
+    const cells = batch.edits.map((cell) => ({ id: cell.rowId, field: cell.columnId, value: cell.value }));
+    const result = writeCells(ws.store, entity, cells, gesture);
+    if (!result.ok) {
+      const reason = app.say(result.refusal);
+      return { refusals: batch.edits.map((cell) => ({ rowId: cell.rowId, columnId: cell.columnId, reason })) };
+    }
+    const { written, refusals } = result.value;
+    if (written > 1) app.notifier.note(t('records.cellsWritten', { count: written }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
+    return { refusals: refusals.map((refused) => ({ rowId: refused.id, columnId: refused.field, reason: app.say(refused.refusal) })) };
   };
 
-  const noun = t('records.items');
+  const noun = t('records.items', { count: model.rows.length });
   return (
     <section class={`records${embedded ? ' records--embedded' : ''}`} data-testid={testId ?? `list-${entity}`} aria-label={def.labelPlural}>
       <div class="records__bar">
@@ -124,6 +142,7 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           <SearchInput value={filter} onInput={setFilter} label={t('records.filter', { items: def.labelPlural.toLowerCase() })} placeholder={t('records.filter', { items: def.labelPlural.toLowerCase() })} />
         </div>
         <span class="records__counter" data-testid="records-counter" aria-live="polite">{counterText(shown.length, model.rows.length, noun)}</span>
+        {embedded ? null : gridViews.switcher}
         <div class="records__actions" role="toolbar" aria-label={t('records.actions')}>
           {toolbar.map((item, index) => (item.kind === 'separator'
             ? <span key={`s${index}`} class="records__sep" aria-hidden="true" />
@@ -137,12 +156,22 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
         <DataGrid<Row>
           columns={model.columns} rows={shown} rowId={(row) => row.rec.id} label={def.labelPlural} frozenCount={model.frozenCount}
           testId={`grid-${entity}`}
+          // The density of the user is the height of a row, unless the view shown asks for its own.
+          rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]}
+          viewState={embedded ? undefined : gridViews.state} onViewStateChange={embedded ? undefined : gridViews.onChange}
           activeRowId={drawer?.mode === 'record' && drawer.entity === entity ? drawer.id : undefined}
-          onCommit={commit}
-          onProblem={(message) => (message.includes('\n') ? void app.notifier.inform(message, { level: 'warning' }) : app.notifier.note(message, { level: 'warning' }))}
+          onEdit={edit}
+          format={(row) => (isActiveRecord(def, row.rec) ? undefined : { tone: 'muted', label: t('kit.inactive') })}
+          onExport={(table, format) => {
+            const file = exportTable(app.env, table, format, { csv: csvOptionsFor(ws.config.pack().locale) });
+            app.notifier.note(t('records.exported', { file }));
+          }}
           onSelectionChange={(ids) => setSelected(ids)}
           onOpenRow={(row) => open(row.rec)}
-          onContextMenu={(at, ids) => setMenu({ at, ids, items: itemsFor(ids) })}
+          // The menu of the cells: the gestures of the grid, then the commands of the records, all from the registry.
+          menuItems={(target) => app.menu([...GRID_MENU_IDS, '-', ...toolbarIds], { args: { ...args, ids: target.rowIds } })}
+          onMenuRun={(id, target) => run(id, target.rowIds)}
+          menuHeader={readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined}
           rowClass={(row) => (isActiveRecord(def, row.rec) ? undefined : 'grid__row--off')}
           emptyText={t('records.empty', { items: def.labelPlural.toLowerCase() })}
           addRow={{
@@ -163,17 +192,6 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           )}
         />
       </div>
-      {menu ? (
-        <ContextMenu
-          at={menu.at} items={menu.items} label={t('records.actions')} onClose={() => setMenu(null)}
-          header={readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined}
-          onRun={(id) => {
-            const ids = menu.ids;
-            setMenu(null);
-            run(id, ids);
-          }}
-        />
-      ) : null}
     </section>
   );
 }

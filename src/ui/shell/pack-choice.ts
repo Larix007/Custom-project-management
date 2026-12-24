@@ -1,9 +1,9 @@
 // Which configuration a workspace opens with. A stored workspace names the pack
 // it was made with and opens with that one; an empty storage asks the user
 // (the first-run screen). Pure: the shell reads the storage and draws.
-import type { Locale } from '../../core/i18n';
-import type { ConfigPack } from '../../core/model/pack';
-import type { Snapshot } from '../../core/model/records';
+import type { Locale } from '../../application/i18n/i18n';
+import type { ConfigPack } from '../../domain/model/pack';
+import type { Snapshot } from '../../domain/model/records';
 
 /** A pack the application can start a workspace from, as the first-run screen names it. */
 export interface PackOption {

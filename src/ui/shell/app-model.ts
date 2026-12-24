@@ -1,26 +1,65 @@
 // The application as the interface sees it: the workspace, the command
 // registry, the notifier and the interface state, assembled once at start.
-import { createCommandRegistry, type CommandRegistry, type CommandState, type Ctx, type MenuItem } from '../../core/commands';
-import type { Workspace } from '../../core/config';
-import { createI18n, refusalText } from '../../core/i18n';
-import type { GestureInfo, Refusal } from '../../core/model/records';
-import type { EntityDef, FieldDef, ViewDef } from '../../core/model/schema';
-import { containerField, refOptions, refTitle, type DraftProblem, type RefOption } from '../../core/records';
-import type { Translate } from '../kit/context';
+import { createCommandRegistry, type CommandRegistry, type CommandState, type Ctx, type MenuItem } from '../../application/commands';
+import type { Environment } from '../../application/ports/environment';
+import {
+  createDashboards, createPreferences, createSavedViews, createShortcutEditor,
+  type DashboardService, type Preferences, type ProfileService, type SavedViewService, type ShortcutEditor,
+} from '../../application/personal';
+import { arrangeTabs, formatDate } from '../../domain/personal';
+import type { Identity } from '../../application/ports/system';
+import type { Workspace } from '../../application/workspace/open';
+import { deviceIdentity, type Booted } from '../../application/workspace/session';
+import { createI18n, refusalText } from '../../application/i18n/i18n';
+import type { GestureInfo, Refusal } from '../../domain/model/records';
+import { settingsWordedIn } from '../../domain/config/effective-pack';
+import type { EntityDef, FieldDef, SettingDef, ViewDef } from '../../domain/model/schema';
+import { containerField, refOptions, refTitle, type DraftProblem, type RefOption } from '../../domain/records';
+import type { DisplayFormats, Translate } from '../kit/context';
+import { createGridHub, type GridHub } from '../kit/grid/hub';
 import type { Notifier } from '../kit/notify';
 import { KIT_TEXTS } from '../kit/texts';
-import type { Booted } from './bootstrap';
+import type { ShellPlugins } from './plugins';
 import { routeHash, type Route } from './routing';
 import { SHELL_TEXTS } from './texts';
 import type { DrawerState, UiState } from './ui-state';
 
+/** What each user arranges for himself (architecture § 8 bis D), stored under the profile in use. */
+export interface Personal {
+  profiles: ProfileService;
+  prefs: Preferences;
+  views: SavedViewService;
+  shortcuts: ShortcutEditor;
+  dashboards: DashboardService;
+}
+
+/** The kind of view a dashboard feature registers; the shell names no view folder, only this extension point. */
+const DASHBOARD_VIEW = 'dashboard';
+
 export interface App {
   ws: Workspace;
+  personal: Personal;
+  /** How the user in use reads dates and numbers. */
+  formats(): DisplayFormats;
+  /** Makes this device use another profile: every screen is drawn again for it. */
+  switchProfile(id: string): Promise<void>;
+  /** Every view of a project, whatever the user shows of them. */
+  allProjectViews(): ViewDef[];
   booted: Booted;
+  /** The adapters of the outside world (files, storage, the memory of the device). */
+  env: Environment;
+  /** What the features plugged in. */
+  plugins: ShellPlugins;
+  /** The name of the user of this device. */
+  identity: Identity;
   registry: CommandRegistry;
   notifier: Notifier;
   ui: UiState;
   t: Translate;
+  /** The language of the interface: the one the user chose, else the one of the pack. */
+  locale: 'fr' | 'en';
+  /** The settings as the screens name them: those of the application itself in the language of the interface. */
+  settingDefs(): SettingDef[];
   /** The entity whose records are the projects (the root level of the pack). */
   projectEntity: string;
   /** The context commands receive: services, where the user is, what is selected. */
@@ -37,14 +76,16 @@ export interface App {
   /** How creating a record of this entity is named: the pack's own wording ("new.<entity>") when it gives one. */
   newLabel(def: EntityDef): string;
   /** The label of a gesture in the history: "Ajout : Tâche". */
-  gesture(kind: 'create' | 'edit' | 'delete' | 'activate' | 'deactivate' | 'moveUp' | 'moveDown' | 'paste' | 'clear', def: EntityDef): GestureInfo;
+  gesture(kind: 'create' | 'edit' | 'delete' | 'restore' | 'activate' | 'deactivate' | 'moveUp' | 'moveDown' | 'paste' | 'clear' | 'fill' | 'cut', def: EntityDef): GestureInfo;
+  /** Which grid the commands of the grid act upon: the one the user works in. */
+  grids: GridHub;
   navigate(route: Route): void;
   openRecord(entity: string, id: string, siblings?: readonly string[]): void;
   openCreate(entity: string, preset?: Record<string, unknown>, hidden?: readonly string[]): void;
   closeDrawer(): void;
   /** The id of the project shown, if any. */
   currentProject(): string | undefined;
-  /** The views of a project, in order. */
+  /** The views of a project the user shows, in his order. */
   projectViews(): ViewDef[];
   /** What a reference field of a record offers. */
   refs(def: EntityDef, field: FieldDef, record: Record<string, unknown> | undefined): RefOption[];
@@ -53,8 +94,10 @@ export interface App {
   packIds: readonly string[];
   /** Reopens the workspace from its storage (after an import). */
   reload(): Promise<void>;
-  /** Forgets the workspace of this computer and shows the first-run screen. */
+  /** Leaves the workspace of this computer, kept as a restore point, and shows the first-run screen. */
   startOver(): Promise<void>;
+  /** Brings back the workspace of a restore point; resolves with what went wrong, if anything. */
+  restore(pointId: string): Promise<string | void>;
   /** Locks or unlocks the workspace; every screen follows at once. */
   setReadOnly(reason: string | null): void;
   /** Called when something the store does not announce changed (the read-only state). */
@@ -65,19 +108,24 @@ export interface AppParts {
   booted: Booted;
   notifier: Notifier;
   ui: UiState;
+  env: Environment;
+  plugins: ShellPlugins;
   packIds: readonly string[];
   reload(): Promise<void>;
   startOver(): Promise<void>;
+  restore(pointId: string): Promise<string | void>;
 }
 
 export function createApp(parts: AppParts): App {
-  const { booted, notifier, ui } = parts;
+  const { booted, notifier, ui, env, plugins } = parts;
   const ws = booted.ws;
   const registry = createCommandRegistry();
   const pack = () => ws.config.pack();
   // The texts of the interface over those of the kernel; the labels of the pack win over both.
+  const prefs = createPreferences(ws.settings);
+  const language = prefs.language();
   const i18n = createI18n({
-    locale: pack().locale, labels: () => pack().labels,
+    locale: language === 'auto' ? pack().locale : language, labels: () => pack().labels,
     extra: { en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en }, fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr } },
   });
   const t: Translate = (key, params) => i18n.t(key, params);
@@ -90,8 +138,53 @@ export function createApp(parts: AppParts): App {
     return readOnly.on && registry.get(id)?.writes ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined;
   };
 
+  // The services name their gestures in the language of the pack, as the kernel does: the history reads them.
+  const named = (key: string, fallback: string, params?: Record<string, unknown>): string => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback);
+  const userKey = (): string => booted.profiles.current().id;
+  const personal: Personal = {
+    profiles: booted.profiles,
+    prefs,
+    views: createSavedViews({
+      store: ws.store, settings: ws.settings, userKey, memory: env.memory, name: named,
+      reservedNames: () => [t('views.standard')], copyWord: () => t('views.copyWord'),
+    }),
+    shortcuts: createShortcutEditor(registry, prefs, () => pack().commands ?? []),
+    dashboards: createDashboards(
+      ws.settings, ws.config,
+      () => new Map(Array.from(plugins.widgets.entries()).map(([id, widget]) => [id, { size: widget.size, scopes: widget.scopes }])), named,
+    ),
+  };
+
   const app: App = {
-    ws, booted, registry, notifier, ui, t, projectEntity, packIds: parts.packIds,
+    personal,
+    locale: i18n.locale,
+    settingDefs: () => settingsWordedIn(pack().settings, pack().locale, i18n.locale),
+    formats() {
+      const signs = prefs.numberSigns();
+      const format = prefs.dateFormat();
+      return { group: signs.group, decimal: signs.decimal, date: (iso) => formatDate(iso, format), monthFirst: format === 'mdy' };
+    },
+    async switchProfile(id) {
+      const switched = booted.profiles.switchTo(id);
+      if (!switched.ok) {
+        notifier.note(app.say(switched.refusal), { level: 'warning' });
+        return;
+      }
+      // Everything is saved, then the workspace is opened again for the other profile.
+      await ws.persistence?.flush();
+      await parts.reload();
+    },
+    allProjectViews() {
+      const views = pack().views.filter((view) => (view.scope ?? 'project') === 'project').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      // A project has its dashboard as soon as the feature is plugged in: last of the tabs unless the pack
+      // places one itself; the user moves or hides it like any other tab.
+      if (plugins.views.has(DASHBOARD_VIEW) && !views.some((view) => view.kind === DASHBOARD_VIEW)) {
+        views.push({ id: DASHBOARD_VIEW, label: t('nav.dashboard'), kind: DASHBOARD_VIEW, scope: 'project' });
+      }
+      return views;
+    },
+    ws, booted, env, plugins, identity: deviceIdentity(env.memory), registry, notifier, ui, t, projectEntity, packIds: parts.packIds,
+    grids: createGridHub(),
     ctx(extra = {}) {
       const state = ui.get();
       const route = state.route;
@@ -112,7 +205,10 @@ export function createApp(parts: AppParts): App {
         (item.kind === 'command' && !item.enabled ? { ...item, reason: lockedReason(item.id) ?? item.reason } : item));
     },
     async run(id, extra) {
-      const result = await registry.run(id, app.ctx(extra));
+      // A gesture that cannot be undone says so, and waits for a yes, before it runs (architecture § 8 bis A).
+      const result = await registry.run(id, app.ctx(extra), (warning) => notifier.confirm(warning, {
+        title: t('history.irreversibleTitle'), level: 'warning', destructive: true, yes: t('history.irreversibleYes'), no: t('kit.cancel'),
+      }));
       if (result.ok) return true;
       const text = app.say(result.refusal);
       // A greyed command that is run anyway (shortcut) says why in one line.
@@ -150,7 +246,7 @@ export function createApp(parts: AppParts): App {
       return route.page === 'project' ? route.projectId : undefined;
     },
     projectViews() {
-      return pack().views.filter((view) => (view.scope ?? 'project') === 'project').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      return arrangeTabs(app.allProjectViews(), prefs.tabs());
     },
     refs(def, field, record) {
       const container = containerField(def, projectEntity);
@@ -163,6 +259,7 @@ export function createApp(parts: AppParts): App {
     },
     reload: parts.reload,
     startOver: parts.startOver,
+    restore: parts.restore,
     setReadOnly(reason) {
       ws.store.setReadOnly(reason);
       for (const listener of Array.from(refreshListeners)) listener();

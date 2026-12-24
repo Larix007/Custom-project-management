@@ -1,10 +1,11 @@
 // The Tracker pack loaded by the kernel: checked, seeded into an empty store,
 // updated, and used to create records.
 import { describe, expect, it } from 'vitest';
-import { openWorkspace, packProblems } from '../../src/core/config';
-import type { ConfigPack } from '../../src/core/model/pack';
-import { effective } from '../../src/core/store';
-import { MemoryAdapter } from '../../src/core/storage';
+import { packProblems } from '../../src/domain/config/effective-pack';
+import type { ConfigPack } from '../../src/domain/model/pack';
+import { effective } from '../../src/domain/data/effective';
+import { MemoryAdapter } from '../../src/infrastructure/storage/adapters';
+import { openWorkspace } from '../support/workspace';
 import { pack, seed } from './tracker-helpers';
 
 let tick = 0;

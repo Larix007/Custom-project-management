@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { choiceLabel, filterChoices, stepIndex } from '../../../src/ui/kit/choices';
+import { choiceLabel, filterChoices, requiredName, stepIndex } from '../../../src/ui/kit/choices';
+import { KIT_TEXTS } from '../../../src/ui/kit/texts';
 import { boundedLines, messageChannel, noteText } from '../../../src/ui/kit/notify-rules';
 import { placePanel } from '../../../src/ui/kit/place';
 
@@ -48,6 +49,18 @@ describe('choices', () => {
     expect(stepIndex(3, 0, -1)).toBe(2);
     expect(stepIndex(3, -1, 1)).toBe(0);
     expect(stepIndex(0, 0, 1)).toBe(-1);
+  });
+});
+
+describe('a control that must be filled', () => {
+  it('says so in the name assistive technologies read: the star of the label is only seen', () => {
+    const t = (key: string): string => KIT_TEXTS.fr[key] ?? key;
+    expect(requiredName('Statut', true, t)).toBe('Statut (obligatoire)');
+    expect(requiredName('Status', true, (key) => KIT_TEXTS.en[key] ?? key)).toBe('Status (required)');
+    // A control that may stay empty, or that has no name of its own, is left as it is
+    expect(requiredName('Statut', false, t)).toBe('Statut');
+    expect(requiredName('Statut', undefined, t)).toBe('Statut');
+    expect(requiredName(undefined, true, t)).toBeUndefined();
   });
 });
 

@@ -5,6 +5,9 @@
 //   node tools/parity.mjs extract   inventory -> matrix (merge, never deletes a row)
 //   node tools/parity.mjs check     every id cited in src/** or tests/** exists in the matrix
 //   node tools/parity.mjs mark      statuses, modules and tests from the citations
+//   node tools/parity.mjs set <status> <ids> [--note <text>]
+//                                   a decision written by hand: the status (and the note) of the
+//                                   ids given, "R-APP-20..27,F-SMX-37" (a range is expanded)
 //
 // Plain Node, no dependency. `--root <dir>` points at another project root (used by tests).
 
@@ -322,6 +325,48 @@ export function runCheck(root, log = console.log) {
   return 1;
 }
 
+/** "R-APP-20..27, F-SMX-37" as the list of ids it names, each once, in the order written. */
+export function expandIds(text) {
+  const ids = [];
+  for (const citation of findCitations(String(text).replace(/[,;]/g, ' '))) {
+    if (!ids.includes(citation.key)) ids.push(citation.key);
+  }
+  return ids;
+}
+
+/**
+ * Writes a status decided by hand, and its note when one is given, on the rows of these ids
+ * (mutates the rows). Nothing is written when the status or one of the ids is unknown.
+ */
+export function applySet(rows, ids, status, note) {
+  const byKey = new Map(rows.map((row) => [idKey(row.id), row]));
+  const unknown = ids.filter((id) => !byKey.has(idKey(id)));
+  const result = { changed: [], unchanged: [], unknown, badStatus: !STATUSES.includes(status) };
+  if (result.badStatus || unknown.length > 0) return result;
+  for (const id of ids) {
+    const row = byKey.get(idKey(id));
+    const nextNote = note === undefined ? row.note : note;
+    if (row.status === status && row.note === nextNote) { result.unchanged.push(row.id); continue; }
+    row.status = status;
+    row.note = nextNote;
+    result.changed.push(row.id);
+  }
+  return result;
+}
+
+export function runSet(root, { ids, status, note }, log = console.log) {
+  const rows = readMatrix(root);
+  if (!rows) { log(`${MATRIX_PATH} is missing: run "node tools/parity.mjs extract" first.`); return 1; }
+  if (ids.length === 0) { log('ERROR: no id given.'); return 1; }
+  const result = applySet(rows, ids, status, note);
+  if (result.badStatus) { log(`ERROR: unknown status "${status}". Known: ${STATUSES.join(', ')}.`); return 1; }
+  if (result.unknown.length > 0) { listIds(log, 'ERROR: ids absent from the matrix, nothing written', result.unknown); return 1; }
+  writeMatrix(root, rows);
+  listIds(log, `Now "${status}"`, result.changed);
+  listIds(log, 'Already so', result.unchanged);
+  return 0;
+}
+
 export function runMark(root, log = console.log) {
   const rows = readMatrix(root);
   if (!rows) { log(`${MATRIX_PATH} is missing: run "node tools/parity.mjs extract" first.`); return 1; }
@@ -342,10 +387,20 @@ function main(argv) {
   const rootAt = args.indexOf('--root');
   const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const root = rootAt >= 0 && args[rootAt + 1] ? path.resolve(args[rootAt + 1]) : defaultRoot;
+  if (args[0] === 'set') {
+    const noteAt = args.indexOf('--note');
+    const flagged = new Set([rootAt, rootAt + 1, noteAt, noteAt + 1].filter((index) => index > 0));
+    const plain = args.slice(1).filter((_, index) => !flagged.has(index + 1));
+    if (plain.length < 2) {
+      console.error('Usage: node tools/parity.mjs set <status> <ids> [--note <text>] [--root <dir>]');
+      return 2;
+    }
+    return runSet(root, { status: plain[0], ids: expandIds(plain.slice(1).join(' ')), note: noteAt >= 0 ? args[noteAt + 1] ?? '' : undefined });
+  }
   const modes = { extract: runExtract, check: runCheck, mark: runMark };
   const run = modes[args[0]];
   if (!run) {
-    console.error('Usage: node tools/parity.mjs <extract|check|mark> [--root <dir>]');
+    console.error('Usage: node tools/parity.mjs <extract|check|mark|set> [--root <dir>]');
     return 2;
   }
   return run(root);

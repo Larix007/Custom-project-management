@@ -1,7 +1,7 @@
 // Every text the interface asks for exists in both languages: a missing key
 // would show its own name on screen.
 import { describe, expect, it } from 'vitest';
-import { DICTIONARIES, type Locale } from '../../src/core/i18n';
+import { DICTIONARIES, type Locale } from '../../src/application/i18n/i18n';
 import { GENERIC_PACK } from '../../src/packs/generic';
 import { KIT_TEXTS } from '../../src/ui/kit/texts';
 import { SHELL_TEXTS } from '../../src/ui/shell/texts';

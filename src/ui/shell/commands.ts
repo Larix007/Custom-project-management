@@ -1,31 +1,42 @@
 // The commands of the shell: navigation, the palette, undo and redo, the
 // workspace file, the theme. Menus, shortcuts and the palette read them from
 // the registry (architecture § 5.3).
-import { undoCommands, type Command } from '../../core/commands';
+import { undoCommands } from '../../application/history/commands';
+import { lastUserGesture } from '../../application/history/panel';
+import type { Command } from '../../application/commands';
 import type { App } from './app-model';
-import { downloadText, exportWorkspace, pickTextFile, readWorkspaceFile, replaceWorkspace, themeMemory } from './bootstrap';
+import { importOverWorkspace, removeRestorePoint, takeRestorePoint } from '../../application/workspace/restore-points';
+import { exportWorkspace, readWorkspaceFile, themeMemory } from '../../application/workspace/session';
+import { PREFS } from '../../domain/model/preferences';
 
 export function applyTheme(theme: 'light' | 'dark'): void {
   document.documentElement.dataset.theme = theme;
 }
 
 export function shellCommands(app: App): Command[] {
-  const { t, ws, notifier } = app;
+  const { t, ws, notifier, env } = app;
   const store = ws.store;
   const top = (stack: { label: string }[]): string | undefined => stack[stack.length - 1]?.label;
 
   // The kernel's undo and redo, said in the language of the interface (R-APP-22).
+  // Ctrl+Z undoes the last gesture of the user; the application's own entries are undone from the panel.
   const [undo, redo] = undoCommands() as [Command, Command];
+  const redoIt = (): void => {
+    const label = top(store.redoStack());
+    const result = store.redo();
+    if (!result.ok) void notifier.inform(app.say(result.refusal), { level: 'warning' });
+    else notifier.note(t('redo.done', { label: label ?? '' }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
+  };
   const history: Command[] = [
     {
       ...undo,
       label: () => {
-        const label = top(store.undoStack());
+        const label = lastUserGesture(store.undoStack())?.label;
         return label ? t('undo.label', { label }) : t('shell.undo');
       },
-      enabled: () => (store.undoStack().length > 0 ? true : t('undo.nothing')),
+      enabled: () => (lastUserGesture(store.undoStack()) ? true : t('undo.nothing')),
       run() {
-        const label = top(store.undoStack());
+        const label = lastUserGesture(store.undoStack())?.label;
         const result = store.undo();
         if (!result.ok) void notifier.inform(app.say(result.refusal), { level: 'warning' });
         else notifier.note(t('undo.done', { label: label ?? '' }), { action: { label: t('shell.redo'), run: () => void app.run('core.redo') } });
@@ -38,16 +49,44 @@ export function shellCommands(app: App): Command[] {
         return label ? t('redo.label', { label }) : t('shell.redo');
       },
       enabled: () => (store.redoStack().length > 0 ? true : t('redo.nothing')),
-      run() {
-        const label = top(store.redoStack());
-        const result = store.redo();
-        if (!result.ok) void notifier.inform(app.say(result.refusal), { level: 'warning' });
-        else notifier.note(t('redo.done', { label: label ?? '' }));
+      run: redoIt,
+    },
+    // The other key of redo; the menus and the palette offer one "Redo" only.
+    {
+      id: 'core.redoAlt', label: () => t('shell.redo'), writes: true, shortcut: 'Ctrl+Shift+Z', group: 'edit', hidden: true,
+      enabled: () => (store.redoStack().length > 0 ? true : t('redo.nothing')),
+      run: redoIt,
+    },
+    {
+      id: 'history.open', label: () => t('history.open'), writes: false, shortcut: 'Ctrl+Shift+H', group: 'edit',
+      run: () => app.ui.set({ history: !app.ui.get().history }),
+    },
+    {
+      id: 'history.takePoint', label: () => t('history.pointTake'), writes: false, group: 'workspace',
+      async run() {
+        await takeRestorePoint(env, ws, 'manual');
+        notifier.note(t('history.pointTaken'));
+      },
+    },
+    {
+      // The one gesture that cannot be undone: it destroys a copy kept outside the workspace, and says so first.
+      id: 'history.erasePoint', label: () => t('history.pointDelete'), writes: false, undoable: false, group: 'workspace', hidden: true,
+      irreversible: () => t('history.pointDeleteWarning'),
+      async run(ctx) {
+        const point = ctx.args?.point;
+        if (typeof point !== 'string') return;
+        await removeRestorePoint(env, point);
+        notifier.note(t('history.pointErased'));
       },
     },
   ];
 
   const projectDef = () => store.entityDef(app.projectEntity);
+  const undoImport = async (pointId: string): Promise<void> => {
+    const problem = await app.restore(pointId);
+    if (problem) void notifier.inform(problem, { level: 'warning' });
+    else notifier.note(t('history.pointRestored'));
+  };
 
   return [
     ...history,
@@ -68,17 +107,17 @@ export function shellCommands(app: App): Command[] {
       async run() {
         await ws.persistence?.flush();
         const name = ws.settings.getText('organisation', '') || t('app.name');
-        const file = exportWorkspace(ws, name);
-        downloadText(file.fileName, file.text);
+        const file = exportWorkspace(env, ws, name);
+        env.files.saveText(file.fileName, file.text);
         notifier.note(t('shell.exported', { file: file.fileName }));
       },
     },
     {
-      id: 'workspace.import', label: () => t('shell.import'), writes: true, undoable: false, group: 'workspace',
+      id: 'workspace.import', label: () => t('shell.import'), writes: true, group: 'workspace',
       async run() {
-        const file = await pickTextFile('.json,application/json');
+        const file = await env.files.pickText('.json,application/json');
         if (!file) return;
-        const read = readWorkspaceFile(file.text);
+        const read = readWorkspaceFile(env, file.text);
         if (!read.ok) {
           void notifier.inform(t('shell.importUnreadable', { file: file.name, problem: app.say(read.refusal) }), { level: 'error' });
           return;
@@ -92,17 +131,19 @@ export function shellCommands(app: App): Command[] {
         const records = Object.values(read.value.tables).reduce((sum, rows) => sum + rows.length, 0);
         const yes = await notifier.confirm(
           t('shell.importConfirm', { file: file.name, count: records, day: read.value.savedOn.slice(0, 10) }),
-          { title: t('shell.import'), destructive: true, yes: t('shell.importYes'), no: t('kit.cancel') },
+          { title: t('shell.import'), yes: t('shell.importYes'), no: t('kit.cancel') },
         );
         if (!yes) return;
-        await replaceWorkspace(app.booted, read.value);
+        // The workspace replaced is set aside first: the import is undone by restoring it.
+        const point = await importOverWorkspace(env, app.booted, read.value);
         await app.reload();
+        notifier.note(t('history.imported'), { duration: 15000, action: { label: t('shell.undo'), run: () => void undoImport(point.id) } });
       },
     },
     {
-      id: 'workspace.new', label: () => t('shell.new'), writes: false, undoable: false, group: 'workspace',
+      id: 'workspace.new', label: () => t('shell.new'), writes: false, group: 'workspace',
       async run() {
-        const yes = await notifier.confirm(t('shell.newConfirm'), { title: t('shell.new'), destructive: true, yes: t('shell.newYes'), no: t('kit.cancel') });
+        const yes = await notifier.confirm(t('shell.newConfirm'), { title: t('shell.new'), yes: t('shell.newYes'), no: t('kit.cancel') });
         if (yes) await app.startOver();
       },
     },
@@ -110,7 +151,10 @@ export function shellCommands(app: App): Command[] {
       id: 'shell.theme', label: () => t(app.ui.get().theme === 'dark' ? 'shell.themeLight' : 'shell.themeDark'), writes: false, group: 'shell',
       run() {
         const theme = app.ui.get().theme === 'dark' ? 'light' : 'dark';
-        themeMemory.set(theme);
+        // The theme is a preference of the user: stored with his profile, and followed by the interface.
+        if (app.ws.settings.set(PREFS.theme, theme).ok) return;
+        // A workspace that cannot be written: the theme is kept by the device only.
+        themeMemory(env.memory).set(theme);
         applyTheme(theme);
         app.ui.set({ theme });
       },

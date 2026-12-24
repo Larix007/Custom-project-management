@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { openWorkspace, packProblems } from '../../../src/core/config';
-import { createRecord, createRecords, deleteRecords, listPolicy, selfParentField, sortFieldOf, treeRows } from '../../../src/core/records';
-import { MemoryAdapter } from '../../../src/core/storage';
+import { packProblems } from '../../../src/domain/config/effective-pack';
+import { createRecord, createRecords, deleteRecords } from '../../../src/application/records/actions';
+import { listPolicy, selfParentField, sortFieldOf, treeRows } from '../../../src/domain/records';
+import { MemoryAdapter } from '../../../src/infrastructure/storage/adapters';
 import { demoRecords, GENERIC_PACK } from '../../../src/packs/generic';
+import { openWorkspace } from '../../support/workspace';
 
 async function open(adapter = new MemoryAdapter()) {
   return openWorkspace({ pack: GENERIC_PACK, adapter, user: () => 'alex', debounceMs: 0, clock: () => '2026-12-24T10:00:00Z' });

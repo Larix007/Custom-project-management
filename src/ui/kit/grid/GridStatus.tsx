@@ -1,62 +1,78 @@
-// The status bar of the grid: how many rows are shown, what is selected,
-// the total of the selected numbers, and the keyboard hints.
+// The status bar of the grid: how many rows are shown, what is selected, the
+// figures of the selected cells (sum, average, count, min, max), and the
+// tools of the grid (find, columns, export).
 import type { JSX } from 'preact';
-import type { FieldKind } from '../../../core/model/schema';
-import { formatCents } from '../../../core/util/money';
-import { numberText } from '../../../core/util/numbers';
-import { useT } from '../context';
-import { totalsOf } from './layout';
-import { selectedCells, selectedRows, type Bounds, type Selection } from './selection';
+import type { MenuItem } from '../../../application/commands';
+import { Button } from '../Button';
+import { MenuButton } from '../Menu';
+import { aggregateText, AGGREGATE_KINDS, pickAggregate } from './aggregate';
+import type { GridRuntime } from './runtime';
+import { selectedRows } from './selection';
+import type { ExportFormat } from './types';
+import type { SelectionTotals } from './use-aggregates';
 
-export interface GridStatusProps {
-  shown: number;
+export interface GridStatusProps<R> {
+  rt: GridRuntime<R>;
   total: number;
-  filtered: boolean;
-  selection: Selection;
-  bounds: Bounds;
-  valueAt(row: number, col: number): unknown;
-  kindAt(col: number): FieldKind;
-  editable: boolean;
+  /** Data rows shown (group headers aside). */
+  shown: number;
+  totals: SelectionTotals | null;
+  pending: boolean;
   onClearFilters(): void;
+  onColumns(anchor: Element): void;
+  onExport?(format: ExportFormat): void;
 }
 
-/** Above this number of selected cells the totals are not computed at each move. */
-const MAX_TOTALLED_CELLS = 20000;
-
-export function GridStatus(props: GridStatusProps): JSX.Element {
-  const t = useT();
-  const rowCount = selectedRows(props.selection).length;
-  const cells = selectedCells(props.selection, props.bounds);
-  let totals: JSX.Element | null = null;
-  if (cells.length > 1 && cells.length <= MAX_TOTALLED_CELLS) {
-    const numeric = cells.filter((cell) => {
-      const kind = props.kindAt(cell.col);
-      return kind === 'integer' || kind === 'number' || kind === 'money' || kind === 'percent';
-    });
-    const kinds = new Set(numeric.map((cell) => props.kindAt(cell.col)));
-    const sums = totalsOf(numeric.map((cell) => props.valueAt(cell.row, cell.col)));
-    // A sum only means something over cells of one kind (amounts with amounts).
-    if (sums.numbers > 1 && kinds.size === 1) {
-      const money = kinds.has('money');
-      const write = (value: number): string => (money ? formatCents(Math.round(value), { group: ' ' }) : numberText(Math.round(value * 100) / 100));
-      totals = (
-        <>
-          <span>{t('grid.sum', { value: write(sums.sum) })}</span>
-          <span>{t('grid.average', { value: write(sums.sum / sums.numbers) })}</span>
-          <span>{t('grid.count', { value: sums.numbers })}</span>
-        </>
+export function GridStatus<R>(props: GridStatusProps<R>): JSX.Element {
+  const { rt, totals } = props;
+  const { t, model } = rt;
+  const rowCount = rt.hasSelection ? selectedRows(rt.selection).length : 0;
+  const figures: JSX.Element[] = [];
+  if (totals && totals.cells > 1) {
+    const { aggregates, kind } = totals;
+    for (const aggregate of AGGREGATE_KINDS) {
+      // Sum, average, min and max need numbers of one kind; the count is of the cells that hold something.
+      if (aggregate !== 'count' && (kind === null || aggregates.numbers < 1)) continue;
+      const value = pickAggregate(aggregates, aggregate);
+      if (value === null) continue;
+      figures.push(
+        <span key={aggregate} data-testid={`grid-agg-${aggregate}`}>
+          {t(`grid.agg.${aggregate}`)} <strong>{aggregateText(value, kind ?? 'number', aggregate)}</strong>
+        </span>,
       );
     }
   }
+  const exportItems = (): MenuItem[] => [
+    { kind: 'command', id: 'xlsx', label: t('grid.export.xlsx'), enabled: true },
+    { kind: 'command', id: 'csv', label: t('grid.export.csv'), enabled: true },
+  ];
   return (
-    <div class="grid__status">
+    <div class="grid__status" data-grid-ignore="">
       <span data-testid="grid-count">
-        {props.filtered || props.shown !== props.total ? t('grid.rowsOf', { shown: props.shown, total: props.total }) : t('grid.rows', { shown: props.shown })}
+        {model.filtered || props.shown !== props.total ? t('grid.rowsOf', { shown: props.shown, total: props.total, count: props.total }) : t('grid.rows', { shown: props.shown, count: props.shown })}
       </span>
-      {props.filtered ? <button type="button" class="btn btn--ghost btn--sm" onClick={props.onClearFilters}>{t('grid.clearFilters')}</button> : null}
-      {rowCount > 1 ? <span>{t('grid.selected', { count: rowCount })}</span> : null}
-      {totals}
-      {props.editable ? <span class="grid__status-hint">{t('grid.hint')}</span> : null}
+      {model.filtered ? <button type="button" class="btn btn--ghost btn--sm" data-testid="grid-clear-filters" onClick={props.onClearFilters}>{t('grid.clearFilters')}</button> : null}
+      {rowCount > 1 ? <span data-testid="grid-selected">{t('grid.selected', { count: rowCount })}</span> : null}
+      <span class="grid__status-figures" data-testid="grid-aggregates" aria-live="off">
+        {props.pending ? <span>{t('grid.agg.pending')}</span> : figures}
+      </span>
+      <span class="grid__status-tools">
+        {model.features.find ? (
+          <Button size="sm" variant="ghost" icon="search" title={t('grid.find.open')} aria-label={t('grid.find.open')} data-testid="grid-find-open" onClick={() => rt.openFind()} />
+        ) : null}
+        {model.features.columns ? (
+          <Button
+            size="sm" variant="ghost" icon="settings" title={t('grid.columns.open')} aria-label={t('grid.columns.open')} aria-haspopup="dialog"
+            data-testid="grid-columns-open" onClick={(event) => props.onColumns(event.currentTarget)}
+          />
+        ) : null}
+        {props.onExport ? (
+          <MenuButton
+            items={exportItems} onRun={(id) => props.onExport?.(id as ExportFormat)} label={t('grid.export.open')} icon="download" variant="ghost"
+            size="sm" testId="grid-export"
+          />
+        ) : null}
+      </span>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // The catalogue and the templates: activity types, stages, Milestone Templates,
 // Phase Templates (inventory 02 § 4.3, § 4.8; inventory 09).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import { bool, codeId, int, list, memo, num, ref, refBy, refs, sys, text, yesNo } from '../fields';
 import { table } from './shared';
 

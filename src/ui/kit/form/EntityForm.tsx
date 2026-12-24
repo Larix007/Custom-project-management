@@ -4,14 +4,14 @@
 // a refusal, the key locked in edit mode, the same layout in read-only.
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Rec } from '../../../core/model/records';
-import type { EntityDef, FieldDef } from '../../../core/model/schema';
-import type { ListService } from '../../../core/model/services';
-import { formatValue, type RefOption } from '../../../core/records/entry';
-import type { DraftProblem } from '../../../core/records/validate';
-import { isEmptyValue } from '../../../core/store/values';
+import type { Rec } from '../../../domain/model/records';
+import type { EntityDef, FieldDef } from '../../../domain/model/schema';
+import type { ListService } from '../../../application/ports/services';
+import { formatValue, type EntryContext, type RefOption } from '../../../domain/records/entry';
+import type { DraftProblem } from '../../../domain/records/validate';
+import { isEmptyValue } from '../../../domain/data/values';
 import { Button } from '../Button';
-import { useT } from '../context';
+import { useFormats, useT } from '../context';
 import { describedBy, Field } from '../Field';
 import { Icon } from '../icons';
 import { ColorSwatch } from '../inputs';
@@ -33,6 +33,8 @@ export interface EntityFormProps {
   refs(field: FieldDef): RefOption[];
   /** The label of a record a field holds, even deleted or inactive. */
   refLabel?(field: FieldDef, id: string): string;
+  /** The plug-in of a kind of field, when one is registered for it. */
+  kinds?: EntryContext['kinds'];
   layout?: FormLayoutOptions;
   /** The label of a group of fields; the key itself by default. */
   groupLabel?(key: string): string;
@@ -55,9 +57,10 @@ const WIDE_KINDS = new Set(['longtext', 'multilist', 'multiref']);
 
 export function EntityForm(props: EntityFormProps): JSX.Element {
   const t = useT();
+  const formats = useFormats();
   const { def, mode, record, lists } = props;
   const prefix = props.idPrefix ?? `form-${def.key}`;
-  const start = useMemo(() => initialDraft(def, record, props.preset), [def, record?.id, record?._v, mode]);
+  const start = useMemo(() => initialDraft(def, record, props.preset, props.kinds), [def, record?.id, record?._v, mode]);
   const [draft, setDraft] = useState<Draft>(start);
   const [problems, setProblems] = useState<DraftProblem[]>([]);
   const summary = useRef<HTMLDivElement>(null);
@@ -88,7 +91,9 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
 
   const submit = (): void => {
     if (mode === 'view') return;
-    const submission = submitDraft(def, draft, { mode, before: record, lists, refs: props.refs, layout: props.layout, preset: props.preset });
+    const submission = submitDraft(def, draft, {
+      mode, before: record, lists, refs: props.refs, kinds: props.kinds, monthFirst: formats.monthFirst, layout: props.layout, preset: props.preset,
+    });
     const refused = submission.ok ? props.onSubmit(submission.values) ?? [] : submission.problems;
     setProblems(refused);
     // The list of errors takes the focus so that it is read, and seen, at once.
@@ -101,7 +106,7 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
     const text = formatValue(field, value, { lists, refs: (f) => {
       const ids = Array.isArray(value) ? value.map(String) : [String(value)];
       return ids.map((id) => ({ id, label: refText(f, id) }));
-    }, group: ' ', yes: t('kit.yes'), no: t('kit.no') });
+    }, kinds: props.kinds, group: formats.group, decimal: formats.decimal, date: formats.date, yes: t('kit.yes'), no: t('kit.no') });
     if (field.kind === 'list') {
       const color = lists.values(field.list ?? '').find((item) => item.value === value)?.color;
       return <div class="form__value"><Pill label={text} color={color} /></div>;
@@ -159,7 +164,7 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
                 >
                   {locked ? readOnlyValue(field) : (
                     <FieldControl
-                      id={id} field={field} entry={draft[field.key]} choices={choicesOf(field)} invalid={error !== undefined}
+                      id={id} field={field} entry={draft[field.key]} choices={choicesOf(field)} invalid={error !== undefined} required={field.required === true && mode !== 'view'}
                       describedBy={describedBy(id, { help: field.help, error })} autoFocus={autoFocus}
                       yes={t('kit.yes')} no={t('kit.no')}
                       onEntry={(entry) => setDraft((current) => ({ ...current, [field.key]: entry }))}

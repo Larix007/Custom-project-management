@@ -3,7 +3,7 @@
 // (R-CFG-46, R-APP-68).
 import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { filterChoices, stepIndex, type Choice } from './choices';
+import { filterChoices, requiredName, stepIndex, type Choice } from './choices';
 import { useT } from './context';
 import { Icon } from './icons';
 import { Popover } from './Popover';
@@ -105,6 +105,8 @@ interface SelectBase {
   placeholder?: string;
   disabled?: boolean;
   invalid?: boolean;
+  /** A choice must be made: added to the name read by assistive technologies. */
+  required?: boolean;
   label: string;
   describedBy?: string;
   /** Forces the search box on or off; by default it appears from SEARCH_FROM choices. */
@@ -117,7 +119,8 @@ export interface SelectProps extends SelectBase {
   clearable?: boolean;
 }
 
-export function Select({ id, choices, value, onChange, placeholder, disabled, invalid, label, describedBy, searchable, clearable }: SelectProps): JSX.Element {
+export function Select({ id, choices, value, onChange, placeholder, disabled, invalid, required, label, describedBy, searchable, clearable }: SelectProps): JSX.Element {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const current = choices.find((choice) => choice.value === value);
@@ -129,7 +132,7 @@ export function Select({ id, choices, value, onChange, placeholder, disabled, in
     <div class="select">
       <button
         ref={button} id={id} type="button" class="select__button" aria-haspopup="listbox" aria-expanded={open ? 'true' : 'false'}
-        aria-label={label} aria-describedby={describedBy} aria-invalid={invalid ? 'true' : undefined}
+        aria-label={requiredName(label, required, t)} aria-describedby={describedBy} aria-invalid={invalid ? 'true' : undefined}
         aria-disabled={disabled ? 'true' : undefined} data-value={value ?? ''}
         onClick={() => !disabled && setOpen(!open)}
         onKeyDown={(event) => {
@@ -168,7 +171,8 @@ export interface MultiSelectProps extends SelectBase {
   onChange(value: string[]): void;
 }
 
-export function MultiSelect({ id, choices, value, onChange, placeholder, disabled, invalid, label, describedBy, searchable }: MultiSelectProps): JSX.Element {
+export function MultiSelect({ id, choices, value, onChange, placeholder, disabled, invalid, required, label, describedBy, searchable }: MultiSelectProps): JSX.Element {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const close = (): void => {
@@ -179,7 +183,7 @@ export function MultiSelect({ id, choices, value, onChange, placeholder, disable
     <div class="select">
       <button
         ref={button} id={id} type="button" class="select__button select__button--multi" aria-haspopup="listbox"
-        aria-expanded={open ? 'true' : 'false'} aria-label={label} aria-describedby={describedBy}
+        aria-expanded={open ? 'true' : 'false'} aria-label={requiredName(label, required, t)} aria-describedby={describedBy}
         aria-invalid={invalid ? 'true' : undefined} aria-disabled={disabled ? 'true' : undefined}
         onClick={() => !disabled && setOpen(!open)}
       >

@@ -3,9 +3,9 @@
 // tolerant readings of core/util (R-SCH-21, R-SCH-85, C-APP-62).
 import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { useRef } from 'preact/hooks';
-import { parseColor } from '../../core/records/entry';
-import { parseDateEntry } from '../../core/util/dates';
-import { formatCents, parseMoney } from '../../core/util/money';
+import { parseColor } from '../../domain/records/entry';
+import { parseDateEntry } from '../../domain/util/dates';
+import { formatCents, parseMoney } from '../../domain/util/money';
 import { useT } from './context';
 import { Icon } from './icons';
 
@@ -17,6 +17,8 @@ export interface EntryInputProps {
   placeholder?: string;
   readOnly?: boolean;
   invalid?: boolean;
+  /** The field must be filled: said to assistive technologies (the star of the label is only seen). */
+  required?: boolean;
   autoFocus?: boolean;
   label?: string;
   describedBy?: string;
@@ -36,7 +38,7 @@ export function focusOnMount(element: HTMLElement | null): void {
 function common(props: EntryInputProps) {
   return {
     id: props.id, name: props.name, value: props.value, placeholder: props.placeholder, readOnly: props.readOnly,
-    'aria-invalid': props.invalid ? ('true' as const) : undefined, 'aria-label': props.label,
+    'aria-invalid': props.invalid ? ('true' as const) : undefined, 'aria-required': props.required ? ('true' as const) : undefined, 'aria-label': props.label,
     'aria-describedby': props.describedBy, ref: props.autoFocus ? focusOnMount : undefined, autocomplete: 'off', spellcheck: false,
     onKeyDown: props.onKeyDown,
   };

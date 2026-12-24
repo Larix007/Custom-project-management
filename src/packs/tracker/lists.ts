@@ -4,7 +4,7 @@
 // (entry types, budget types, expense categories, PO statuses), Dom_Forecast
 // (spread modes), Doc_Rules (document scopes, statuses, phases, quote states),
 // Dom_EceRules (cost categories), Dom_Views, Dom_GanttBar, Dom_ViewFilters.
-import type { ListDef, ListValueDef, SemanticRole } from '../../core/model/schema';
+import type { ListDef, ListValueDef, SemanticRole } from '../../domain/model/schema';
 
 const v = (value: string, roles?: SemanticRole[], more?: Partial<ListValueDef>): ListValueDef => ({
   value,

@@ -38,6 +38,8 @@
   --row-height: 34px;
   color-scheme: light;
 }
+:root[data-density="compact"] { --control-height: 26px; --row-height: 28px; --font-size: 12.5px; }
+:root[data-density="comfortable"] { --control-height: 34px; --row-height: 42px; }
 :root[data-theme="dark"] {
   --ink: #ecedef;
   --text-2: #c3c7ce;

@@ -2,19 +2,19 @@
 // views and the view shown. Views come from the pack; each kind of view is
 // drawn by the component registered for it.
 import type { JSX } from 'preact';
-import { recordTitle } from '../../core/records';
-import { Button } from '../kit/Button';
+import { isFavourite, isPinned } from '../../domain/personal';
+import { recordTitle } from '../../domain/records';
+import { Button, IconButton } from '../kit/Button';
 import { EmptyState } from '../kit/EmptyState';
 import { Pill } from '../kit/Pill';
 import { Tabs } from '../kit/Tabs';
 import { useApp, useDataVersion } from './app-context';
 import type { Route } from './routing';
-import type { Slots } from './slots';
 
-export function ProjectPage({ route, slots }: { route: Extract<Route, { page: 'project' }>; slots: Slots }): JSX.Element {
+export function ProjectPage({ route }: { route: Extract<Route, { page: 'project' }> }): JSX.Element {
   const app = useApp();
   useDataVersion();
-  const { ws, t } = app;
+  const { ws, t, plugins } = app;
   const def = ws.store.entityDef(app.projectEntity);
   const project = def ? ws.store.table(def.key).get(route.projectId) : undefined;
   if (!def || !project || ws.store.isHidden(def.key, project.id)) {
@@ -25,9 +25,17 @@ export function ProjectPage({ route, slots }: { route: Extract<Route, { page: 'p
     );
   }
   const views = app.projectViews();
+  // The favourites of the user in use: one click from his dashboard.
+  const prefs = app.personal.prefs;
+  const favourites = prefs.favourites();
+  const favourite = isFavourite(favourites, def.key, project.id);
+  const pinned = isPinned(favourites, def.key, project.id);
+  const locked = ws.store.readOnly().on;
+  const said = (result: { ok: boolean; refusal?: { code: string; message: string; params?: Record<string, unknown> } }): void => {
+    if (!result.ok && result.refusal) app.notifier.note(app.say(result.refusal), { level: 'warning' });
+  };
   const view = views.find((candidate) => candidate.id === route.viewId) ?? views[0];
-  const View = view ? slots.viewKinds.get(view.kind) : undefined;
-  const Lifecycle = slots.lifecycle;
+  const View = view ? plugins.views.get(view.kind) : undefined;
   const statusField = def.fields.find((field) => field.kind === 'list' && field.key === 'status');
   const status = statusField ? ws.lists.values(statusField.list ?? '').find((value) => value.value === project[statusField.key]) : undefined;
   const code = (def.businessKey ?? []).map((key) => project[key]).filter((part) => typeof part === 'string' && part.length > 0).join(' · ');
@@ -39,11 +47,19 @@ export function ProjectPage({ route, slots }: { route: Extract<Route, { page: 'p
           <h1 class="page__title" data-testid="project-title">{recordTitle(def, project)}</h1>
         </div>
         {status ? <Pill label={status.label ?? status.value} color={status.color} /> : null}
+        <IconButton
+          icon="star" pressed={favourite} label={t(favourite ? 'favourite.remove' : 'favourite.add')} disabled={locked}
+          onClick={() => said(prefs.toggleFavourite(def.key, project.id))} data-testid="project-favourite"
+        />
+        <IconButton
+          icon="pin" pressed={pinned} label={t(pinned ? 'favourite.unpin' : 'favourite.pin')} disabled={locked}
+          onClick={() => said(prefs.togglePinned(def.key, project.id))} data-testid="project-pin"
+        />
         <Button icon="edit" onClick={() => app.openRecord(def.key, project.id)} data-testid="project-edit">
           {t(ws.store.readOnly().on ? 'records.open' : 'records.edit')}
         </Button>
       </header>
-      {Lifecycle ? <Lifecycle projectId={project.id} /> : null}
+      {plugins.projectStrips.entries().map(([id, Strip]) => <Strip key={id} projectId={project.id} />)}
       {views.length > 0 ? (
         <Tabs
           tabs={views.map((candidate) => ({ id: candidate.id, label: candidate.label }))} active={view?.id ?? ''} label={t('shell.views')} class="page__tabs"

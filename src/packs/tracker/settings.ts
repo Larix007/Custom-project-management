@@ -11,7 +11,7 @@
 // yyyy-mm (the Tracker writes yyyy-mm-01), the alert amount in cents.
 // C-DAT-52: the Budget filters and the status month are forgotten when the
 // workspace is emptied (`forgetOnReset`). R-DAT-32: typed key-value settings.
-import type { FieldKind, SettingDef } from '../../core/model/schema';
+import type { FieldKind, SettingDef } from '../../domain/model/schema';
 
 type TrackerType = 'text' | 'number' | 'bool' | 'date';
 type More = Partial<Omit<SettingDef, 'key' | 'label' | 'kind' | 'scope' | 'help'>>;

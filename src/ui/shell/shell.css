@@ -135,3 +135,46 @@
 .firstrun__notice { background: var(--orange-tint); color: var(--orange-dark); }
 .firstrun__problem { background: var(--orange-tint); color: var(--red-dark); font-weight: 600; }
 .firstrun__foot { max-width: 620px; text-align: center; color: var(--muted); font-size: 12px; }
+
+/* The history panel and the restore points. */
+.history { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.history__filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.history__lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.history__line { border: 1px solid var(--line); border-radius: var(--radius-control-lg); padding: 8px 10px; background: var(--surface); }
+.history__line--undone { border-style: dashed; }
+.history__line--undone .history__label { color: var(--muted); text-decoration: line-through; }
+.history__summary {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 0; border: 0; background: transparent; color: var(--ink);
+  font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.history__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history__badge { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: 11px; font-weight: 600; }
+.history__badge--undone { background: var(--orange-tint); color: var(--orange-dark); }
+.history__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 2px 0 6px 22px; font-size: 12px; color: var(--muted); }
+.history__exact { font-variant-numeric: tabular-nums; }
+.history__actions { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 22px; }
+.history__detail { margin: 8px 0 2px 22px; display: flex; flex-direction: column; gap: 8px; }
+.history__record { border-top: 1px solid var(--line); padding-top: 6px; }
+.history__record-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; }
+.history__op { padding: 0 6px; border-radius: 4px; background: var(--fill); font-size: 11px; font-weight: 650; }
+.history__fields { width: 100%; margin-top: 4px; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.history__fields th, .history__fields td { padding: 3px 6px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.history__fields thead th { border-top: 0; color: var(--muted); font-weight: 600; }
+.history__fields tbody th { font-weight: 500; color: var(--text-2); }
+.history__before { color: var(--muted); }
+.history__checkpoint { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.points { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 12px; }
+.points__title { margin: 0; font-size: 15px; }
+.points__list { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.points__point { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control-lg); background: var(--surface); }
+.points__what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; text-align: left; }
+.points__problem { margin: 0; color: var(--orange-dark); }
+.firstrun .points { width: 100%; max-width: 760px; margin: 0 auto; }
+
+/* Who uses the device: the first-run profile, the profile menu of the top bar. */
+.firstrun__profile { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; width: 100%; max-width: 820px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.firstrun__name { display: flex; flex-direction: column; gap: 3px; flex: 0 1 260px; font-size: 12px; color: var(--muted); }
+.topbar__profile { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 2px; border: 1px solid transparent; border-radius: 999px; background: transparent; cursor: pointer; font-weight: 600; }
+.topbar__profile:hover { background: var(--fill); }
+.topbar__profile-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__menu { position: relative; display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }

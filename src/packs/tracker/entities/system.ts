@@ -3,7 +3,7 @@
 // keeps itself (list values, settings, metadata, log): they are declared for the
 // export contract and for reading a Tracker workbook, the application never
 // writes them.
-import type { EntityDef, FieldDef } from '../../../core/model/schema';
+import type { EntityDef, FieldDef } from '../../../domain/model/schema';
 import { code, codeId, date, int, list, memo, ref, refs, stamp, sys, text, user, yesNo } from '../fields';
 import { PROJECT_ARCHIVE, table } from './shared';
 
@@ -35,7 +35,8 @@ export const currency: EntityDef = {
 };
 
 // A named view of a Schedule sheet, shared by the team. R-DAT-94: a name unique
-// per sheet, case aside; "Standard" is reserved. Out of the undo journal (R-DAT-31).
+// per sheet, case aside; "Standard" is reserved. Journaled like any table: the Tracker kept it
+// out of its undo journal (R-DAT-31), a rule replaced here (docs/parite/remplacements.md).
 export const scheduleView: EntityDef = {
   key: 'scheduleView',
   label: 'Schedule View',
@@ -45,7 +46,7 @@ export const scheduleView: EntityDef = {
   uniques: [{ name: 'view name on the sheet', fields: ['sheet', 'name'], scope: 'all' }],
   titleField: 'name',
   removal: 'hard',
-  undo: false,
+  undo: true,
   class: 'system',
   fields: [
     sys('id', 'View ID'),
@@ -62,7 +63,7 @@ export const scheduleView: EntityDef = {
 };
 
 // A frozen version of the Schedule of a project: append only, never hidden by a
-// deletion (R-DAT-37), out of the undo journal (R-DAT-31). R-DAT-94: one version per project.
+// deletion (R-DAT-37). Journaled, unlike in the Tracker (R-DAT-31 replaced). R-DAT-94: one version per project.
 export const scheduleBaseline: EntityDef = {
   key: 'scheduleBaseline',
   label: 'Schedule Baseline',
@@ -72,7 +73,7 @@ export const scheduleBaseline: EntityDef = {
   parent: { entity: 'project', field: 'project', cascade: false },
   titleField: 'versionName',
   removal: 'hard',
-  undo: false,
+  undo: true,
   archiveScope: PROJECT_ARCHIVE,
   class: 'work',
   fields: [
@@ -102,7 +103,7 @@ export const scheduleBaselineLine: EntityDef = {
   idSpec: { kind: 'derived', parentField: 'baseline', pad: 4 },
   parent: { entity: 'scheduleBaseline', field: 'baseline' },
   removal: 'hard',
-  undo: false,
+  undo: true,
   archiveScope: PROJECT_ARCHIVE,
   class: 'work',
   fields: [
@@ -142,7 +143,7 @@ export const valueList: EntityDef = {
   ],
 };
 
-// Mirror of the kernel settings (keys Tracker_*, values as invariant text). Out of the undo journal.
+// Mirror of the kernel settings (keys Tracker_*, values as invariant text). Journaled: a setting changed is undone like any gesture.
 export const settingEntry: EntityDef = {
   key: 'settingEntry',
   label: 'Setting',
@@ -150,12 +151,12 @@ export const settingEntry: EntityDef = {
   ...table('tb_settings', '_Settings', 'code', 'Key', { mirrors: '_setting' }),
   idSpec: { kind: 'code' },
   removal: 'hard',
-  undo: false,
+  undo: true,
   class: 'system',
   fields: [codeId('Key', { normalize: 'none' }), text('value', 'Value')],
 };
 
-// Metadata of the workbook: schema_version, data_update_done, created_on… Out of the undo journal.
+// Metadata of the workbook: schema_version, data_update_done, created_on… Technical counters, not gestures: out of the undo journal.
 export const metaEntry: EntityDef = {
   key: 'metaEntry',
   label: 'Metadata',
@@ -168,7 +169,7 @@ export const metaEntry: EntityDef = {
   fields: [codeId('Key', { normalize: 'none' }), text('value', 'Value')],
 };
 
-// The log of the workbook: 500 rows at most, no key. Out of the undo journal.
+// The log of the workbook: 500 rows at most, no key. A trace, not a gesture: out of the undo journal.
 export const logEntry: EntityDef = {
   key: 'logEntry',
   label: 'Log Line',

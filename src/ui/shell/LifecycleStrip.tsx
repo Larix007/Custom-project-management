@@ -2,7 +2,7 @@
 // A default driven by the pack (features.lifecycle.stepEntity); a pack with a
 // richer lifecycle plugs its own component into the slot.
 import type { JSX } from 'preact';
-import { containerField, orderBySort, recordTitle, sortFieldOf } from '../../core/records';
+import { containerField, orderBySort, recordTitle, sortFieldOf } from '../../domain/records';
 import { Icon } from '../kit/icons';
 import { useApp, useDataVersion } from './app-context';
 

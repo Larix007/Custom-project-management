@@ -1,13 +1,11 @@
 // The commands of a list of records (R-CFG-22): Add, Edit, Delete or
 // Activate / Deactivate following the removal policy, Move Up / Down. The
 // toolbar, the context menu, the row actions and the palette all run these.
-import type { Command, Ctx } from '../../../core/commands';
-import type { Rec, Refusal } from '../../../core/model/records';
-import type { EntityDef } from '../../../core/model/schema';
-import {
-  childPreset, containerField, deleteRecords, editTargetProblem, isActiveRecord, listPolicy, moveRecord, recordTitle,
-  selfParentField, setRecordsActive, type MassReport,
-} from '../../../core/records';
+import type { Command, Ctx } from '../../../application/commands';
+import type { Rec, Refusal } from '../../../domain/model/records';
+import type { EntityDef } from '../../../domain/model/schema';
+import { childPreset, containerField, editTargetProblem, isActiveRecord, listPolicy, recordTitle, selfParentField, type MassReport } from '../../../domain/records';
+import { deleteRecords, moveRecord, setRecordsActive } from '../../../application/records/actions';
 import type { App } from '../../shell/app-model';
 
 interface Target {
@@ -161,7 +159,8 @@ export function recordCommands(app: App): Command[] {
     })),
     ...([-1, 1] as const).map((direction): Command => ({
       id: direction < 0 ? 'record.moveUp' : 'record.moveDown', label: () => t(direction < 0 ? 'records.moveUp' : 'records.moveDown'),
-      writes: true, group: 'records', shortcut: direction < 0 ? 'Alt+ArrowUp' : 'Alt+ArrowDown',
+      // Alt+Down alone opens the list or the filter of a grid cell, as in a spreadsheet.
+      writes: true, group: 'records', shortcut: direction < 0 ? 'Alt+Shift+ArrowUp' : 'Alt+Shift+ArrowDown',
       enabled: (ctx) => {
         const target = targetOf(app, ctx);
         if (!target) return none();

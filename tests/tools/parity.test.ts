@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyMarks, findCitations, idKey, mergeMatrix, parseCsv, parseInventory, parseMatrix,
-  runCheck, runExtract, runMark, splitTableRow, toCsv, type CodeCitation, type MatrixRow,
+  applySet, expandIds, runCheck, runExtract, runMark, runSet, splitTableRow, toCsv, type CodeCitation, type MatrixRow,
 } from '../../tools/parity.mjs';
 import { createProject, putFile, readFile, removeProject } from './tmp-project.mjs';
 
@@ -110,10 +110,10 @@ describe('applyMarks', () => {
   it('marks an id cited in src and in a test as done, with both file lists', () => {
     const rows = [row('R-DAT-04')];
     const changes = applyMarks(rows, [
-      cite('R-DAT-4', 'src/core/b.ts', false), cite('R-DAT-4', 'src/core/a.ts', false),
-      cite('R-DAT-4', 'src/core/a.ts', false), cite('R-DAT-4', 'tests/core/a.test.ts', true),
+      cite('R-DAT-4', 'src/domain/b.ts', false), cite('R-DAT-4', 'src/domain/a.ts', false),
+      cite('R-DAT-4', 'src/domain/a.ts', false), cite('R-DAT-4', 'tests/domain/a.test.ts', true),
     ]);
-    expect(rows[0]).toMatchObject({ status: 'fait', module: 'src/core/a.ts ; src/core/b.ts', test: 'tests/core/a.test.ts', note: '' });
+    expect(rows[0]).toMatchObject({ status: 'fait', module: 'src/domain/a.ts ; src/domain/b.ts', test: 'tests/domain/a.test.ts', note: '' });
     expect(changes.done).toEqual(['R-DAT-04']);
   });
 
@@ -164,8 +164,8 @@ describe('modes on a project folder', () => {
   const project = (): string[] => {
     root = createProject();
     put('docs/tracker-v2/inventaire/02-data.md', INVENTORY);
-    put('src/core/dates.ts', '// R-DAT-02\nexport const x = 1; // C-DAT-03\n');
-    put('tests/core/dates.test.ts', "it('R-DAT-02 serial dates', () => {});\n");
+    put('src/domain/dates.ts', '// R-DAT-02\nexport const x = 1; // C-DAT-03\n');
+    put('tests/domain/dates.test.ts', "it('R-DAT-02 serial dates', () => {});\n");
     return [];
   };
   afterEach(() => removeProject(root));
@@ -193,12 +193,12 @@ describe('modes on a project folder', () => {
     runExtract(root, () => {});
     expect(runCheck(root, () => {})).toBe(0);
 
-    put('src/core/other.ts', '// R-DAT-77..78 and R-ZZZ-01\n');
+    put('src/domain/other.ts', '// R-DAT-77..78 and R-ZZZ-01\n');
     const out: string[] = [];
     expect(runCheck(root, (l) => out.push(l))).toBe(1);
     const text = out.join('\n');
-    expect(text).toContain('src/core/other.ts:1  R-DAT-77 (written R-DAT-77..78)');
-    expect(text).toContain('src/core/other.ts:1  R-ZZZ-1 (written R-ZZZ-01)');
+    expect(text).toContain('src/domain/other.ts:1  R-DAT-77 (written R-DAT-77..78)');
+    expect(text).toContain('src/domain/other.ts:1  R-ZZZ-1 (written R-ZZZ-01)');
   });
 
   it('check skips a file that declares itself a fixture', () => {
@@ -219,8 +219,59 @@ describe('modes on a project folder', () => {
     expect(runMark(root, () => {})).toBe(0);
     expect(matrix().map((r) => [r.id, r.status, r.module, r.test, r.note])).toEqual([
       ['F-DAT-01', 'à faire', '', '', ''],
-      ['R-DAT-02', 'fait', 'src/core/dates.ts', 'tests/core/dates.test.ts', ''],
-      ['C-DAT-03', 'partiel', 'src/core/dates.ts', '', 'sans test'],
+      ['R-DAT-02', 'fait', 'src/domain/dates.ts', 'tests/domain/dates.test.ts', ''],
+      ['C-DAT-03', 'partiel', 'src/domain/dates.ts', '', 'sans test'],
     ]);
+  });
+
+  it('set writes a decision made by hand, which mark then keeps', () => {
+    project();
+    runExtract(root, () => {});
+    const out: string[] = [];
+    expect(runSet(root, { ids: expandIds('F-DAT-01, R-DAT-02'), status: 'amélioré', note: 'Undo of every gesture' }, (l) => out.push(l))).toBe(0);
+    expect(out).toEqual(['Now "amélioré" (2): F-DAT-01, R-DAT-02']);
+    runMark(root, () => {});
+    expect(matrix().map((r) => [r.id, r.status, r.test, r.note])).toEqual([
+      ['F-DAT-01', 'amélioré', '', 'Undo of every gesture'],
+      ['R-DAT-02', 'amélioré', 'tests/domain/dates.test.ts', 'Undo of every gesture'],
+      ['C-DAT-03', 'partiel', '', 'sans test'],
+    ]);
+    // Without a note the one written stays; a second run changes nothing.
+    out.length = 0;
+    expect(runSet(root, { ids: ['F-DAT-01'], status: 'amélioré' }, (l) => out.push(l))).toBe(0);
+    expect(out).toEqual(['Already so (1): F-DAT-01']);
+    expect(matrix()[0]!.note).toBe('Undo of every gesture');
+  });
+
+  it('set writes nothing for an unknown id or an unknown status', () => {
+    project();
+    runExtract(root, () => {});
+    const before = readFile(root, MATRIX);
+    const out: string[] = [];
+    expect(runSet(root, { ids: ['F-DAT-01', 'R-ZZZ-09'], status: 'amélioré' }, (l) => out.push(l))).toBe(1);
+    expect(runSet(root, { ids: ['F-DAT-01'], status: 'done' }, (l) => out.push(l))).toBe(1);
+    expect(runSet(root, { ids: [], status: 'fait' }, (l) => out.push(l))).toBe(1);
+    expect(out).toEqual([
+      'ERROR: ids absent from the matrix, nothing written (1): R-ZZZ-09',
+      'ERROR: unknown status "done". Known: à faire, partiel, fait, amélioré, remplacé, sans objet.',
+      'ERROR: no id given.',
+    ]);
+    expect(readFile(root, MATRIX)).toBe(before);
+  });
+});
+
+describe('ids given to set', () => {
+  it('expands ranges and keeps each id once, in the order written', () => {
+    expect(expandIds('R-APP-20..23,F-SMX-37; R-APP-22 C-APP-10')).toEqual(['R-APP-20', 'R-APP-21', 'R-APP-22', 'R-APP-23', 'F-SMX-37', 'C-APP-10']);
+    expect(expandIds('nothing here')).toEqual([]);
+  });
+
+  it('applySet reports what changed without touching the other columns', () => {
+    const rows: MatrixRow[] = [
+      { id: 'R-APP-20', kind: 'R', area: 'APP', title: 'Undo', status: 'fait', module: 'src/a.ts', test: 'tests/a.test.ts', note: '' },
+      { id: 'R-APP-21', kind: 'R', area: 'APP', title: 'Depth', status: 'amélioré', module: '', test: '', note: 'n' },
+    ];
+    expect(applySet(rows, ['R-APP-20', 'R-APP-21'], 'amélioré', 'n')).toEqual({ changed: ['R-APP-20'], unchanged: ['R-APP-21'], unknown: [], badStatus: false });
+    expect(rows[0]).toEqual({ id: 'R-APP-20', kind: 'R', area: 'APP', title: 'Undo', status: 'amélioré', module: 'src/a.ts', test: 'tests/a.test.ts', note: 'n' });
   });
 });

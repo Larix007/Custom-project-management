@@ -1,5 +1,5 @@
 // Choices of a select or of a cell editor, and how they are searched.
-import { foldText } from '../../core/records/listing';
+import { foldText } from '../../domain/records/listing';
 
 export interface Choice {
   value: string;
@@ -38,4 +38,9 @@ export function stepIndex(count: number, from: number, delta: number): number {
   if (count <= 0) return -1;
   if (from < 0) return delta > 0 ? 0 : count - 1;
   return (from + delta + count) % count;
+}
+
+/** The name assistive technologies read for a control: "Statut (obligatoire)" when a value must be given. */
+export function requiredName(label: string | undefined, required: boolean | undefined, t: (key: string) => string): string | undefined {
+  return label !== undefined && required ? `${label} (${t('form.required')})` : label;
 }

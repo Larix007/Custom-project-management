@@ -1,5 +1,5 @@
 // Projects, parts, suppliers, employees (inventory 02 § 4.1, § 4.6).
-import type { EntityDef } from '../../../core/model/schema';
+import type { EntityDef } from '../../../domain/model/schema';
 import { bool, code, date, deletionMarks, list, memo, refBy, sys, text } from '../fields';
 import { CUSTOM, PROJECT_ARCHIVE, table } from './shared';
 

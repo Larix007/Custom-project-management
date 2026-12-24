@@ -1,4 +1,4 @@
-// The application shell: a 72 px rail (Projets, Modèles, Réglages), the top
+// The application shell: a 72 px rail (Projets, Tableau de bord, Modèles, Réglages), the top
 // bar, the read-only banner and the page of the current route.
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
@@ -6,13 +6,15 @@ import { EmptyState } from '../kit/EmptyState';
 import { Icon, type IconName } from '../kit/icons';
 import { useApp, useDataVersion, useUi } from './app-context';
 import { CommandPalette } from './CommandPalette';
+import { HISTORY_KEY_COMMANDS, keepsNativeUndo } from './history-model';
 import { ProjectPage } from './ProjectPage';
+import { LAST_ROUTE_KEY } from './personalise';
 import { parseRoute, railEntry, routeHash, sameRoute, type Route } from './routing';
-import type { Slots } from './slots';
 import { TopBar } from './TopBar';
 
-const RAIL: { id: 'projects' | 'templates' | 'settings'; icon: IconName; route: Route }[] = [
+const RAIL: { id: 'projects' | 'dashboard' | 'templates' | 'settings'; icon: IconName; route: Route }[] = [
   { id: 'projects', icon: 'projects', route: { page: 'projects' } },
+  { id: 'dashboard', icon: 'dashboard', route: { page: 'dashboard' } },
   { id: 'templates', icon: 'templates', route: { page: 'templates' } },
   { id: 'settings', icon: 'settings', route: { page: 'settings' } },
 ];
@@ -25,9 +27,9 @@ function isTyping(target: EventTarget | null): boolean {
   return element.tagName === 'TEXTAREA' || element.tagName === 'SELECT' || element.isContentEditable;
 }
 
-export function Shell({ slots }: { slots: Slots }): JSX.Element {
+export function Shell(): JSX.Element {
   const app = useApp();
-  const { t, ws } = app;
+  const { t, ws, plugins } = app;
   useDataVersion();
   const route = useUi((state) => state.route);
   const theme = useUi((state) => state.theme);
@@ -38,6 +40,8 @@ export function Shell({ slots }: { slots: Slots }): JSX.Element {
     const follow = (): void => {
       const next = parseRoute(window.location.hash);
       if (!sameRoute(next, app.ui.get().route)) app.ui.set({ route: next, drawer: null, selection: null });
+      // Where the user is, for the one whose home page is "where I was".
+      app.env.memory.set(LAST_ROUTE_KEY, window.location.hash);
     };
     follow();
     window.addEventListener('hashchange', follow);
@@ -46,6 +50,18 @@ export function Shell({ slots }: { slots: Slots }): JSX.Element {
 
   // Global shortcuts: the registry says which command a key runs here.
   useEffect(() => {
+    // The text boxes something was typed in since they took the focus: there, Ctrl+Z is the undo of the text.
+    const edited = new WeakSet<EventTarget>();
+    const onInput = (event: Event): void => {
+      if (event.target) edited.add(event.target);
+    };
+    const onFocusOut = (event: FocusEvent): void => {
+      if (event.target) edited.delete(event.target);
+    };
+    const textOf = (target: EventTarget | null): string => {
+      const element = target as (HTMLElement & { value?: unknown }) | null;
+      return typeof element?.value === 'string' ? element.value : element?.textContent ?? '';
+    };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || event.isComposing) return;
       const id = app.registry.commandForKey(event, app.ctx());
@@ -54,12 +70,23 @@ export function Shell({ slots }: { slots: Slots }): JSX.Element {
       const modal = document.querySelector('.scrim') !== null;
       if (modal && id !== 'shell.palette') return;
       if (isTyping(event.target) && !(event.ctrlKey || event.metaKey || event.altKey)) return;
-      if (isTyping(event.target) && (id === 'core.undo' || id === 'core.redo' || id.startsWith('record.'))) return;
+      const typing = isTyping(event.target);
+      if (typing && id.startsWith('record.')) return;
+      // Undo and redo work everywhere, a grid cell just committed included; only a text being typed keeps its own.
+      if (HISTORY_KEY_COMMANDS.includes(id) && keepsNativeUndo({
+        typing, edited: event.target !== null && edited.has(event.target), empty: textOf(event.target).length === 0,
+      })) return;
       event.preventDefault();
       void app.run(id);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('input', onInput, true);
+    window.addEventListener('focusout', onFocusOut, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('input', onInput, true);
+      window.removeEventListener('focusout', onFocusOut, true);
+    };
   }, [app]);
 
   // What is typed is saved before the page goes away.
@@ -77,16 +104,15 @@ export function Shell({ slots }: { slots: Slots }): JSX.Element {
   }, [ws]);
 
   const current = railEntry(route);
-  const Projects = slots.pages.projects;
-  const Templates = slots.pages.templates;
-  const Settings = slots.pages.settings;
+  // A page nobody plugged in (its view folder was left out) says so instead of breaking the shell.
+  const Page = plugins.pages.get(route.page);
   const missing = <EmptyState title={t('shell.pageMissing')} />;
   return (
     <div class="shell">
       <a class="shell__skip" href="#main">{t('shell.skip')}</a>
       <nav class="rail" aria-label={t('shell.mainNav')}>
         <a class="rail__logo" href={routeHash({ page: 'projects' })} aria-label={t('app.name')} title={t('app.name')}>J</a>
-        {RAIL.map((entry) => (
+        {RAIL.filter((entry) => plugins.pages.get(entry.route.page) !== undefined).map((entry) => (
           <a
             key={entry.id} class="rail__entry" href={routeHash(entry.route)} aria-current={current === entry.id ? 'page' : undefined}
             data-testid={`rail-${entry.id}`}
@@ -113,13 +139,11 @@ export function Shell({ slots }: { slots: Slots }): JSX.Element {
           </div>
         ) : null}
         <main class="shell__content" id="main" tabIndex={-1}>
-          {route.page === 'project' ? <ProjectPage route={route} slots={slots} />
-            : route.page === 'projects' ? (Projects ? <Projects /> : missing)
-              : route.page === 'templates' ? (Templates ? <Templates route={route} /> : missing)
-                : Settings ? <Settings route={route} /> : missing}
+          {route.page === 'project' ? <ProjectPage route={route} />
+            : Page ? <Page route={route} /> : missing}
         </main>
       </div>
-      {slots.overlays.map((Overlay, index) => <Overlay key={index} />)}
+      {plugins.overlays.entries().map(([id, Overlay]) => <Overlay key={id} />)}
       <CommandPalette />
     </div>
   );

@@ -1,6 +1,6 @@
 // What the interface remembers besides the data: where the user is, what is
 // open, what is selected. A small observable: components subscribe to it.
-import type { SaveState } from '../../core/storage';
+import type { SaveState } from '../../application/workspace/persist';
 import type { Route } from './routing';
 import { HOME } from './routing';
 
@@ -13,6 +13,8 @@ export interface UiSnapshot {
   route: Route;
   drawer: DrawerState | null;
   palette: boolean;
+  /** The history panel is open. */
+  history: boolean;
   saveState: SaveState;
   /** The records selected in the list shown: what commands act upon. */
   selection: { entity: string; ids: string[] } | null;
@@ -26,7 +28,7 @@ export interface UiState {
 }
 
 export function createUiState(initial: Partial<UiSnapshot> = {}): UiState {
-  let state: UiSnapshot = { route: HOME, drawer: null, palette: false, saveState: 'saved', selection: null, theme: 'light', ...initial };
+  let state: UiSnapshot = { route: HOME, drawer: null, palette: false, history: false, saveState: 'saved', selection: null, theme: 'light', ...initial };
   const listeners = new Set<() => void>();
   return {
     get: () => state,

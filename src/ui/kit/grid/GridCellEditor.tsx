@@ -1,10 +1,13 @@
-// The in-place editor of a cell: a text box for typed kinds, a searchable
-// list for list and reference cells, a date box with its picker.
+// The in-place editor of a cell, by the kind of its column: a text box for
+// typed kinds (numbers aligned right), a searchable list for list and
+// reference cells, a date box with its calendar.
 import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { FieldKind } from '../../../core/model/schema';
+import type { FieldKind } from '../../../domain/model/schema';
 import { filterChoices, stepIndex, type Choice } from '../choices';
+import { parseDateEntry } from '../../../domain/util/dates';
 import { useT } from '../context';
+import { Icon } from '../icons';
 import { Popover } from '../Popover';
 
 export interface CellEditorProps {
@@ -31,6 +34,7 @@ const NONE = '\u0000none';
 export function GridCellEditor(props: CellEditorProps): JSX.Element {
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
+  const native = useRef<HTMLInputElement>(null);
   // The list is anchored to the text box once it exists.
   const [anchor, setAnchor] = useState<HTMLInputElement | null>(null);
   const hasChoices = props.choices !== undefined;
@@ -78,7 +82,7 @@ export function GridCellEditor(props: CellEditorProps): JSX.Element {
   };
 
   return (
-    <span class="grid__editor">
+    <span class={`grid__editor${props.kind === 'date' && !hasChoices ? ' grid__editor--affix' : ''}`}>
       <input
         ref={input} type="text" class={`input${props.numeric ? ' input--numeric' : ''}`} value={hasChoices && !typed ? '' : props.text}
         placeholder={hasChoices && !typed ? props.text : props.kind === 'date' ? 'yyyy-mm-dd' : undefined}
@@ -91,6 +95,24 @@ export function GridCellEditor(props: CellEditorProps): JSX.Element {
         }}
         onKeyDown={onKeyDown} onBlur={props.onBlur}
       />
+      {props.kind === 'date' && !hasChoices ? (
+        <>
+          <button
+            type="button" class="grid__editor-affix" tabIndex={-1} aria-label={t('kit.pickDate')} title={t('kit.pickDate')}
+            // The focus stays in the editor: opening the calendar is not a blur.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const element = native.current;
+              if (!element) return;
+              element.value = parseDateEntry(props.text.trim()) ?? '';
+              if (typeof element.showPicker === 'function') element.showPicker();
+            }}
+          >
+            <Icon name="calendar" size="sm" />
+          </button>
+          <input ref={native} type="date" class="input-wrap__native" tabIndex={-1} aria-hidden="true" onChange={(event) => props.onPick(event.currentTarget.value)} />
+        </>
+      ) : null}
       {hasChoices ? (
         <Popover anchor={anchor} onClose={props.onCancel} matchWidth>
           <div ref={list} class="listbox" role="listbox" aria-label={props.label}>

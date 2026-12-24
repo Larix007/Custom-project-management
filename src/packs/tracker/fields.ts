@@ -14,7 +14,7 @@
 //   - A copy of a value of a linked record (Project Number in a child table…)
 //     is a read-only field that follows the link (`inherit`), flagged
 //     `options.copy: true`: it is never typed, the export recomputes it (R-DAT-85).
-import type { FieldDef, FieldKind, InheritStep } from '../../core/model/schema';
+import type { FieldDef, FieldKind, InheritStep } from '../../domain/model/schema';
 
 /** Types of schema/tables.yaml. */
 export type TrackerType = 'text' | 'number' | 'date' | 'bool' | 'id';

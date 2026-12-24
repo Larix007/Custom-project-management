@@ -88,6 +88,12 @@ try {
   await page.click(testId('form-submit'));
   await page.waitForSelector(testId('form-errors'));
   if ((await page.inputValue('#form-project-name')) !== PROJECT) throw new Error('the name typed was lost after the refusal');
+  // A required field says so to a screen reader (the star is only seen), and the one refused is marked invalid with its reason.
+  for (const id of ['#form-project-name', '#form-project-code']) {
+    if ((await page.getAttribute(id, 'aria-required')) !== 'true') throw new Error(`${id} is required and does not say so (aria-required)`);
+  }
+  if ((await page.getAttribute('#form-project-code', 'aria-invalid')) !== 'true') throw new Error('the empty code is refused and not marked invalid');
+  if (!(await page.getAttribute('#form-project-code', 'aria-describedby'))?.includes('form-project-code-error')) throw new Error('the refused code does not point to its error');
 
   step = 'create a project';
   await page.fill('#form-project-code', 'FUMEE');
@@ -134,6 +140,79 @@ try {
   await page.waitForSelector('[data-palette-id^="record:workItem"]');
   await page.keyboard.press('Escape');
   await page.waitForSelector(testId('palette'), { state: 'detached' });
+
+  // The history panel: an edit and a deletion, both undone from the panel, kept undone through a
+  // reload, then redone - from the panel and with the keys.
+  const historyLines = `${testId('history-panel')} ${testId('history-line')}`;
+  const rowCount = (count) => page.waitForFunction(({ selector, count: wanted }) => document.querySelectorAll(selector).length === wanted, { selector: taskRows, count });
+  const dueShows = (day) => page.waitForFunction(
+    ({ selector, day: wanted }) => document.querySelector(`${selector} td[data-column="due"]`)?.textContent?.includes(wanted), { selector: taskRows, day },
+  );
+  const lineOf = (label) => page.locator(historyLines).filter({ hasText: label }).first();
+  const undoneLines = (count) => page.waitForFunction(
+    ({ selector, count: wanted }) => document.querySelectorAll(`${selector}[data-state="undone"]`).length === wanted, { selector: historyLines, count },
+  );
+
+  step = 'history: an edit, with its note that offers to undo';
+  await page.click(`${taskRows} td[data-column="due"]`);
+  await page.keyboard.type('20/02/2027');
+  await page.keyboard.press('Enter');
+  await dueShows('2027-02-20');
+  await page.waitForSelector(`${testId('toast')} .toast__action >> text=Annuler`);
+
+  step = 'history: a deletion';
+  await page.locator(taskRows).nth(1).hover();
+  await page.locator(taskRows).nth(1).locator('button[aria-label="Supprimer"]').click();
+  await page.click(`${testId('dialog-question')} [data-answer="yes"]`);
+  await rowCount(1);
+
+  step = 'history: the panel lists both, with who, what and the detail';
+  await page.keyboard.press('Control+Shift+H');
+  await page.waitForSelector(testId('history-panel'));
+  await expectText(`${historyLines} >> nth=0`, 'Suppression');
+  await expectText(`${historyLines} >> nth=1`, 'Modification');
+  await expectText(`${historyLines} >> nth=1`, 'Moi');
+  await lineOf('Modification').locator(testId('history-toggle')).click();
+  const detail = lineOf('Modification').locator(testId('history-detail'));
+  for (const text of [TASK, '2027-01-15', '2027-02-20']) {
+    if (!(await detail.innerText()).includes(text)) throw new Error(`the detail of the edit does not show "${text}"`);
+  }
+
+  step = 'history: undo only the edit, out of order';
+  await lineOf('Modification').locator(testId('history-undo-only')).click();
+  await dueShows('2027-01-15');
+  await rowCount(1);
+  await undoneLines(1);
+
+  step = 'history: undo up to the deletion';
+  await page.locator(`${historyLines}[data-state="done"]`).filter({ hasText: 'Suppression' }).first().locator(testId('history-undo-to')).click();
+  await rowCount(2);
+  await undoneLines(2);
+
+  step = 'history: after a reload both are still undone, and are redone';
+  await saved();
+  await page.reload();
+  await page.waitForSelector(testId('project-page'));
+  await rowCount(2);
+  await dueShows('2027-01-15');
+  await page.click(testId('open-history'));
+  await page.waitForSelector(testId('history-panel'));
+  await undoneLines(2);
+  await page.locator(`${historyLines}[data-state="undone"]`).filter({ hasText: 'Modification' }).locator(testId('history-redo')).click();
+  await dueShows('2027-02-20');
+  await undoneLines(1);
+  // The other one with the key, which works everywhere.
+  await page.keyboard.press('Control+Y');
+  await rowCount(1);
+  await undoneLines(0);
+
+  step = 'history: Ctrl+Z twice brings both back';
+  await page.click(`${testId('history-panel')} ${testId('drawer-close')}`);
+  await page.waitForSelector(testId('history-panel'), { state: 'detached' });
+  await page.keyboard.press('Control+Z');
+  await rowCount(2);
+  await page.keyboard.press('Control+Z');
+  await dueShows('2027-01-15');
 
   step = 'reload: everything is still there';
   await saved();
@@ -192,6 +271,7 @@ try {
   step = 'no error on the way';
   if (problems.length > 0) throw new Error(problems.join('\n'));
   console.log('smoke: ok (generic workspace: project, task and sub-task created through the interface, kept after a reload;'
+    + ' history: an edit and a deletion undone from the panel, still undone after a reload, redone;'
     + ` Tracker workspace: ${TRACKER_LISTS.map((list) => `${list.count} ${list.title}`).join(', ')} seeded, kept after a reload and after an export and an import)`);
 } catch (error) {
   console.error(`smoke: FAILED at "${step}"\n${error instanceof Error ? error.message : String(error)}`);

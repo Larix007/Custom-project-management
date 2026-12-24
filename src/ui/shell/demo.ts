@@ -1,7 +1,7 @@
 // "Load the demonstration": a set of records the composition root supplies
 // (the shell knows no pack), written in one gesture, undone in one step.
-import type { Command } from '../../core/commands';
-import { createRecords } from '../../core/records';
+import type { Command } from '../../application/commands';
+import { createRecords } from '../../application/records/actions';
 import type { App } from './app-model';
 
 export interface DemoRecord {

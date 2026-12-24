@@ -1,11 +1,11 @@
 // The model of a generated form: which fields it shows, in which groups,
 // which are locked, the entries it starts from and what it writes when it is
 // submitted (R-APP-68, R-CFG-22). Pure: the components only draw it.
-import type { Rec } from '../../../core/model/records';
-import type { EntityDef, FieldDef } from '../../../core/model/schema';
-import { editText } from '../../../core/records/entry';
-import { isSystemManaged, readDraft, type DraftContext, type DraftProblem } from '../../../core/records/validate';
-import { isEmptyValue, sameValue } from '../../../core/store/values';
+import type { Rec } from '../../../domain/model/records';
+import type { EntityDef, FieldDef } from '../../../domain/model/schema';
+import { editText, type EntryContext } from '../../../domain/records/entry';
+import { isSystemManaged, readDraft, type DraftContext, type DraftProblem } from '../../../domain/records/validate';
+import { isEmptyValue, sameValue } from '../../../domain/data/values';
 
 /** `create`: a new record; `edit`: an existing one; `view`: the same layout, nothing can be changed (read-only). */
 export type FormMode = 'create' | 'edit' | 'view';
@@ -30,6 +30,10 @@ export interface FormLayoutOptions {
   hidden?: readonly string[];
   /** Fields shown locked whatever the mode. */
   locked?: readonly string[];
+  /** Keys of the fields in the order wanted (a layout of the workspace or of the user); the others follow in the order of the entity. */
+  order?: readonly string[];
+  /** Group of a field, by key ("" for none), over the one the entity gives. */
+  groups?: Readonly<Record<string, string>>;
 }
 
 /** A field whose value identifies the record: typed at creation, locked afterwards (R-CFG-22, key locked in edit mode). */
@@ -54,9 +58,13 @@ export function formGroups(def: EntityDef, mode: FormMode, options: FormLayoutOp
   const hidden = new Set(options.hidden ?? []);
   const locked = new Set(options.locked ?? []);
   const groups: FormGroup[] = [];
-  for (const field of def.fields) {
+  const rank = new Map((options.order ?? []).map((key, index) => [key, index]));
+  const after = rank.size;
+  const ordered = rank.size === 0 ? def.fields
+    : def.fields.map((field, index) => ({ field, at: rank.get(field.key) ?? after + index })).sort((a, b) => a.at - b.at).map((item) => item.field);
+  for (const field of ordered) {
     if (isLeftOut(field, mode, hidden)) continue;
-    const key = field.group ?? '';
+    const key = options.groups?.[field.key] ?? field.group ?? '';
     let group = groups.find((candidate) => candidate.key === key);
     if (!group) {
       group = { key, fields: [] };
@@ -73,12 +81,12 @@ export function lockedKeys(def: EntityDef, mode: FormMode, options: FormLayoutOp
   return def.fields.filter((field) => isFieldLocked(field, mode, locked)).map((field) => field.key);
 }
 
-function entryOf(field: FieldDef, value: unknown): unknown {
+function entryOf(field: FieldDef, value: unknown, kinds: EntryContext['kinds']): unknown {
   switch (field.kind) {
     case 'bool': return value === true;
     case 'list': case 'ref': return isEmptyValue(value) ? null : String(value);
     case 'multilist': case 'multiref': return isEmptyValue(value) ? [] : (Array.isArray(value) ? value : [value]).map(String);
-    default: return editText(field, value);
+    default: return editText(field, value, { kinds });
   }
 }
 
@@ -86,13 +94,15 @@ function entryOf(field: FieldDef, value: unknown): unknown {
  * The entries a form starts from: the values of the record, or at creation
  * the defaults of the fields and the values given by the context.
  */
-export function initialDraft(def: EntityDef, record: Rec | undefined, preset: Record<string, unknown> = {}): Draft {
+export function initialDraft(
+  def: EntityDef, record: Rec | undefined, preset: Record<string, unknown> = {}, kinds?: EntryContext['kinds'],
+): Draft {
   const draft: Draft = {};
   for (const field of def.fields) {
     if (field.kind === 'json') continue;
     const value = record ? record[field.key]
       : Object.prototype.hasOwnProperty.call(preset, field.key) ? preset[field.key] : field.default;
-    draft[field.key] = entryOf(field, value);
+    draft[field.key] = entryOf(field, value, kinds);
   }
   return draft;
 }
@@ -136,13 +146,15 @@ export function submitDraft(def: EntityDef, draft: Draft, ctx: SubmitContext): S
   if (ctx.mode === 'create') {
     // What the context imposes counts as entered: a hidden required field is filled.
     for (const [key, value] of Object.entries(ctx.preset ?? {})) if (hidden.has(key) || !(key in typed)) typed[key] = value;
-    const reading = readDraft(def, typed, { lists: ctx.lists, refs: ctx.refs, locked: ctx.layout?.locked });
+    const reading = readDraft(def, typed, { lists: ctx.lists, refs: ctx.refs, kinds: ctx.kinds, monthFirst: ctx.monthFirst, locked: ctx.layout?.locked });
     if (reading.problems.length > 0) return { ok: false, problems: reading.problems };
     const values = { ...reading.values };
     for (const key of ctx.layout?.locked ?? []) if (ctx.preset && key in ctx.preset) values[key] = ctx.preset[key];
     return { ok: true, values };
   }
-  const reading = readDraft(def, typed, { lists: ctx.lists, refs: ctx.refs, before: ctx.before, locked: lockedKeys(def, ctx.mode, ctx.layout) });
+  const reading = readDraft(def, typed, {
+    lists: ctx.lists, refs: ctx.refs, kinds: ctx.kinds, monthFirst: ctx.monthFirst, before: ctx.before, locked: lockedKeys(def, ctx.mode, ctx.layout),
+  });
   if (reading.problems.length > 0) return { ok: false, problems: reading.problems };
   const values: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(reading.values)) {

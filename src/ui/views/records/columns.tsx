@@ -1,8 +1,8 @@
 // The columns of a list of records, derived from the entity definition: a
 // field added to the schema appears in the grid (architecture § 5.1).
-import type { Rec } from '../../../core/model/records';
-import type { EntityDef, FieldDef, ViewColumn } from '../../../core/model/schema';
-import { editText, formatValue, isSystemManaged, readField, type TreeRow } from '../../../core/records';
+import type { Rec } from '../../../domain/model/records';
+import type { EntityDef, FieldDef, ViewColumn } from '../../../domain/model/schema';
+import { editText, formatValue, isSystemManaged, readField, type TreeRow } from '../../../domain/records';
 import type { GridColumn } from '../../kit/grid';
 import { listChoices, refChoices } from '../../kit/form/choices';
 import { isLockedOnEdit } from '../../kit/form/model';
@@ -35,6 +35,9 @@ function isShown(field: FieldDef, hidden: ReadonlySet<string>): boolean {
 export function recordColumns(app: App, def: EntityDef, options: ColumnOptions = {}): RecordColumns {
   const { t } = app;
   const { lists, store } = app.ws;
+  // A kind of field a feature plugged in reads and writes its values its own way.
+  const kinds = (kind: string) => app.plugins.fieldKinds.get(kind);
+  const formats = app.formats();
   const hidden = new Set(options.hidden ?? []);
   const readOnly = store.readOnly();
   const titleKey = def.titleField ?? def.fields.find((field) => isShown(field, hidden))?.key;
@@ -55,7 +58,7 @@ export function recordColumns(app: App, def: EntityDef, options: ColumnOptions =
       if (value === null || value === undefined || value === '') return '';
       if (isRef) return app.refLabel(field, String(value));
       if (field.kind === 'multiref') return (Array.isArray(value) ? value : [value]).map((id) => app.refLabel(field, String(id))).join('; ');
-      return formatValue(field, value, { lists, group: ' ', yes: t('kit.yes'), no: t('kit.no') });
+      return formatValue(field, value, { lists, kinds, group: formats.group, decimal: formats.decimal, date: formats.date, yes: t('kit.yes'), no: t('kit.no') });
     };
     const column: GridColumn<Row> = {
       id: field.key,
@@ -65,14 +68,14 @@ export function recordColumns(app: App, def: EntityDef, options: ColumnOptions =
       band: view?.family,
       value: (row) => row.rec[field.key],
       text,
-      editText: (row) => (isList || isRef ? text(row) : editText(field, row.rec[field.key])),
+      editText: (row) => (isList || isRef ? text(row) : editText(field, row.rec[field.key], { kinds })),
       editable: () => {
         if (readOnly.on) return t('readOnly.banner', { reason: readOnly.reason ?? '' });
         if (view?.editable === false || isSystemManaged(field) || isLockedOnEdit(field)) return t('form.locked');
         return true;
       },
       parse: (typed, row) => {
-        const read = readField(def, field.key, typed, { lists, refs: (target) => app.refs(def, target, row.rec), before: row.rec });
+        const read = readField(def, field.key, typed, { lists, kinds, monthFirst: formats.monthFirst, refs: (target) => app.refs(def, target, row.rec), before: row.rec });
         return read.ok ? read : { ok: false, problem: app.problemText(read.problem) };
       },
     };

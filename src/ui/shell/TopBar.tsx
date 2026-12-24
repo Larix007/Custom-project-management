@@ -1,8 +1,9 @@
 // The top bar: project switcher, the "search or run an action" field that
-// opens the palette, the save state, undo and redo, and "Créer".
+// opens the palette, the save state, undo, redo and the history, and "Créer".
 import type { JSX } from 'preact';
-import type { MenuItem } from '../../core/commands';
-import { containerField, recordTitle } from '../../core/records';
+import type { MenuItem } from '../../application/commands';
+import { containerField, recordTitle } from '../../domain/records';
+import { Avatar } from '../kit/Avatar';
 import { IconButton } from '../kit/Button';
 import { Icon } from '../kit/icons';
 import { Shortcut } from '../kit/KeyCap';
@@ -11,6 +12,7 @@ import { Select } from '../kit/Select';
 import { useApp, useDataVersion, useUi } from './app-context';
 
 const CREATE_PREFIX = 'create:';
+const PROFILE_PREFIX = 'profile:';
 
 export function TopBar(): JSX.Element {
   const app = useApp();
@@ -18,6 +20,7 @@ export function TopBar(): JSX.Element {
   useDataVersion();
   const route = useUi((state) => state.route);
   const saveState = useUi((state) => state.saveState);
+  const historyOpen = useUi((state) => state.history);
   const projectDef = ws.store.entityDef(app.projectEntity);
   const projects = projectDef
     ? ws.store.table(projectDef.key).all().filter((rec) => !ws.store.isHidden(projectDef.key, rec.id))
@@ -54,6 +57,28 @@ export function TopBar(): JSX.Element {
     else app.openCreate(entity);
   };
 
+  /** Who uses the device: the profiles to switch to, and the way to the preferences. */
+  const profile = app.personal.profiles.current();
+  const hasPreferences = app.plugins.pages.get('preferences') !== undefined;
+  const profileItems = (): MenuItem[] => {
+    const items: MenuItem[] = app.personal.profiles.list().map((item) => ({
+      kind: 'command', id: `${PROFILE_PREFIX}${item.id}`, label: `${item.id === profile.id ? '✓ ' : '   '}${item.name}`, enabled: true,
+    }));
+    if (hasPreferences) {
+      items.push(
+        { kind: 'separator' },
+        { kind: 'command', id: 'profiles', label: t('profile.manage'), enabled: true },
+        { kind: 'command', id: 'preferences', label: t('nav.preferences'), enabled: true },
+      );
+    }
+    return items;
+  };
+  const runProfile = (id: string): void => {
+    if (id === 'profiles') app.navigate({ page: 'preferences', section: 'profile' });
+    else if (id === 'preferences') app.navigate({ page: 'preferences' });
+    else if (id.slice(PROFILE_PREFIX.length) !== profile.id) void app.switchProfile(id.slice(PROFILE_PREFIX.length));
+  };
+
   const durable = app.booted.durable;
   const save = !durable ? { icon: 'warning' as const, text: t('shell.memoryOnly'), tone: 'warn' }
     : saveState === 'error' ? { icon: 'warning' as const, text: t('save.error'), tone: 'warn' }
@@ -81,10 +106,18 @@ export function TopBar(): JSX.Element {
         </span>
         <IconButton icon="undo" label={app.registry.label('core.undo', app.ctx())} disabled={undo.enabled ? false : undo.reason ?? true} onClick={() => void app.run('core.undo')} data-testid="undo" />
         <IconButton icon="redo" label={app.registry.label('core.redo', app.ctx())} disabled={redo.enabled ? false : redo.reason ?? true} onClick={() => void app.run('core.redo')} data-testid="redo" />
+        <IconButton
+          icon="history" label={`${t('history.open')} (Ctrl+Shift+H)`} pressed={historyOpen} aria-haspopup="dialog"
+          onClick={() => void app.run('history.open')} data-testid="open-history"
+        />
         <MenuButton
           items={createItems} onRun={create} label={t('common.create')} text={t('common.create')} icon="plus" variant="primary" testId="create"
           header={readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined}
         />
+        <span class="topbar__menu" data-testid="profile" data-profile={profile.name}>
+          <Avatar initials={profile.initials} color={profile.color} />
+          <MenuButton items={profileItems} onRun={runProfile} label={t('profile.menu', { name: profile.name })} text={profile.name} variant="ghost" size="sm" testId="profile-menu" />
+        </span>
       </div>
     </header>
   );

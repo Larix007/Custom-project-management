@@ -51,10 +51,10 @@ describe('Tracker pack: tables and columns of schema/tables.yaml', () => {
       expect(byHeader(table, 'Deleted On').key).toBe('_deletedOn');
       expect(byHeader(table, 'Deleted By').key).toBe('_deletedBy');
     }
-    // R-DAT-31: tables out of the undo journal.
-    expect(pack.entities.filter((e) => !e.undo).map((e) => e.exportTable).sort()).toEqual([
-      'tb_log', 'tb_meta', 'tb_schedule_baseline_dates', 'tb_schedule_baselines', 'tb_schedule_views', 'tb_settings',
-    ]);
+    // Adapted: R-DAT-31 (six tables out of the undo journal) is replaced - every gesture is journaled
+    // (architecture § 8 bis A, docs/parite/remplacements.md). Only the log and the technical metadata,
+    // which no gesture of the user writes, stay out.
+    expect(pack.entities.filter((e) => !e.undo).map((e) => e.exportTable).sort()).toEqual(['tb_log', 'tb_meta']);
     // R-DAT-45: the 18 tables of an archive.
     expect(pack.entities.filter((e) => e.archiveScope === 'project').map((e) => e.exportTable).sort()).toEqual([
       'tb_activities', 'tb_activity_spread', 'tb_actual_corrections', 'tb_assignments', 'tb_baseline_versions',

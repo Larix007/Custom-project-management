@@ -1,6 +1,6 @@
 // Shared readers of the Tracker pack for its tests.
-import type { ConfigPack } from '../../src/core/model/pack';
-import type { EntityDef, FieldDef, ListDef } from '../../src/core/model/schema';
+import type { ConfigPack } from '../../src/domain/model/pack';
+import type { EntityDef, FieldDef, ListDef } from '../../src/domain/model/schema';
 import trackerPack from '../../src/packs/tracker';
 
 export type Row = Record<string, unknown>;

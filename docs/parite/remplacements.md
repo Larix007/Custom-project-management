@@ -60,6 +60,7 @@ Source : `docs/tracker-v2/condenses/03-schedule-matrice-et-vues.md`, § 5.
 | Détection de lignes/colonnes insérées, triées, écrasées ; saisie sur les en-têtes ; réparation des formats après collage | R-SMX-41, R-SMX-62 | Sans objet : grille contrôlée ; garder « collage = valeurs seules ». |
 | Règle « cellule laissée telle quelle » | R-SMX-42 | Comparer valeur d'édition initiale/finale ; garder l'exception Lead Time. |
 | Plafonds 2 000 / 50 000 cellules, 32 767 caractères, chunking d'adresses | — | Limites applicatives configurables ou supprimées. |
+| Compte rendu des refus plafonné à 5 textes (« ... and N more. ») | R-SMX-60 | Amélioré : la grille (`src/ui/kit/grid`, architecture § 9.1) regroupe les refus d'un geste par raison (« N cellules : raison ») sans plafond, dans un bandeau défilant ; les cellules acceptées sont écrites en une transaction. |
 | Repère du jour par nom de classeur | R-SMX-38 | Date calculée à l'affichage + minuterie de minuit. |
 | Zone libre glissante, frontière, troncature des types, report des redessins | R-SMX-13, R-SMX-93 | Notes/colonnes personnelles par ligne ou panneau ; défilement horizontal, donc plus de types coupés. |
 | Note de coût portée par le format numérique, hauteur doublée | R-SMX-23 | Sous-libellé de cellule. |
@@ -201,3 +202,48 @@ Source : `docs/tracker-v2/condenses/10-coquille-commandes-et-maintenance.md`, §
 | Reset par « Save As » | F-APP-20 | « dupliquer en gabarit vide » (nouveau workspace). |
 | Fenêtres modales VBA, Backstage | F-APP-33, F-APP-38 | Dialogues responsives défilables ; menu d'application. |
 | Livraison 17:00–09:00, SharePoint synchronisé, Power BI lisant les tables (ADR 0005 D4, D8, D9) | — | Exploitation serveur ; export tabulaire pour le reporting. |
+
+## Annulation et historique (architecture § 8 bis A)
+
+Décision : **pas d'option de pack « parité stricte »**. Le comportement amélioré est le comportement, dans le
+pack Tracker comme dans le pack générique. Les règles du Tracker ci-dessous sont remplacées ; leurs lignes de
+`matrice.csv` portent le statut `amélioré` et une note (posés par `node tools/parity.mjs set`).
+
+| Règle du Tracker remplacée | Identifiants d'inventaire | Ce qui la remplace |
+|---|---|---|
+| Liste Undo de 10 gestes, en mémoire de session, vidée à la fermeture ou au changement de classeur | F-MAN-55, R-MAN-42, C-MAN-44, F-SMX-37, R-SMX-92, F-APP-09, R-APP-20, C-APP-10, F-DAT-21 | Historique **illimité par défaut**, enregistré avec l'espace de travail et retrouvé au rechargement. Un plafond se règle (`history.limit`) : les gestes les plus anciens sont alors compactés en un **point de contrôle** (combien de gestes, combien d'enregistrements, de quand à quand). |
+| Pas de Redo | F-MAN-55, R-APP-23 | **Rétablir** (Ctrl+Y, Ctrl+Maj+Z), y compris après rechargement ; une annulation se rétablit depuis sa note ou depuis le panneau. |
+| Tables jamais journalisées : `tb_settings`, `tb_schedule_views`, `tb_schedule_baselines`, `tb_schedule_baseline_dates` | R-DAT-31, C-DAT-68, C-APP-14, R-APP-20 | **Toute écriture est journalisée** : réglages, surcharges de configuration et de pack, champs personnalisés, valeurs de listes, vues, baselines. Seuls le journal (`tb_log`) et les métadonnées techniques (`tb_meta` : compteurs de version, registre d'amorçage) restent hors historique : aucun geste de l'utilisateur ne les écrit. |
+| Non annulables : suppressions, restaurations, imports, Mass Update partiel, Update Line / Update All, Apply To Project, assistants, gestes du Budget (« This cannot be undone. ») | R-MAN-42, R-SMX-92, R-DAT-43, R-BUD-96, R-APP-20 | **Tout geste s'annule.** La suppression douce et sa restauration sont des entrées d'historique comme les autres (Restore Deleted reste offert). Les lots qui porteront les calculs de dates, les imports, les gabarits et le Budget journalisent leurs écritures par le même moteur ; un cas d'usage fait de plusieurs transactions est **une** entrée (groupe de gestes). Les confirmations « cannot be undone » citées par R-MAN-11, R-MAN-57, R-MAN-89, R-MAN-92, F-SCH-20, F-PLN-07, R-PLN-21, R-PLN-39, F-BUD-24, R-BUD-45, F-IMP-12, F-CFG-14 et R-CFG-41 disparaîtront avec ces lots : une note « Annuler » les remplace. |
+| Un geste qui supprime physiquement des lignes casse le journal | R-DAT-31, R-APP-20 | Le retrait d'un enregistrement est journalisé (avant / après) et s'annule. |
+| Amorçage et mises à jour de données (`data updates`) hors de tout historique | R-MAN-149, R-APP-20 | Journalisés comme **entrées de l'application** (« Données livrées », « Mise à jour du pack N ») : visibles dans le panneau, annulables depuis lui ; Ctrl+Z les enjambe et annule le dernier geste de l'utilisateur. |
+| Import d'un classeur et changement de classeur : rien à annuler, la liste est vidée | R-MAN-42, R-APP-20 | Avant d'importer un fichier par-dessus l'espace de travail, d'en démarrer un autre ou d'en restaurer un, l'espace entier (historique compris) est mis de côté comme **point de restauration** ; la liste « Points de restauration » (panneau Historique, écran de premier lancement) le ramène, et la note de fin d'import offre « Annuler ». Nombre de points gardés : réglage `history.restorePoints`. |
+| Annulation dans l'ordre inverse seulement | F-MAN-55, F-SMX-37, F-APP-09, R-APP-23 | Panneau **Historique** : « Annuler jusqu'ici » et « Revenir à ce point » (tout ce qui suit, en un pas atomique), « Annuler seulement ceci » (une entrée isolée, quand aucun geste postérieur n'a écrit les mêmes champs — sinon les gestes en conflit sont nommés et l'on propose de les annuler aussi), « Rétablir ». |
+| Refus d'un Undo : le geste refusé quitte la liste | R-APP-24, R-APP-25 | Règle **conservée** pour Ctrl+Z (mêmes contrôles, mêmes messages). Depuis le panneau, un pas refusé ne change rien et l'entrée reste dans l'historique. |
+| Une frappe = un geste | R-APP-21, R-SMX-92 | Les éditions rapides de la **même cellule** par le même utilisateur fusionnent en une entrée (fenêtre réglable, `history.coalesceSeconds`, 2 s par défaut ; 0 pour les garder séparées). |
+| Ctrl+Z réservé aux feuilles Schedule, Undo d'Excel ailleurs | R-APP-26, C-APP-12, F-MAN-55 | Ctrl+Z, Ctrl+Y et Ctrl+Maj+Z **partout**, y compris dans une grille après validation d'une cellule ; seule une zone de texte en cours de frappe garde l'annulation du texte. |
+| Libellés anglais figés des gestes | R-APP-22 | Libellés dans la langue du pack, 60 caractères au plus (C-APP-11 conservé) ; les libellés propres au Tracker (C-APP-13, C-SCH-52) viendront avec les commandes qui les portent. |
+| Infobulle « Undo <label> » pour seule vue de l'historique | F-MAN-55, R-APP-22 | Panneau Historique (barre du haut, Ctrl+Maj+H) : qui, quand (relatif et exact), libellé, nombre d'enregistrements par entité, détail dépliable (enregistrement, champ, avant → après), filtres par entité, projet, utilisateur et texte. Après chaque écriture, une note avec « Annuler ». |
+
+Seule exception admise : un geste qui **détruit une ressource externe** à l'espace de travail. Il n'y en a qu'un
+aujourd'hui — effacer définitivement un point de restauration — et sa commande le dit et attend une
+confirmation avant de s'exécuter (`Command.irreversible`).
+
+## Vues enregistrées, préférences et configuration de l'espace (architecture § 8 bis D)
+
+Les vues enregistrées du Schedule deviennent un mécanisme **générique** : toute grille (et, par un état opaque,
+tout écran à venir : rapport, Gantt) a son menu des vues. Les règles du Tracker sont conservées, ses limites
+dues au classeur sont levées ; les lignes de `matrice.csv` portent `amélioré`, `remplacé` ou `sans objet`.
+
+| Règle ou limite du Tracker | Identifiants d'inventaire | Ce qui la remplace |
+|---|---|---|
+| Vues nommées des deux feuilles Schedule seulement, communes à toute l'équipe | F-SMX-14..17, C-SMX-16 | Vues de **chaque écran**, avec un propriétaire : **personnelles** ou **partagées** ; seul le propriétaire modifie, renomme, supprime ou partage sa vue, un autre la **duplique**. Retirer un profil rend ses vues partagées au profil courant. |
+| Une vue ne garde ni filtre, ni tri, ni largeur | R-SMX-78 | La vue garde tout l'état de l'écran : ordre, largeur, masquage et épinglage des colonnes, tri, filtres, groupes, sous-totaux, lignes figées, densité. |
+| Vue de départ : la dernière appliquée, par feuille, pour tout le classeur | C-SMX-14, C-SMX-15 | **Défaut personnel** par écran, sinon **défaut de l'équipe** (une vue partagée), sinon la vue livrée ; la vue affichée est gardée par écran et par profil sur le poste, hors historique. « Revenir à la vue livrée » efface le défaut personnel. |
+| « Standard », jamais stockée ni modifiable ; nom obligatoire, 60 caractères, unique par feuille sans casse | R-SMX-76, R-SMX-77, C-SMX-17, C-SMX-18 | **Conservé** tel quel, par écran ; « Standard » est réservé dans les deux langues de l'interface. |
+| Signe « \| » interdit dans un nom (séparateur de stockage) | C-SMX-19 | Sans objet : accepté. |
+| Volets figés bornés à 0..16384 | C-SMX-20 | Lignes figées et colonnes épinglées de la grille, assainies quand une vue est appliquée. |
+| « (modified) » dans la ligne d'information ; colonnes disparues ignorées et signalées en barre d'état | R-SMX-79, R-SMX-80 | Marque **(modifié)** dans le menu des vues ; note « Colonnes disparues ignorées : … » à l'application. La part propre au Schedule (mode, stages cachés) reste à faire avec ce lot. |
+| Save View confirmé, refusé pour Standard ; Manage Views : une ligne pour Apply / Edit, au moins une pour Delete ; supprimer la vue active ramène à Standard ; lecture seule : appliquer seulement | F-SMX-15, R-SMX-82, R-SMX-83 | **Conservé** ; chaque geste sur une vue est écrit dans l'historique et s'annule. |
+| Éditeur Value Lists en copie de travail validée au OK | F-CFG-11 | Écran Configuration > Listes de valeurs : chaque geste (ajout, libellé, couleur, rôles, activation, ordre) est écrit et annulable aussitôt ; R-CFG-15 et R-CFG-46 conservées (jamais de retrait ni de réécriture, au moins une valeur active, valeur portée toujours proposée). |
+| Réglages du classeur partagés par tous, raccourcis figés | — | **Préférences par profil** (thème, densité, langue, formats de date et de nombre, premier jour de la semaine, page d'accueil, onglets d'un projet, favoris, raccourcis clavier avec détection des conflits, notes), chacune avec son défaut livré et « Rétablir le défaut ». Les réglages de l'espace restent communs. |

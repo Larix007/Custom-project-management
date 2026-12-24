@@ -3,7 +3,8 @@
 // brings back the element and everything that was deleted with it.
 import type { JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { restoreChoices, restoredWith, recordTitle, type RestoreChoice } from '../../../core/records';
+import { restoreChoices, restoredWith, recordTitle, type RestoreChoice } from '../../../domain/records';
+import { restoreDeleted } from '../../../application/records/actions';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
 import { DataGrid, type GridColumn } from '../../kit/grid';
@@ -25,12 +26,12 @@ export function RestoreDeleted(): JSX.Element {
 
   const restore = (choice: RestoreChoice): void => {
     const { candidate } = choice;
-    const report = ws.store.restore({ entity: candidate.entity, id: candidate.id });
+    const def = ws.store.entityDef(candidate.entity);
+    const report = restoreDeleted(ws.store, { entity: candidate.entity, id: candidate.id }, def ? app.gesture('restore', def) : undefined);
     if (!report.ok) {
       void notifier.inform(report.refusal ? app.say(report.refusal) : t('restore.refused'), { level: 'warning' });
       return;
     }
-    const def = ws.store.entityDef(candidate.entity);
     const title = `${def?.label ?? candidate.entity} ${def ? recordTitle(def, candidate.rec) : candidate.id}`;
     notifier.note(t('restore.done', { label: title, count: restoredWith(report.restored) }), {
       action: { label: t('shell.undo'), run: () => void app.run('core.undo') },

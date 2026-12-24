@@ -1,6 +1,6 @@
 // Value lists of the generic pack. A rule never tests a literal value: it
 // tests the semantic role the value carries (architecture § 4, principle 2).
-import type { ListDef } from '../../core/model/schema';
+import type { ListDef } from '../../domain/model/schema';
 
 export const LISTS: ListDef[] = [
   {

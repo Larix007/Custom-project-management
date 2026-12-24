@@ -28,34 +28,57 @@ Sources des exigences :
 
 ## 3. Arborescence
 
+Quatre anneaux (§ 8 bis C), dépendances vers l'intérieur seulement. Les dossiers ci-dessous sont ceux qui existent ; une nouvelle fonctionnalité ajoute sa tranche `domain/<x>`, `application/<x>`, `ui/views/<x>`.
+
 ```
 src/
-  core/                 aucun accès au DOM ; tout est testable sous Node
-    model/              types du schéma, des enregistrements et du pack
-    store/              base en mémoire, transactions, undo, suppression douce, versions
-    storage/            StorageAdapter + adaptateurs (mémoire, IndexedDB, fichier)
-    config/             chargement du pack, semis, migrations de pack, réglages
-    util/               dates, nombres, argent (cents entiers), texte, identifiants
-    lists/              listes de valeurs, statuts à rôle sémantique
-    commands/           registre de commandes, prédicats d'activation, lecture seule
-    planning/           réseau de dépendances, calcul des dates, marges, baselines
-    budget/             prévision, répartition, grand livre, ajustements, périodes, écarts
-    gates/              jalons dérivés et gates d'approbation
-    agenda/             classement « par quoi je commence ? »
-    io/                 profils d'import, archive de projet, contrat d'export
-  ui/
-    kit/                composants génériques (grille, formulaire généré, tiroir, menu, palette…)
-    shell/              coquille : rail, barre, onglets de vues, palette de commandes
-    views/<vue>/        une vue = un dossier (schedule, tasks, gantt, wbs, gates, agenda, budget, variance, documents, referentials, templates, settings, imports, admin)
-  packs/
-    generic/            pack par défaut : phases, tâches récursives, gates d'approbation
-    tracker/            pack Tracker v2 : entités, 76 types, listes, gabarits, profils d'import, libellés
-  app.tsx               point d'entrée
-tests/                  tests Vitest, même arborescence que src/core
-tools/build.mjs         produit dist/jalons.html
+  domain/               règles pures ; ne dépend de rien (ni DOM, ni horloge, ni hasard, ni bibliothèque)
+    model/              types : schéma, pack, enregistrements, lecture (Reader, Table, ListLookup), règles de store
+    util/               dates, nombres, décimal exact, argent (cents entiers), texte, identifiants, conditions
+    data/               contraintes, vérification d'undo, règles de l'historique (conflits, fusion, groupes, compaction), suppression douce et restauration, valeur effective, index du schéma
+    lists/              listes de valeurs, rôles sémantiques
+    records/            lecture d'une saisie, validation, tri et arbre, références, politique d'une liste
+    config/             pack effectif (pack livré + personnalisations), agencement des formulaires, libellés renommables, fichier de configuration, usage d'un champ
+    personal/           ce que chaque utilisateur arrange (§ 8 bis D) : vues enregistrées, profils, disposition d'un tableau de bord, formats, onglets et favoris, données des widgets livrés
+    workspace/          format et compatibilité d'un instantané
+  application/          cas d'usage et ports ; dépend de domain
+    ports/              interfaces : Store, stockage, horloge, identifiants, mémoire de l'appareil, fichiers, notifications, Environment
+    commands/           registre de commandes, raccourcis
+    personal/           cas d'usage de la personnalisation : profils, vues enregistrées, préférences, éditeur de raccourcis, tableaux de bord
+    plugins/            registres de greffons
+    config/  lists/  records/  i18n/     services de configuration, de listes, gestes sur les enregistrements (dont l'écriture des cellules d'un geste de grille), textes
+    tables/             export d'un tableau affiché : CSV, enregistrement d'un fichier XLSX ou CSV
+    history/            annuler / rétablir en commandes ; modèle du panneau d'historique (lignes, détail, filtres)
+    workspace/          ouverture d'un workspace, session (démarrage, export, import, remise à zéro), sauvegarde, instantané, points de restauration
+  infrastructure/       adaptateurs des ports ; dépend de application et domain
+    store/              moteur en mémoire : transactions, journal (historique, fusion, groupes, point de contrôle), pas d'annulation, suppression douce, versions
+    storage/            mémoire, IndexedDB, fichier ; codec `.jalons.json` ; stockage local de l'appareil ; points de restauration
+    system/             horloge système, UUID
+    browser/            mémoire de l'appareil (localStorage), fichiers (téléchargement, sélection)
+    xlsx/               écriture d'un classeur XLSX (fflate)
+  ui/                   présentation (Preact) ; dépend de application et domain, jamais de infrastructure
+    kit/                composants génériques (grille, formulaire généré, tiroir, menu…) ; ne connaît aucun écran
+    shell/              coquille : rail, barre, onglets, palette ; ne connaît aucune vue
+    views/<vue>/        une vue = un dossier avec son `register.ts` (projects, records, templates, settings, dashboard, preferences, configuration)
+  packs/                données de configuration ; n'importent que les types de domain
+    generic/            pack par défaut
+    tracker/            pack Tracker v2
+  main.tsx              racine de composition : seul fichier qui assemble adaptateurs, greffons, packs et interface
+tests/                  même arborescence que src (domain, application, infrastructure, ui, packs, tools) ; support/ = jeux d'essai
+tools/build.mjs         produit dist/jalons.html ; tools/smoke.mjs, tools/parity.mjs
 ```
 
-Règles de dépendance : `ui` → `core` ; `core/<domaine>` → `core/{model,store,util,lists,config}` ; jamais l'inverse ; un domaine n'importe pas un autre domaine sauf par les interfaces déclarées dans `core/model/services.ts`. Un fichier dépasse rarement 400 lignes.
+Règles de dépendance, vérifiées par **un seul test** (`tests/architecture.test.ts`) qui lit les imports de tous les fichiers de `src/` :
+
+- Sens des anneaux : `domain` → rien ; `application` → `domain` ; `infrastructure` → `application`, `domain` ; `ui` → `application`, `domain` ; `packs` → types de `domain` (`import type`) ; `main.tsx` → tout, et personne n'importe `main.tsx`.
+- Une fonctionnalité n'importe pas une autre fonctionnalité. Seuls les dossiers **partagés**, listés dans le test, sont importables par tous : `domain/{model,util,data,lists,records,config,personal}`, `application/{ports,commands,i18n,lists,records,config,plugins,tables,personal}`, `ui/kit`, `ui/shell`, `ui/views/records` (liste et tiroir génériques). Les dossiers partagés ont eux-mêmes un ordre (ex. `model` ← `util` ← `data` ← `records`). `workspace` et `history` sont des fonctionnalités ; seule la coquille (`ui/shell`), qui héberge l'application, appelle leurs cas d'usage.
+- `ui/kit` ← `ui/shell` ← `ui/views` ; un dossier de vue non partagé n'est nommé que par `main.tsx`.
+- Paquets : aucun dans `domain`, `application`, `packs` ; `preact` dans `ui` ; `fflate` dans `infrastructure`.
+- Pas de DOM, de navigateur ni de réseau dans `domain`, `application`, `packs` ; pas d'horloge, de hasard ni de minuterie dans `domain` ; pas de réseau nulle part.
+- Dans `application`, l'instant et le hasard ne viennent que des ports (`Clock`, `IdGenerator`) : ni `Date.now()`, ni `new Date()`, ni `Math.random`, ni `crypto`.
+- L'interface n'écrit que par des cas d'usage : aucun fichier de `ui/` n'ouvre une transaction ni ne supprime ou restaure par le port du store (`tx`, `tryTx`, `group`, `softDelete`, `restore`, `setMeta`). Annuler, rétablir et le verrou de lecture seule, qui sont l'historique lui-même, restent demandés par la coquille.
+- Tout import s'écrit de la façon que le test sait lire (chemin littéral entre apostrophes) : ni guillemets doubles, ni chemin calculé, ni `require()`.
+- Aucun fichier au-delà de 450 lignes (cible : 400). Les identifiants d'inventaire cités sont bien formés.
 
 ## 4. Modèle générique
 
@@ -84,16 +107,16 @@ Principes :
 3. **« Vide = suit le défaut »** : la valeur stockée et la valeur effective sont distinctes (`effective(record, field)` remonte work item → élément de gabarit → type → réglage).
 4. **Vide ≠ zéro** pour les montants : `null` et `0` sont deux valeurs.
 5. **Argent en cents entiers** ; taux de change en décimal exact (BigInt à 10 décimales). Aucun flottant dans un calcul de montant.
-6. **Un geste = une transaction = une entrée d'undo**. Les gestes non annulables le déclarent.
+6. **Un geste = une entrée d'historique**, annulable et rétablissable ; un cas d'usage fait de plusieurs transactions les regroupe (`store.group`). Seul un geste qui détruit une ressource externe est non annulable : sa commande le déclare (`irreversible`) et le dit avant de s'exécuter.
 7. **Suppression douce** en cascade sous un identifiant de lot ; restauration par lot ; unicité « parmi les vivants » ou « supprimés compris » selon l'entité.
 8. **Lecture seule transversale** : toute commande déclare `writes` ; le motif de lecture seule est affiché.
 9. **Les messages du Tracker sont repris tels quels** (anglais) dans le pack Tracker ; l'interface générique est en français et en anglais (`t(key)`), le pack choisit la langue et peut surcharger tout libellé.
 
 ## 5. Contrats du cœur
 
-Les signatures exactes vivent dans `src/core/model/` ; voici ce qu'elles garantissent.
+Les signatures exactes vivent dans `src/domain/model/` (types) et `src/application/ports/` (ports) ; voici ce qu'elles garantissent.
 
-### 5.1 Schéma et pack (`core/model/schema.ts`, `pack.ts`)
+### 5.1 Schéma et pack (`domain/model/schema.ts`, `pack.ts`)
 
 ```ts
 type FieldKind = 'text'|'longtext'|'code'|'integer'|'number'|'money'|'percent'|'date'|'month'|'bool'|'list'|'multilist'|'ref'|'multiref'|'color'|'timestamp'|'user'|'json';
@@ -112,13 +135,18 @@ interface ConfigPack { id: string; version: number; locale: 'fr'|'en'; labels: R
 
 Le pack est une **donnée sérialisable** (JSON). L'utilisateur le modifie dans l'application (champs personnalisés, listes, types, gabarits, règles, vues) ; les modifications sont stockées dans le workspace et priment sur le pack livré. Une mise à jour de pack n'écrase jamais une valeur modifiée par l'utilisateur (règle du Tracker, R-APP-57..61).
 
-### 5.2 Store (`core/store/`)
+### 5.2 Store (port `application/ports/store.ts`, moteur `infrastructure/store/`)
 
 ```ts
 interface Store {
   table<T extends Rec>(entity: string): Table<T>;          // lecture : get(id), all({ includeDeleted }), where(pred), byKey(...)
   tx<R>(gesture: GestureInfo, fn: (w: Writer) => R): R;     // atomique ; rollback complet si fn lève ; une entrée d'undo
-  undo(): UndoResult; redo(): UndoResult; undoStack(): GestureInfo[];
+  group<R>(gesture: GestureInfo, fn: () => R): R;           // plusieurs transactions (même asynchrones) = une entrée d'historique
+  undo(): UndoResult; redo(): UndoResult; undoStack(): GestureInfo[]; redoStack(): GestureInfo[];
+  undoTo(id: string, o?: { inclusive?: boolean }): UndoResult;   // « annuler jusqu'ici » / « revenir à ce point », atomique
+  undoOnly(id: string, o?: { cascade?: boolean }): UndoResult;   // une entrée isolée ; refus nommant les gestes en conflit
+  redoOnly(id: string, o?: { cascade?: boolean }): UndoResult;
+  exportHistory(): History; loadHistory(h?: History): void;      // enregistré avec le workspace
   softDelete(entity: string, ids: string[], gesture: GestureInfo): DeleteReport;   // cascade, lot
   restore(batchId: string | { entity: string; id: string }): RestoreReport;
   readOnly(): { on: boolean; reason?: string };
@@ -129,22 +157,45 @@ interface Rec { id: string; _v: number; _deletedBatch?: string; _deletedOn?: str
   createdOn?: string; createdBy?: string; updatedOn?: string; updatedBy?: string; [k: string]: unknown }
 ```
 
-- Les contraintes (unicité, requis, références) sont vérifiées **dans la transaction** ; un refus est une `Refusal` (message + code), pas une exception technique.
-- L'undo est refusé si un enregistrement touché a changé depuis (R-APP-24) ; taille de pile configurable (10 par défaut).
-- `StorageAdapter { load(): Promise<Snapshot|null>; save(s: Snapshot, changes: ChangeSet): Promise<void>; }` ; adaptateurs : mémoire (tests), IndexedDB (local), fichier `.jalons.json` (export/import, File System Access quand disponible). Un adaptateur HTTP se branchera ici.
+- Le reste de l'application ne connaît que le port `Store` ; le moteur en mémoire est créé par la `StoreFactory` que fournit `main.tsx`.
+- Les contraintes (unicité, requis, références) sont vérifiées **dans la transaction** ; un refus est une `Refusal` (message + code), pas une exception technique. Les règles elles-mêmes (contraintes, vérification d'undo, suppression douce, restauration) sont des fonctions pures de `domain/data/`, que le moteur appelle à travers une interface étroite (`ConstraintHost`, `RuleHost`).
+- **Historique** (§ 8 bis A) : illimité par défaut ; le réglage `history.limit` le plafonne, les entrées les plus anciennes étant alors compactées en un point de contrôle. Il est enregistré dans l'instantané et retrouvé au rechargement. Toute écriture y entre : enregistrements de toutes les entités (`undo: false` est réservé aux tables techniques qu'aucun geste n'écrit), métadonnées de configuration écrites dans une transaction (`Writer.setMeta` : surcharges du pack, champs personnalisés), amorçage et mises à jour de pack (entrées `system`, que Ctrl+Z enjambe). Les éditions rapides d'une même cellule fusionnent (`history.coalesceSeconds`).
+- L'undo est refusé si un enregistrement touché a changé depuis (R-APP-24). Hors ordre (`undoOnly`), il est en plus refusé quand un geste postérieur a écrit les mêmes champs du même enregistrement, l'a créé, supprimé ou restauré, ou pointe vers un enregistrement que le geste a créé : les gestes en conflit sont rendus (`blockers`) et `cascade` les annule avec lui, en une transaction. Ces règles sont les fonctions pures de `domain/data/history.ts`.
+- **Points de restauration** (`application/workspace/restore-points.ts`, port `RestorePointStorage`) : importer un fichier par-dessus le workspace, en démarrer un autre ou en restaurer un met d'abord le workspace entier de côté ; la liste « Points de restauration » le ramène (réglage `history.restorePoints`).
+- `StorageAdapter { load(): Promise<Snapshot|null>; save(s: Snapshot, changes: ChangeSet): Promise<void>; clear(): Promise<void> }` (`application/ports/storage.ts`) ; adaptateurs dans `infrastructure/storage/` : mémoire (tests, repli), IndexedDB (local), fichier `.jalons.json`. Aucun code ne teste la classe d'un adaptateur : tout passe par le port. Un adaptateur HTTP se branchera ici.
 
-### 5.3 Commandes (`core/commands/`)
+### 5.3 Commandes (`application/commands/`)
 
 ```ts
-interface Command { id: string; label: string | ((ctx: Ctx) => string); writes: boolean; undoable?: boolean;
+interface Command { id: string; label: string | ((ctx: Ctx) => string); writes: boolean; irreversible?(ctx: Ctx): string /* ce qui sera perdu, dit et confirmé avant */;
   shortcut?: string; group?: string; enabled?(ctx: Ctx): true | string /* raison du grisé */; run(ctx: Ctx): void | Promise<void> }
 ```
 
 Barres d'outils, menus contextuels, palette (`Ctrl K`) et raccourcis lisent le même registre. Une vue déclare ses menus par des listes d'identifiants de commandes.
 
-### 5.4 Services de domaine
+### 5.4 Règles et cas d'usage
 
-Chaque domaine exporte des **fonctions pures** (entrées → sorties, sans store) pour les calculs, et un **service** mince qui lit le store, appelle les fonctions pures et écrit dans une transaction. Les fonctions pures portent en commentaire les identifiants d'inventaire qu'elles réalisent (`// R-PLN-06, R-PLN-08`), ce qui permet la traçabilité (§ 8).
+Chaque fonctionnalité exporte des **fonctions pures** dans `domain/<x>` (entrées → sorties, sans store) pour les calculs, et des **cas d'usage** minces dans `application/<x>` qui lisent le store par son port, appellent les fonctions pures et écrivent dans une transaction. Les fonctions pures portent en commentaire les identifiants d'inventaire qu'elles réalisent (`// R-PLN-06, R-PLN-08`), ce qui permet la traçabilité (§ 8).
+
+### 5.5 Ports et racine de composition
+
+```ts
+interface Environment { clock: Clock; newId: IdGenerator; createStore: StoreFactory; storage: StorageGateway;
+  snapshots: SnapshotCodec; files: FileGateway; memory: DeviceMemory; sheets: SheetWriter }
+```
+
+`src/main.tsx` construit l'`Environment` avec les adaptateurs du navigateur et le passe à l'interface ; les cas d'usage de `application/workspace/` (`bootWorkspace`, `exportWorkspace`, `readWorkspaceFile`, `replaceWorkspace`, `forgetWorkspace`) le reçoivent en paramètre. Les tests passent un environnement en mémoire (`tests/support/workspace.ts`). Les messages à l'utilisateur passent par le port `Notifications`, que le notifieur du kit réalise.
+
+### 5.6 Greffons (`application/plugins/`)
+
+```ts
+interface Registry<T> { register(id: string, item: T): () => void; get(id: string): T | undefined; has(id: string): boolean;
+  ids(): string[]; entries(): [string, T][]; values(): T[] }
+```
+
+Un jeu de registres par application (aucun état global) : `views` (par `ViewDef.kind`), `pages`, `overlays`, `projectStrips`, `commands` (sources de commandes par fonctionnalité), `fieldKinds` (lecture et écriture d'un type de champ), `derivations` (par `FieldDef.derived`), `importReaders` (par `ImportProfile.handler`, sinon `format`), `updateHandlers`, `widgets` (tableau de bord). Un identifiant enregistré deux fois est une erreur de programmation.
+
+Chaque dossier de vue exporte `register(plugins)` dans son `register.ts` ; `main.tsx` l'importe et l'ajoute à la liste `FEATURES`. La coquille ne nomme aucune vue : elle lit les registres, et une page ou une vue absente affiche « page non disponible ». **Retirer une vue** = supprimer son dossier et ses deux lignes dans `main.tsx` ; `tests/ui/views/removable.test.ts` le prouve en construisant réellement l'application sans chaque dossier (`projects`, `templates`, `settings`, `dashboard`, `preferences`, `configuration`).
 
 ## 6. Persistance et multi-utilisateur
 
@@ -226,4 +277,42 @@ En plus de la configuration d'espace (pack), chaque utilisateur dispose d'une **
 | 6 | Jalons `derived` et gates `approval` dans le même concept | parité Tracker + gates d'approbation demandés au départ |
 | 7 | Sous-tâches récursives à profondeur configurable | parité (profondeur 1) + tâches récursives demandées |
 | 8 | Interface du Tracker en anglais par le pack, interface générique bilingue | reprise des libellés et messages du Tracker |
-| 9 | Grille : composant maison (`src/ui/kit/grid`), aucune bibliothèque | la pile autorisée (§ 2) ne contient aucune bibliothèque de grille et aucune n'a été évaluée ; un composant maison reste piloté par notre modèle (colonnes décrites par l'appelant, une transaction par geste) et n'ajoute aucune dépendance au fichier unique. Ses règles (sélection, clavier, presse-papiers, filtre, tri, disposition) sont des modules purs testés sous Node. La liste du § 8 bis B n'est pas encore couverte en entier : manquent la poignée de recopie, Ctrl+D / Ctrl+R / Ctrl+Entrée, le presse-papiers HTML, la recherche Ctrl+F, réordonner et masquer des colonnes, figer des lignes, le regroupement avec sous-totaux, les filtres par condition de nombre ou par couleur, et l'export XLSX/CSV |
+| 9 | Grille : composant maison (`src/ui/kit/grid`), aucune bibliothèque de grille ; `fflate` (déjà présent) pour l'export XLSX | six bibliothèques libres évaluées (§ 9.1) : aucune ne couvre la liste du § 8 bis B tout en restant pilotée par notre modèle dans le fichier unique. Le composant maison couvre la liste entière ; ses règles sont des modules purs testés sous Node ; il n'écrit jamais lui-même (un lot de modifications par geste, remis à un cas d'usage) et son état de vue est une valeur sérialisable (`GridViewState`) |
+| 10 | Historique : listes annuler / rétablir linéaires, illimitées, enregistrées avec le workspace ; annulation hors ordre par détection de conflits (enregistrement + champ) ; pas d'option de pack « parité stricte Tracker » | § 8 bis A : le comportement amélioré est le comportement ; les règles du Tracker remplacées (10 gestes, tables et gestes exclus) sont consignées dans `docs/parite/remplacements.md` |
+| 11 | Import, nouvel espace et restauration protégés par des points de restauration (copie entière du workspace, hors de celui-ci), non par le journal des gestes | ces gestes remplacent le journal lui-même ; seule la suppression définitive d'un point est irréversible, et sa commande le dit avant |
+| 12 | Personnalisation par utilisateur (§ 8 bis D) : profils locaux, vues enregistrées, préférences, tableaux de bord (§ 9.2) | chaque utilisateur organise l'application sans toucher à ce que voient les autres ; tout passe par des cas d'usage, écrit dans l'historique |
+
+### 9.1 Décision 9 — la grille : bibliothèques évaluées et contrat retenu
+
+Évaluation faite sur les paquets npm publiés (métadonnées, déclarations de types, sources distribuées), face à la liste du § 8 bis B et aux contraintes du § 1 (fichier HTML unique hors ligne, Preact, aucune écriture hors de nos cas d'usage). Handsontable et AG Grid Enterprise sont exclus par leur licence.
+
+| Bibliothèque (version, licence) | Preact / fichier unique | Poids du paquet | Couvre du § 8 bis B | Manque ou bloque |
+|---|---|---|---|---|
+| RevoGrid `@revolist/revogrid` 4.35 (MIT) | composant web Stencil : s'intègre, mais chargement paresseux de morceaux à adapter au fichier unique | 8,0 Mo | virtualisation lignes et colonnes, colonnes figées, tri, filtre, copier-coller texte, poignée de recopie simple | une seule plage sélectionnée (pas de multi-plages), séries de recopie, regroupement avancé, export Excel et plusieurs filtres réservés à l'édition « Pro » payante, export CSV seulement, pas de rôles ARIA de grille |
+| Glide Data Grid `@glideapps/glide-data-grid` 6.0 (MIT) | React seulement (pairs : react, react-dom, lodash, marked, react-responsive-carousel) ; via `preact/compat`, quatre dépendances de plus | 3,7 Mo | virtualisation (canvas), multi-plages, poignée de recopie, copier-coller | dessin sur canvas : aucune cellule dans le DOM (lecteurs d'écran, tests, styles par jetons) ; ni tri, ni filtre, ni regroupement, ni export, ni presse-papiers HTML |
+| TanStack Table `@tanstack/table-core` 9.3 (MIT) | cœur sans rendu, pas d'adaptateur Preact | 1,0 Mo | modèles de tri, filtre, regroupement, ordre / visibilité / épinglage des colonnes | aucun rendu : sélection de plages, clavier, édition, presse-papiers, recopie, virtualisation, export et accessibilité restent à écrire — c'est-à-dire la grille elle-même |
+| Tabulator `tabulator-tables` 6.7 (MIT) | JavaScript pur ; possède son DOM et ses données | 29,9 Mo (455 ko minifié) | tri, filtres d'en-tête, regroupement, colonnes figées, virtualisation des lignes, plages et presse-papiers | écrit dans son propre tableau de données (une modification par cellule, pas un lot par geste) ; XLSX par SheetJS externe ; pas de poignée de recopie par séries ; virtualisation horizontale partielle |
+| Jspreadsheet CE `jspreadsheet-ce` 5.0 (MIT) | JavaScript pur ; possède un tableau 2D de valeurs | 0,3 Mo | sélection, poignée de recopie, copier-coller, tri, filtres simples | modèle « feuille » (cellules adressées A1) sans enregistrements ni types ; pas de vraie virtualisation, ni regroupement, ni lignes figées, ni XLSX ; peu d'ARIA |
+| react-datasheet-grid 4.11 (MIT) | React seulement | 0,6 Mo | édition, copier-coller, recopie vers le bas, virtualisation des lignes | une plage, ni tri, ni filtre, ni regroupement, ni colonnes réordonnables, ni export, ni ARIA |
+
+Conclusion : aucune ne couvre la liste ; les plus proches (RevoGrid, Tabulator) possèdent leurs données et écrivent cellule par cellule, ce qui contredit « une transaction et une entrée d'historique par geste », et leurs manques (multi-plages, séries, XLSX, ARIA) devraient être réécrits autour d'elles. Le composant maison est gardé et complété ; il n'ajoute aucune dépendance (le fichier unique pèse environ 490 ko, grille comprise).
+
+Contrat du composant (`src/ui/kit/grid`, API dans `index.ts` et `types.ts`) :
+
+- **Colonnes décrites par l'appelant** (`GridColumn` : genre, valeur, texte, lecture d'une saisie, cellule modifiable ou raison du refus, bande d'en-tête, choix, agrégat, éditeur ou rendu propre). La grille ne connaît ni entité ni store.
+- **Écriture** : la grille n'écrit jamais. Chaque geste (saisie, collage de N cellules, recopie, effacement, couper, case cochée) émet **un** `EditBatch` vers `onEdit` ; la vue qui l'héberge l'envoie à un cas d'usage (`application/records/cell-edits.ts` : une transaction, une entrée d'historique) et répond par les cellules refusées avec leur raison. La grille affiche un compte rendu groupé (« N cellules : raison »), sans plafond (R-SMX-60..62 sans leurs limites).
+- **État de vue contrôlé** : `GridViewState` (ordre, largeur, masquage et figeage des colonnes, tri, filtres, regroupement, groupes repliés, sous-totaux, lignes figées, densité) est une valeur JSON passée en propriété et rendue par `onViewStateChange` ; `sanitizeViewState` rend sûr un état enregistré (colonnes inconnues retirées et signalées). Les vues enregistrées (§ 8 bis D) s'appuient dessus.
+- **Commandes** : les gestes de la grille sont des commandes du registre (`grid.copy`, `grid.paste`, `grid.fillDown`, `grid.exportXlsx`…) qui agissent sur la grille active ; le menu contextuel et la palette les lisent là.
+- **Export** : la grille remet le tableau affiché (`SheetTable` : colonnes typées, lignes de groupe et sous-totaux, colonnes et lignes figées) ; `application/tables` l'écrit en CSV (RFC 4180, séparateur de la langue) ou le confie au port `SheetWriter`, réalisé par `infrastructure/xlsx` (classeur minimal : texte en ligne, dates en numéros de série, styles, volets figés, filtre automatique, plan).
+- **Modules purs** (testés sous Node) : `selection`, `keyboard`, `clipboard`, `clipboard-html`, `fill`, `fill-plan`, `sort`, `filter`, `find`, `grouping`, `aggregate`, `layout`, `view-state`, `edits`, `report`, `export`.
+
+Mesure (Playwright, `npm run smoke:grid`, Chromium sans carte graphique, 1440 × 900) sur 50 000 lignes × 200 colonnes : affichage en 35 à 50 ms ; environ 550 à 720 cellules dans le DOM quel que soit le défilement ; défilement vertical de 15 lignes par image : image médiane 18 à 20 ms, 95ᵉ centile 26 à 33 ms ; défilement horizontal de 180 px par image : médiane 21 à 22 ms, 95ᵉ centile 31 à 35 ms ; Ctrl+Fin en 60 à 80 ms ; deux tris de 50 000 lignes en 0,25 à 0,35 s. Banc d'essai : `#/dev/grid`.
+
+### 9.2 Décision 12 — personnalisation par utilisateur
+
+- **Profil** (`_user`, entité du noyau) : nom, initiales, couleur. Il est demandé au premier lancement et se modifie dans Préférences > Profil. Le poste retient quel profil il utilise (`jalons.profile`) ; le menu du profil, dans la barre du haut, en change : l'espace est rouvert pour l'autre profil. C'est le remplaçant local des comptes qu'un serveur fournira. Les tampons d'audit portent le **nom** du profil, les données personnelles sont rangées sous son **identifiant** (réglages `u:<id>:<clé>`, propriétaire d'une vue).
+- **Vues enregistrées** (`_savedView`, entité du noyau) : propriétaire, portée `personal` / `shared`, clé de l'écran (`grid:<entité>@<champ parent>`), nom, **état opaque** que l'écran sérialise lui-même (la grille y met son `GridViewState` ; un rapport ou un Gantt y mettront le leur), drapeau « défaut de l'équipe ». Le défaut personnel est un réglage de l'utilisateur (`views.defaults`). La vue affichée est gardée par écran et par profil sur le poste, hors historique ; l'état en cours de modification vit en mémoire, comparé à la vue appliquée pour afficher « (modifié) ». Règles pures dans `domain/personal/saved-views`, cas d'usage dans `application/personal/saved-views`, composant `ui/kit/ViewSwitcher` (menu + fenêtre de gestion), branché dans la liste générique par `ui/views/records/GridViews`.
+- **Préférences** : ce sont des `SettingDef` de portée `user` déclarés par le noyau (`domain/model/preferences`), ajoutés à ceux du pack. L'écran Préférences et l'écran Réglages de l'espace sont **générés** par le même composant (`ui/kit/SettingsForm` : groupes, recherche, éditeur selon le type, « Rétablir le défaut »). La coquille applique les préférences à chaque changement (thème, densité, notes, raccourcis ; la langue rouvre l'espace). Les formats de date et de nombre arrivent aux composants par le contexte du kit ; la saisie accepte toujours l'ISO.
+- **Raccourcis** : `application/personal/shortcuts` pose sur le registre de commandes les raccourcis du pack puis ceux de l'utilisateur ; un raccourci déjà pris est signalé avec la commande qui le porte, « l'attribuer » le lui retire.
+- **Tableau de bord** : un type de widget est un greffon (`plugins.widgets`) ; une disposition est une liste ordonnée de widgets (largeur sur 12 colonnes, hauteur en rangées) placée en flux sur une grille CSS. Disposition de l'utilisateur (réglage), sinon celle que l'espace livre (surcharge du pack, « En faire le défaut de tous »), sinon celle du noyau. Les widgets livrés lisent les définitions (statut = liste à rôles, échéance = champ date, responsable = référence vers une personne) : aucun nom d'entité métier.
+- **Configuration de l'espace** : listes de valeurs, champs personnalisés (avec le nombre d'enregistrements touchés), agencement des formulaires (`overrides.entities[e].formLayout`, et par utilisateur si le réglage `forms.userLayouts` l'autorise), libellés, et **fichier de configuration** (`jalons-config` v1 : surcharges du pack, valeurs de listes, réglages de l'espace, sans aucune donnée) à charger dans un autre espace du même pack ; le chargement est un seul geste annulable.

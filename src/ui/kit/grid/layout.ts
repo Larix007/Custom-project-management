@@ -1,6 +1,7 @@
-// Geometry of a grid: the window of rows drawn (virtualisation), the bands of
-// the header, the offsets of the frozen columns, the totals of a selection.
-import type { FieldKind } from '../../../core/model/schema';
+// Geometry of a grid: the window of rows and of columns drawn
+// (virtualisation both ways), the bands of the header, the offsets of the
+// frozen columns, the totals of a selection.
+import type { FieldKind } from '../../../domain/model/schema';
 
 export interface RowWindow {
   /** First row drawn and the one after the last. */
@@ -13,14 +14,78 @@ export interface RowWindow {
 
 export const OVERSCAN_ROWS = 8;
 
-/** The rows to draw for a scroll position: those in view, plus a few on each side. */
-export function rowWindow(scrollTop: number, viewportHeight: number, rowHeight: number, count: number, overscan = OVERSCAN_ROWS): RowWindow {
+/**
+ * The rows to draw for a scroll position: those in view, plus a few on each
+ * side. With a `step` the window moves by that many rows at a time, so that
+ * a small scroll draws nothing new.
+ */
+export function rowWindow(
+  scrollTop: number, viewportHeight: number, rowHeight: number, count: number, overscan = OVERSCAN_ROWS, step = 1,
+): RowWindow {
   if (count <= 0 || rowHeight <= 0) return { start: 0, end: 0, before: 0, after: 0 };
   const first = Math.floor(Math.max(0, scrollTop) / rowHeight);
   const visible = Math.ceil(Math.max(0, viewportHeight) / rowHeight) + 1;
-  const start = Math.max(0, Math.min(count, first - overscan));
-  const end = Math.max(start, Math.min(count, first + visible + overscan));
+  const snap = (index: number, up: boolean): number => (step <= 1 ? index : (up ? Math.ceil(index / step) : Math.floor(index / step)) * step);
+  const start = Math.max(0, Math.min(count, snap(first - overscan, false)));
+  const end = Math.max(start, Math.min(count, snap(first + visible + overscan, true)));
   return { start, end, before: start * rowHeight, after: (count - end) * rowHeight };
+}
+
+export interface ColumnWindow {
+  /** First column drawn and the one after the last, among the columns that scroll. */
+  start: number;
+  end: number;
+  /** Widths that stand for the columns not drawn, before and after. */
+  before: number;
+  after: number;
+}
+
+export const OVERSCAN_COLUMNS = 2;
+
+/** `offsets[i]` is the left edge of column i; one more entry holds the total width. */
+export function columnOffsets(widths: readonly number[]): number[] {
+  const offsets = [0];
+  for (const width of widths) offsets.push(offsets[offsets.length - 1]! + width);
+  return offsets;
+}
+
+/** The index of the column that holds a horizontal position. */
+export function columnAt(offsets: readonly number[], x: number): number {
+  let low = 0;
+  let high = Math.max(0, offsets.length - 2);
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (offsets[middle]! <= x) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
+/**
+ * The scrolling columns to draw: those between the frozen ones, plus a few
+ * on each side. `scrollLeft` is the scroll position, `viewWidth` the width
+ * left between the columns frozen on both sides. With a `step` the window
+ * moves by that many columns at a time, as the window of rows does.
+ */
+export function columnWindow(offsets: readonly number[], scrollLeft: number, viewWidth: number, overscan = OVERSCAN_COLUMNS, step = 1): ColumnWindow {
+  const count = offsets.length - 1;
+  if (count <= 0) return { start: 0, end: 0, before: 0, after: 0 };
+  const total = offsets[count]!;
+  const left = Math.max(0, Math.min(scrollLeft, total));
+  const snap = (index: number, up: boolean): number => (step <= 1 ? index : (up ? Math.ceil(index / step) : Math.floor(index / step)) * step);
+  const start = Math.max(0, snap(columnAt(offsets, left) - overscan, false));
+  const end = Math.min(count, snap(columnAt(offsets, Math.min(total, left + Math.max(0, viewWidth))) + 1 + overscan, true));
+  return { start, end, before: offsets[start]!, after: total - offsets[end]! };
+}
+
+/**
+ * The scroll position that brings a scrolling column into view between the
+ * frozen ones, or null when it is in view already.
+ */
+export function scrollToColumn(left: number, width: number, scrollLeft: number, viewWidth: number): number | null {
+  if (left < scrollLeft) return left;
+  if (left + width > scrollLeft + viewWidth) return Math.max(0, Math.min(left, left + width - viewWidth));
+  return null;
 }
 
 /**
@@ -65,9 +130,36 @@ const DEFAULT_WIDTHS: Partial<Record<FieldKind, number>> = {
   bool: 80, list: 150, multilist: 200, ref: 190, multiref: 220, color: 100, timestamp: 160, user: 140,
 };
 export const MIN_COLUMN_WIDTH = 48;
+/** A title is written in 12 px semi-bold: about this many pixels a character, plus its padding and the room of the sort and filter marks. */
+const TITLE_CHAR_WIDTH = 7.2;
+const TITLE_CHROME = 36;
+/** A long title does not widen its column beyond this: it is cut, and read in full in its tooltip. */
+const TITLE_WIDTH_CAP = 240;
 
-export function columnWidth(column: { width?: number; kind: FieldKind }, resized?: number): number {
-  return Math.max(MIN_COLUMN_WIDTH, resized ?? column.width ?? DEFAULT_WIDTHS[column.kind] ?? 140);
+/** The room the title of a column needs to be read whole, as far as the cap. */
+export function titleWidth(title: string): number {
+  return Math.min(TITLE_WIDTH_CAP, Math.ceil(title.length * TITLE_CHAR_WIDTH) + TITLE_CHROME);
+}
+
+/**
+ * The width a column is drawn with: the one the user gave it, else the one it
+ * declares, else the default of its kind — widened to show its title whole.
+ */
+export function columnWidth(column: { width?: number; kind: FieldKind; title?: string }, resized?: number): number {
+  const chosen = resized ?? column.width;
+  if (chosen !== undefined) return Math.max(MIN_COLUMN_WIDTH, chosen);
+  return Math.max(MIN_COLUMN_WIDTH, DEFAULT_WIDTHS[column.kind] ?? 140, column.title ? titleWidth(column.title) : 0);
+}
+
+/** The right offset of each column frozen on the right, the last one against the edge, after a tail of `tail` pixels. */
+export function rightOffsets(widths: readonly number[], tail = 0): number[] {
+  const offsets: number[] = new Array<number>(widths.length);
+  let right = tail;
+  for (let index = widths.length - 1; index >= 0; index--) {
+    offsets[index] = right;
+    right += widths[index]!;
+  }
+  return offsets;
 }
 
 /** The left offset of each frozen column (those before `frozenCount`), after a lead of `lead` pixels. */

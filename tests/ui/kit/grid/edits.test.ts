@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildEdits, cellText, editableState } from '../../../../src/ui/kit/grid/edits';
-import type { GridColumn } from '../../../../src/ui/kit/grid/types';
+import { buildEdits, cellEditText, cellText, editableState, performGesture } from '../../../../src/ui/kit/grid/edits';
+import type { EditBatch, GridColumn } from '../../../../src/ui/kit/grid/types';
 
 interface Row {
   id: string;
@@ -71,13 +71,77 @@ describe('texts typed or pasted into cells', () => {
       { row: A, column: HOURS, text: 'many' }, { row: B, column: HOURS, text: '3' }, { row: B, column: NAME, text: 'x' },
       { row: A, column: HOURS, text: 'lots' },
     ], idOf);
-    // The caller writes nothing when there is a problem: a paste is one gesture.
+    // The cells that read are still written (a refused cell used to refuse the whole paste): the report names the others.
     expect(batch.problems).toEqual(["Hours: 'many' is not a number.", "Hours: 'lots' is not a number."]);
     expect(batch.edits).toHaveLength(2);
   });
 
   it('does not read a locked cell: a text it could not read is not a problem', () => {
     const batch = buildEdits([{ row: C, column: HOURS, text: 'many' }], idOf);
-    expect(batch).toEqual({ edits: [], problems: [], locked: 1, unchanged: 0 });
+    // The cell is refused with the reason of its column (it used to be only counted): the grid reports it.
+    expect(batch).toEqual({ edits: [], problems: [], locked: 1, unchanged: 0, refusals: [{ rowId: 'c', columnId: 'hours', reason: 'This row is closed.' }] });
+  });
+
+  it('names every cell left out with its reason: the locked ones and the unreadable entries', () => {
+    const batch = buildEdits([
+      { row: A, column: ID, text: 'z' }, { row: A, column: HOURS, text: 'many' }, { row: B, column: HOURS, text: '3' },
+    ], idOf, 'This cell cannot be changed.');
+    expect(batch.refusals).toEqual([
+      { rowId: 'a', columnId: 'id', reason: 'This cell cannot be changed.' },
+      { rowId: 'a', columnId: 'hours', reason: "Hours: 'many' is not a number." },
+    ]);
+    expect(batch.edits.map((edit) => edit.rowId)).toEqual(['b']);
+  });
+
+  it('starts an editor from the edit text of the column, else from what the cell shows', () => {
+    expect(cellEditText(HOURS, A)).toBe('4 h');
+    expect(cellEditText({ ...HOURS, editText: (row) => String(row.hours ?? '') }, A)).toBe('4');
+  });
+});
+
+describe('one gesture, one batch, one report', () => {
+  const requests = [
+    { row: A, column: HOURS, text: '9' }, { row: B, column: HOURS, text: '9' }, { row: C, column: HOURS, text: '9' },
+    { row: A, column: NAME, text: 'Alpha' }, { row: B, column: HOURS, text: 'x' },
+  ];
+
+  it('sends every cell that can be written in ONE call and merges the refusals of both sides', () => {
+    const calls: EditBatch<Row>[] = [];
+    const report = performGesture(requests, 'paste', {
+      rowId: idOf, lockedReason: 'Locked.', clipped: 2,
+      onEdit: (batch) => {
+        calls.push(batch);
+        return { refusals: [{ rowId: 'b', columnId: 'hours', reason: 'Too many hours.' }] };
+      },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.kind).toBe('paste');
+    expect(calls[0]!.edits.map((edit) => `${edit.rowId}.${edit.columnId}=${String(edit.value)}`)).toEqual(['a.hours=9', 'b.hours=9']);
+    expect(report).toEqual({
+      kind: 'paste', written: 1, unchanged: 1, refused: 3, clipped: 2, skipped: 0,
+      groups: [{ reason: 'This row is closed.', count: 1 }, { reason: "Hours: 'x' is not a number.", count: 1 }, { reason: 'Too many hours.', count: 1 }],
+    });
+  });
+
+  it('calls nobody when nothing can be written, and ignores an answer about a cell it did not send', () => {
+    let calls = 0;
+    const nothing = performGesture([{ row: C, column: HOURS, text: '1' }], 'edit', { rowId: idOf, lockedReason: 'Locked.', onEdit: () => void (calls += 1) });
+    expect(calls).toBe(0);
+    expect(nothing.refused).toBe(1);
+    const stray = performGesture([{ row: A, column: HOURS, text: '1' }], 'edit', {
+      rowId: idOf, lockedReason: 'Locked.', onEdit: () => ({ refusals: [{ rowId: 'zzz', columnId: 'hours', reason: 'Not mine.' }] }),
+    });
+    expect(stray).toMatchObject({ written: 1, refused: 0, groups: [] });
+  });
+
+  it('clears the cells that can be changed without a word for the others, unless none could be cleared', () => {
+    const sent: string[] = [];
+    const cleared = performGesture([{ row: A, column: HOURS, text: '' }, { row: C, column: HOURS, text: '' }, { row: A, column: ID, text: '' }], 'clear', {
+      rowId: idOf, lockedReason: 'Locked.', onEdit: (batch) => void sent.push(...batch.edits.map((edit) => edit.rowId)),
+    });
+    expect(sent).toEqual(['a']);
+    expect(cleared).toMatchObject({ written: 1, refused: 0 });
+    const none = performGesture([{ row: C, column: HOURS, text: '' }, { row: A, column: ID, text: '' }], 'cut', { rowId: idOf, lockedReason: 'Locked.' });
+    expect(none).toMatchObject({ written: 0, refused: 1, groups: [{ reason: 'This row is closed.', count: 1 }] });
   });
 });

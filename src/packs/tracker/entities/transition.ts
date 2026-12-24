@@ -1,5 +1,5 @@
 // The PN Level: one part in one project (table tb_transition, inventory 02 § 4.2).
-import type { EntityDef, FieldDef, FieldKind } from '../../../core/model/schema';
+import type { EntityDef, FieldDef, FieldKind } from '../../../domain/model/schema';
 import { bool, code, copy, date, deletionMarks, int, list, memo, money, num, ref, sys, text } from '../fields';
 import type { Extra } from '../fields';
 import { CUSTOM, LEGACY, PROJECT_ARCHIVE, table } from './shared';

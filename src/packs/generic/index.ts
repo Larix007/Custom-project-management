@@ -1,7 +1,7 @@
 // The default configuration pack (architecture § 3): projects, phases, tasks
 // with recursive sub-tasks and approval gates. Data only: no code depends on
 // these names, the shell and the generic screens read the definitions.
-import type { ConfigPack } from '../../core/model/pack';
+import type { ConfigPack } from '../../domain/model/pack';
 import { ENTITIES } from './entities';
 import { LISTS } from './lists';
 
@@ -60,7 +60,6 @@ export const GENERIC_PACK: ConfigPack = {
   importProfiles: [],
   updates: [],
   features: {
-    core: { undoLimit: 'unlimited' },
     // The strip of a project shows its phases in order, the gates between them.
     lifecycle: { stepEntity: 'phase', gateEntity: 'gate' },
   },

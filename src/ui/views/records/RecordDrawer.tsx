@@ -3,10 +3,9 @@
 // it was opened from. A new record is entered in the same drawer.
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { EntityDef } from '../../../core/model/schema';
-import {
-  childPreset, containerField, createRecord, listPolicy, nextSortValue, recordTitle, sortFieldOf, updateRecord, type DraftProblem,
-} from '../../../core/records';
+import type { EntityDef } from '../../../domain/model/schema';
+import { childPreset, containerField, listPolicy, nextSortValue, recordTitle, sortFieldOf, type DraftProblem } from '../../../domain/records';
+import { createRecord, updateRecord } from '../../../application/records/actions';
 import { IconButton } from '../../kit/Button';
 import { Drawer } from '../../kit/Drawer';
 import { EntityForm } from '../../kit/form';
@@ -65,19 +64,23 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
   const refused = (refusal: { code: string; message: string; field?: string; params?: Record<string, unknown> }): DraftProblem[] =>
     [{ field: refusal.field, code: refusal.code, message: refusal.message, params: refusal.params }];
   const form = {
-    def, lists: ws.lists, narrow: true,
+    def, lists: ws.lists, narrow: true, kinds: (kind: string) => app.plugins.fieldKinds.get(kind),
     refs: (field: Parameters<App['refs']>[1]) => app.refs(def, field, record ?? (drawer.mode === 'create' ? drawer.preset : undefined)),
     refLabel: app.refLabel, problemText: app.problemText,
     onDirtyChange: (value: boolean) => { dirty.current = value; },
     onCancel: () => app.closeDrawer(),
   };
 
+  // The form as the workspace arranged it, the arrangement of the user over it when the workspace allows one.
+  const arranged = app.personal.prefs.formLayout(def);
+  const laid = (hiddenHere: readonly string[]) => ({ hidden: [...hiddenHere, ...(arranged.hidden ?? [])], order: arranged.order, groups: arranged.groups });
+
   if (drawer.mode === 'create') {
     const hidden = drawer.hidden ?? [];
     return (
       <Drawer title={app.newLabel(def)} eyebrow={def.labelPlural} onClose={() => app.closeDrawer()} testId="drawer">
         <EntityForm
-          {...form} mode="create" preset={drawer.preset} layout={{ hidden }}
+          {...form} mode="create" preset={drawer.preset} layout={laid(hidden)}
           onSubmit={(values) => {
             const sortField = sortFieldOf(def)?.key;
             if (sortField && values[sortField] === undefined) {
@@ -135,7 +138,7 @@ function DrawerBody({ drawer, def }: { drawer: DrawerState; def: EntityDef }): J
         />
       ) : (
         <EntityForm
-          {...form} mode={readOnly.on ? 'view' : 'edit'} record={record} layout={{ hidden: container ? [container] : [] }}
+          {...form} mode={readOnly.on ? 'view' : 'edit'} record={record} layout={laid(container ? [container] : [])}
           onSubmit={(values) => {
             // An unchanged form writes nothing (R-APP-31).
             if (Object.keys(values).length === 0) {

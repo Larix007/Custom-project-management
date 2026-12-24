@@ -1,5 +1,5 @@
 // The 37 tables of the Tracker, in the order of schema/tables.yaml.
-import type { EntityDef, LevelDef } from '../../../core/model/schema';
+import type { EntityDef, LevelDef } from '../../../domain/model/schema';
 import { actualCorrection, baselineVersion, budgetEntry, poLine, purchaseOrder } from './budget';
 import { activityType, milestone, milestoneTemplate, phaseTemplate, phaseTemplateItem, stage } from './catalogue';
 import { employee, part, project, supplier } from './core';

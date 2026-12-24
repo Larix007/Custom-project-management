@@ -1,6 +1,6 @@
 // The command palette as data: what it offers and how a typed text narrows
 // it. Pure: the component draws the result and runs what is chosen.
-import { foldText } from '../../core/records/listing';
+import { foldText } from '../../domain/records/listing';
 
 export type PaletteKind = 'record' | 'navigate' | 'command' | 'create';
 

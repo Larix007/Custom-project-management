@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME, parseRoute, railEntry, routeHash, sameRoute, type Route } from '../../../src/ui/shell/routing';
+import { HOME, homeRoute, parseRoute, railEntry, routeHash, sameRoute, type Route } from '../../../src/ui/shell/routing';
 
 describe('hash routes', () => {
   const routes: Route[] = [
@@ -11,6 +11,7 @@ describe('hash routes', () => {
     { page: 'settings' },
     { page: 'settings', section: 'records', entity: 'person' },
     { page: 'settings', section: 'restore' },
+    { page: 'dev', tool: 'grid' },
   ];
 
   it('reads back every route it writes', () => {
@@ -51,5 +52,52 @@ describe('hash routes', () => {
     expect(railEntry({ page: 'project', projectId: 'P1' })).toBe('projects');
     expect(railEntry({ page: 'templates', entity: 'x' })).toBe('templates');
     expect(railEntry({ page: 'settings', section: 'restore' })).toBe('settings');
+  });
+});
+
+describe('the pages of the personalisation', () => {
+  it('gives the dashboard, the preferences and the configuration their own addresses', () => {
+    const routes: Route[] = [
+      { page: 'dashboard' },
+      { page: 'preferences' },
+      { page: 'preferences', section: 'shortcuts' },
+      { page: 'configuration' },
+      { page: 'configuration', section: 'fields' },
+      { page: 'configuration', section: 'lists', item: 'STATUS' },
+    ];
+    for (const route of routes) expect(parseRoute(routeHash(route))).toEqual(route);
+    expect(routeHash({ page: 'configuration', section: 'lists', item: 'STATUS' })).toBe('#/configuration/lists/STATUS');
+    // An item without its section means nothing: the address is the page.
+    expect(routeHash({ page: 'configuration', item: 'STATUS' })).toBe('#/configuration');
+  });
+
+  it('lights the rail entry they belong to', () => {
+    expect(railEntry({ page: 'dashboard' })).toBe('dashboard');
+    expect(railEntry({ page: 'preferences', section: 'profile' })).toBe('settings');
+    expect(railEntry({ page: 'configuration' })).toBe('settings');
+  });
+
+  it('opens the application on the home page the user chose', () => {
+    const all = (): boolean => true;
+    expect(homeRoute('projects', null, all)).toEqual(HOME);
+    expect(homeRoute('dashboard', null, all)).toEqual({ page: 'dashboard' });
+    expect(homeRoute('templates', null, all)).toEqual({ page: 'templates' });
+    // "Where I was": the address the device kept, when there is one.
+    expect(homeRoute('last', '#/projects/P1/tasks', all)).toEqual({ page: 'project', projectId: 'P1', viewId: 'tasks' });
+    expect(homeRoute('last', null, all)).toEqual(HOME);
+    expect(homeRoute('last', '#/dev/grid', all)).toEqual(HOME);
+    // A page whose feature was taken out of the build is not a home: the projects are.
+    expect(homeRoute('dashboard', null, (page) => page !== 'dashboard')).toEqual(HOME);
+    expect(homeRoute('anything', null, all)).toEqual(HOME);
+  });
+});
+
+describe('the workbench of the grid', () => {
+  it('has its own address, outside the navigation', () => {
+    expect(routeHash({ page: 'dev', tool: 'grid' })).toBe('#/dev/grid');
+    expect(parseRoute('#/dev/grid')).toEqual({ page: 'dev', tool: 'grid' });
+    // Nothing else lives under /dev: an unknown tool leads home.
+    expect(parseRoute('#/dev/other').page).toBe(HOME.page);
+    expect(parseRoute('#/dev').page).toBe(HOME.page);
   });
 });
