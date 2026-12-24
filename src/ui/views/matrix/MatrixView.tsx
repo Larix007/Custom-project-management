@@ -118,6 +118,19 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
       return;
     }
     const report = applyEntries(ctx, cells.map((entry) => ({ target: entry.target!, value: entry.cell.value })), { mode: model.mode.key, words, monthFirst: app.formats().monthFirst, gesture });
+    // R-SMX-49: one locked cost cell alone offers the tool that changes it: the spread of the item, else its form.
+    const locked = report.refusals.length === 1 && cells.length === 1 ? report.refusals[0]!.refusal : undefined;
+    const tool = locked?.params?.tool;
+    if (locked && (tool === 'spread' || tool === 'form') && typeof locked.params?.item === 'string' && !readOnly.on) {
+      const itemId = locked.params.item;
+      const question = `${app.say(locked).replace(t('matrix.nothingChanged'), '').trim()} ${t(tool === 'spread' ? 'matrix.cost.adjustSpread' : 'matrix.cost.openItem', { ...nounsOf(model) })}`;
+      void notifier.confirm(question, { title: label }).then((yes) => {
+        if (!yes) return;
+        if (tool === 'spread' && app.state('budget.spread', { selection: { entity: work.options.item.entity, ids: [itemId] } }).enabled) void app.run('budget.spread', { selection: { entity: work.options.item.entity, ids: [itemId] }, args: { total: cells[0]!.cell.value } });
+        else app.openRecord(work.options.item.entity, itemId);
+      });
+      return { refusals: [] };
+    }
     if (report.written > 1) notifier.note(`${t('matrix.written', { count: report.written })}${report.created > 0 ? ` ${t('matrix.created', { count: report.created })}` : ''}`, { action: undo });
     return { refusals: report.refusals.map((refused) => ({ rowId: refused.target.rowId, columnId: columnOf(refused.target), reason: app.say(refused.refusal) })) };
   };
@@ -234,6 +247,7 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
             onChange={(key) => { const next = chooseMode(options.modes, key, state.subItems); setState({ ...state, mode: next.mode, subItems: next.subItems }); }}
           />
         ) : null}
+        {model.mode.legend ? <span class="muted" data-testid="matrix-legend">{model.mode.legend}</span> : null}
         {hasTypes && work.options.subItems ? (
           <Toggle label={subWord} checked={model.subItems} onChange={(on) => setState({ ...state, ...chooseSubItems(options.modes, state.mode, on) })} />
         ) : null}

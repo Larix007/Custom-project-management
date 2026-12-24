@@ -2,6 +2,7 @@
 // with recursive sub-tasks and approval gates. Data only: no code depends on
 // these names, the shell and the generic screens read the definitions.
 import type { ConfigPack } from '../../domain/model/pack';
+import { BUDGET_FEATURE, BUDGET_LISTS, BUDGET_SETTINGS, BUDGET_VIEWS } from './budget';
 import { ENTITIES } from './entities';
 import { GANTT_FEATURE, GANTT_SETTINGS, GANTT_VIEWS } from './gantt';
 import { LISTS } from './lists';
@@ -20,11 +21,11 @@ export const GENERIC_PACK: ConfigPack = {
     // French agrees the adjective with the noun: each entity says how its creation is named.
     'new.project': 'Nouveau projet', 'new.phase': 'Nouvelle phase', 'new.workItem': 'Nouvelle tâche', 'new.gate': 'Nouveau gate',
     'new.gateCriterion': 'Nouveau critère', 'new.gateApprover': 'Nouvel approbateur', 'new.person': 'Nouvelle personne',
-    'new.phaseTemplate': 'Nouveau modèle de phase', 'new.projectTemplate': 'Nouveau modèle de projet',
+    'new.budgetEntry': 'Nouvelle écriture de budget', 'new.phaseTemplate': 'Nouveau modèle de phase', 'new.projectTemplate': 'Nouveau modèle de projet',
   },
   entities: ENTITIES,
   levels: [{ key: 'project', label: 'Projet', labelPlural: 'Projets', entity: 'project', workItemField: 'project' }],
-  lists: LISTS,
+  lists: [...LISTS, ...BUDGET_LISTS],
   settings: [
     {
       key: 'organisation', label: 'Organisation', kind: 'text', scope: 'workspace',
@@ -35,6 +36,7 @@ export const GENERIC_PACK: ConfigPack = {
       help: 'Le nombre de semaines que l’agenda montre après le retard, de 1 à 26.',
     },
     ...GANTT_SETTINGS,
+    ...BUDGET_SETTINGS,
   ],
   seeds: {
     phaseTemplate: [
@@ -62,6 +64,8 @@ export const GENERIC_PACK: ConfigPack = {
     ...WORKFLOW_VIEWS,
     // The tasks on a time axis, under their phases; the gates as marks on the project.
     ...GANTT_VIEWS,
+    // The entries of the budget of a project: the actual amounts typed, month by month.
+    ...BUDGET_VIEWS,
     { id: 'portfolio', label: 'Portefeuille', kind: 'matrix', scope: 'project', entity: 'project', level: 'project', order: 9, options: { sheet: 'portfolio' } },
   ],
   importProfiles: [],
@@ -92,6 +96,8 @@ export const GENERIC_PACK: ConfigPack = {
     // The planning: durations in working days, tasks linked by their predecessors, baselines of the schedule.
     planning: PLANNING_FEATURE,
     gantt: GANTT_FEATURE,
+    // The budget: a forecast computed from the planned cost of the tasks, actual amounts by month, periods that close.
+    budget: BUDGET_FEATURE,
     // Approval gates between the phases, the agenda of the tasks, and projects kept as models.
     checkpoints: CHECKPOINTS_FEATURE,
     agenda: AGENDA_FEATURE,

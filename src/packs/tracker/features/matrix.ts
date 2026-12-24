@@ -44,7 +44,9 @@ export const matrixFeature: Partial<MatrixOptions> = {
   modes: [
     { key: 'dates', label: 'Dates', kind: 'end', priority: 0 },
     { key: 'deadline', label: 'Next Deadline', kind: 'deadline', priority: 1, withoutSubItems: true },
-    { key: 'cost', label: 'Forecasted Cost', kind: 'amount', field: 'forecastedTotalCost', priority: 2, noDeadlineColors: true, total: 'Total Forecasted Cost' },
+    { key: 'cost', label: 'Forecasted Cost', kind: 'amount', field: 'forecastedTotalCost', priority: 2, noDeadlineColors: true, total: 'Total Forecasted Cost',
+      // C-SMX-53 (Dom_CostView.LEGEND).
+      legend: 'grey: locked, yellow: converted' },
     { key: 'lead', label: 'Lead Time', kind: 'lead', priority: 3, noDeadlineColors: true },
     { key: 'comments', label: 'Comments', kind: 'text', field: 'comments', priority: 4 },
   ],
@@ -95,7 +97,9 @@ export const matrixFeature: Partial<MatrixOptions> = {
     'work.predecessors', '-',
     'planning.line.selected', 'planning.line.first', 'planning.line.last', '-',
     'planning.all.selected', 'planning.all.first', 'planning.all.last', '-',
-    'planning.baseline.take', 'planning.baseline.list', '-', 'core.undo',
+    'planning.baseline.take', 'planning.baseline.list', '-',
+    // R-SMX-49: the spread of the activity of the cell (its months, its Forecasted Cost when the spread is manual).
+    'budget.spread', '-', 'core.undo',
   ],
 };
 

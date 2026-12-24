@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DICTIONARIES, type Locale } from '../../src/application/i18n/i18n';
 import { GENERIC_PACK } from '../../src/packs/generic';
 import { AGENDA_TEXTS } from '../../src/application/agenda/texts';
+import { BUDGET_TEXTS } from '../../src/application/budget/texts';
 import { CHECKPOINT_TEXTS } from '../../src/application/checkpoints/texts';
 import { GANTT_TEXTS } from '../../src/application/gantt/texts';
 import { MATRIX_TEXTS } from '../../src/application/matrix/texts';
@@ -33,7 +34,7 @@ function keysUsed(): Map<string, string> {
 }
 
 function defined(locale: Locale): Set<string> {
-  return new Set(Object.keys({ ...DICTIONARIES[locale], ...KIT_TEXTS[locale], ...SHELL_TEXTS[locale], ...WORK_TEXTS[locale], ...MATRIX_TEXTS[locale], ...PLANNING_TEXTS[locale], ...GANTT_TEXTS[locale], ...CHECKPOINT_TEXTS[locale], ...AGENDA_TEXTS[locale], ...TEMPLATE_TEXTS[locale], ...OUTLINE_TEXTS[locale], ...OVERVIEW_TEXTS[locale], ...COMMENT_TEXTS[locale], ...PROJECTS_TEXTS[locale], ...GENERIC_PACK.labels }));
+  return new Set(Object.keys({ ...DICTIONARIES[locale], ...KIT_TEXTS[locale], ...SHELL_TEXTS[locale], ...WORK_TEXTS[locale], ...MATRIX_TEXTS[locale], ...PLANNING_TEXTS[locale], ...GANTT_TEXTS[locale], ...CHECKPOINT_TEXTS[locale], ...AGENDA_TEXTS[locale], ...TEMPLATE_TEXTS[locale], ...OUTLINE_TEXTS[locale], ...OVERVIEW_TEXTS[locale], ...COMMENT_TEXTS[locale], ...PROJECTS_TEXTS[locale], ...BUDGET_TEXTS[locale], ...GENERIC_PACK.labels }));
 }
 
 /** A plural text is stored as key_one / key_other. */
@@ -57,7 +58,7 @@ describe('texts of the interface', () => {
   }
 
   it('defines the same keys in both languages', () => {
-    for (const texts of [KIT_TEXTS, SHELL_TEXTS, WORK_TEXTS, MATRIX_TEXTS, PLANNING_TEXTS, GANTT_TEXTS, CHECKPOINT_TEXTS, AGENDA_TEXTS, TEMPLATE_TEXTS, OUTLINE_TEXTS, OVERVIEW_TEXTS, COMMENT_TEXTS, PROJECTS_TEXTS]) {
+    for (const texts of [KIT_TEXTS, SHELL_TEXTS, WORK_TEXTS, MATRIX_TEXTS, PLANNING_TEXTS, GANTT_TEXTS, CHECKPOINT_TEXTS, AGENDA_TEXTS, TEMPLATE_TEXTS, OUTLINE_TEXTS, OVERVIEW_TEXTS, COMMENT_TEXTS, PROJECTS_TEXTS, BUDGET_TEXTS]) {
       const onlyEn = Object.keys(texts.en).filter((key) => !(key in texts.fr));
       // English is the wording the kernel already carries for its refusals: French alone translates those.
       const onlyFr = Object.keys(texts.fr).filter((key) => !(key in texts.en) && !key.startsWith('refusal.'));
@@ -67,7 +68,7 @@ describe('texts of the interface', () => {
 
   it('keeps the same placeholders in both languages', () => {
     const holes = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!).sort();
-    for (const texts of [KIT_TEXTS, SHELL_TEXTS, WORK_TEXTS, MATRIX_TEXTS, PLANNING_TEXTS, GANTT_TEXTS, CHECKPOINT_TEXTS, AGENDA_TEXTS, TEMPLATE_TEXTS, OUTLINE_TEXTS, OVERVIEW_TEXTS, COMMENT_TEXTS, PROJECTS_TEXTS]) {
+    for (const texts of [KIT_TEXTS, SHELL_TEXTS, WORK_TEXTS, MATRIX_TEXTS, PLANNING_TEXTS, GANTT_TEXTS, CHECKPOINT_TEXTS, AGENDA_TEXTS, TEMPLATE_TEXTS, OUTLINE_TEXTS, OVERVIEW_TEXTS, COMMENT_TEXTS, PROJECTS_TEXTS, BUDGET_TEXTS]) {
       for (const [key, english] of Object.entries(texts.en)) {
         const french = texts.fr[key];
         if (french !== undefined) expect([key, holes(french)]).toEqual([key, holes(english)]);

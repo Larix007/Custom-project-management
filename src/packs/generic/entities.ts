@@ -2,6 +2,7 @@
 // recursive sub-tasks) and approval gates; a gate holds its criteria and its
 // approvers. People and phase templates are reference lists.
 import type { EntityDef } from '../../domain/model/schema';
+import { BUDGET_ENTRY } from './budget';
 import { PLANNING_ENTITIES } from './planning';
 
 const PLANNING = 'Planification';
@@ -57,6 +58,8 @@ export const WORK_ITEM: EntityDef = {
     { key: 'start', label: 'Début', kind: 'date', group: PLANNING },
     { key: 'due', label: 'Échéance', kind: 'date', group: PLANNING },
     { key: 'estimate', label: 'Charge (j)', kind: 'number', min: 0, group: PLANNING, help: 'Charge estimée, en jours.' },
+    { key: 'cost', label: 'Coût prévu', kind: 'money', min: 0, group: PLANNING, help: 'Ce que la tâche apporte à la prévision du budget, réparti sur ses dates.' },
+    { key: 'budgetCategory', label: 'Catégorie de dépense', kind: 'list', list: 'BUDGET_CATEGORY', group: PLANNING },
     { key: 'predecessors', label: 'Prédécesseurs', kind: 'multiref', ref: 'workItem', group: PLANNING, help: 'Les tâches à terminer avant celle-ci.' },
     { key: 'progress', label: 'Avancement', kind: 'percent', min: 0, max: 100, default: 0, group: FOLLOW_UP },
     { key: 'completedOn', label: 'Terminée le', kind: 'date', group: FOLLOW_UP },
@@ -166,4 +169,4 @@ export const PHASE_TEMPLATE: EntityDef = {
   ],
 };
 
-export const ENTITIES: EntityDef[] = [PROJECT, PHASE, WORK_ITEM, GATE, GATE_CRITERION, GATE_APPROVER, GATE_DECISION, PERSON, PHASE_TEMPLATE, PROJECT_TEMPLATE, ...PLANNING_ENTITIES];
+export const ENTITIES: EntityDef[] = [PROJECT, PHASE, WORK_ITEM, GATE, GATE_CRITERION, GATE_APPROVER, GATE_DECISION, PERSON, PHASE_TEMPLATE, PROJECT_TEMPLATE, BUDGET_ENTRY, ...PLANNING_ENTITIES];

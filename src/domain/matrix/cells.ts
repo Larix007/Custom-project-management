@@ -17,6 +17,8 @@ export interface Shown {
   state?: StateKey;
   /** True when the cell shows a date: Delete clears the date, anything else removes the record (R-SMX-63). */
   date?: boolean;
+  /** A note under the value (R-SMX-23: "(CAD)", "(Completed)"); the value stays what it is. */
+  note?: string;
 }
 
 export const EMPTY: Shown = { value: null };

@@ -1,0 +1,75 @@
+// The commands of the budget: the spread tool of a work item, the entry form,
+// the periods of the actuals, the currencies, the check of the purchase
+// orders and the materialised copy of the computed scenario. Any screen
+// offers them by their id (a menu of the pack, the palette, a toolbar).
+import { budgetContext } from '../../../application/budget/context';
+import { materializeForecast } from '../../../application/budget/export';
+import { checkOrders, fixOrderAmounts } from '../../../application/budget/orders';
+import { closeMonth, monthOffered, periodQuestion } from '../../../application/budget/periods';
+import type { Command } from '../../../application/commands';
+import { formatCents } from '../../../domain/util/money';
+import type { App } from '../../shell/app-model';
+import { budgetDialogs, servicesOf } from './state';
+
+export function budgetCommands(app: App): Command[] {
+  const ctx = () => budgetContext(app.ws);
+  const itemOf = (selection?: { entity: string; ids: string[] }): string | undefined => {
+    const work = ctx()?.work;
+    return work && selection?.entity === work.options.item.entity && selection.ids.length === 1 ? selection.ids[0] : undefined;
+  };
+  const off = (key: string): string => app.t(key);
+  return [
+    {
+      id: 'budget.spread', label: () => app.t('budget.spread.open'), writes: true, group: 'budget',
+      enabled: (c) => (ctx()?.options.forecast?.spread && itemOf(c.selection) ? true : off('budget.spread.open')),
+      run: (c) => { const itemId = itemOf(c.selection); if (itemId) budgetDialogs.set({ spread: { itemId, total: c.args?.total } }); },
+    },
+    {
+      id: 'budget.entry', label: () => app.t('budget.entry.new'), writes: true, group: 'budget',
+      enabled: (c) => (ctx() && (c.project ?? app.currentProject()) ? true : off('budget.entry.new')),
+      // R-BUD-24: the closing of the previous month is offered before an amount is typed, never at the opening of the workspace.
+      run: async (c) => { const projectId = c.project ?? app.currentProject(); if (!projectId) return; await offerClosing(app); budgetDialogs.set({ entry: { projectId } }); },
+    },
+    {
+      id: 'budget.periods', label: () => app.t('budget.period.title'), writes: true, group: 'budget',
+      enabled: () => (ctx()?.options.periods ? true : off('budget.period.title')),
+      run: async () => { await offerClosing(app); budgetDialogs.set({ periods: true }); },
+    },
+    {
+      id: 'budget.currencies', label: () => app.t('budget.currency.title'), writes: false, group: 'budget',
+      enabled: () => (ctx()?.options.currencies ? true : off('budget.currency.title')),
+      run: () => budgetDialogs.set({ currencies: true }),
+    },
+    {
+      // R-BUD-89: Check Orders: every order whose amount differs from its lines, and the fix proposed.
+      id: 'budget.orders.check', label: () => app.t('budget.order.check'), writes: true, group: 'budget',
+      enabled: () => (ctx()?.options.orders ? true : off('budget.order.check')),
+      run: async () => {
+        const live = ctx();
+        if (!live) return;
+        const gaps = checkOrders(live).gaps;
+        if (gaps.length === 0) return void app.notifier.inform(app.t('budget.order.check.ok'), { title: app.t('budget.order.check') });
+        const text = [...gaps.map((gap) => app.t('budget.order.gap', { number: gap.number, amount: formatCents(gap.amount, { group: ',' }), lines: gap.lines, total: formatCents(gap.total, { group: ',' }) })), '', app.t('budget.order.check.fix', { count: gaps.length })].join('\n');
+        if (!(await app.notifier.confirm(text, { title: app.t('budget.order.check') }))) return;
+        const fixed = fixOrderAmounts(servicesOf(app), app.t('budget.order.check'));
+        app.notifier.note(fixed.ok ? app.t('budget.order.check.fixed', { count: fixed.value }) : fixed.refusal.message, fixed.ok ? {} : { level: 'warning' });
+      },
+    },
+    {
+      // R-BUD-39: the stored copy of the computed scenario, for an export or another tool.
+      id: 'budget.materialize', label: () => app.t('budget.materialize.gesture'), writes: true, group: 'budget',
+      enabled: () => (ctx()?.options.forecast ? true : off('budget.materialize.gesture')),
+      run: () => { app.notifier.note(app.t('budget.materialize.done', { ...materializeForecast(servicesOf(app), app.t('budget.materialize.gesture')) })); },
+    },
+  ];
+}
+
+/** R-BUD-24: from a day of the month on, the previous month still open is offered for closing, once per month and session. */
+export async function offerClosing(app: App): Promise<void> {
+  const services = servicesOf(app);
+  const month = monthOffered(services);
+  if (!month) return;
+  if (!(await app.notifier.confirm(periodQuestion(services, 'offer', month), { title: app.t('budget.period.title') }))) return;
+  const done = closeMonth(services, app.t('budget.period.how.offer', { day: budgetContext(app.ws)?.options.periods?.offerFromDay ?? 20 }));
+  app.notifier.note(done.ok ? done.text : done.refusal.message, done.ok ? {} : { level: 'warning' });
+}

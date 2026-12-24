@@ -6,6 +6,7 @@
 import type { ConfigPack, PackUpdate } from '../../domain/model/pack';
 import { entities, levels } from './entities';
 import { agendaFeature, agendaLabels } from './features/agenda';
+import { budgetFeature, budgetLabels } from './features/budget';
 import { checkpointsFeature, checkpointViews } from './features/checkpoints';
 import { checkpointLabels } from './features/checkpoints-messages';
 import { templateGuideFeature, templateLabels } from './features/templates';
@@ -52,7 +53,7 @@ export const trackerPack: ConfigPack = {
   id: TRACKER_PACK_ID,
   version: 1,
   locale: 'en',
-  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels },
+  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels },
   entities,
   levels,
   lists,
@@ -63,7 +64,7 @@ export const trackerPack: ConfigPack = {
   updates: [deliveredNames],
   features: {
     work: workFeature, matrix: matrixFeature, planning: planningFeature, gantt: ganttFeature, checkpoints: checkpointsFeature, agenda: agendaFeature, templateGuide: templateGuideFeature,
-    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard },
+    outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard }, budget: budgetFeature,
   },
 };
 

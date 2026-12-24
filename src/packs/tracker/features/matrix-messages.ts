@@ -120,6 +120,10 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'refusal.MX_AMOUNT_DATE': 'A date is not an amount. Nothing was changed.',
   'refusal.MX_AMOUNT_INVALID': 'The Forecasted Cost must be a number, 0 or more. Nothing was changed.',
   'refusal.MX_AMOUNT_CLOSED': 'This activity is {state}: its Forecasted Cost is not changed here. Nothing was changed.',
+  // R-SMX-49 (Dom_CostView): a locked cost cell and the tool it offers.
+  'refusal.MX_AMOUNT_MANUAL': 'The spread of this activity is manual: its Forecasted Cost is the sum of its months. Nothing was changed.',
+  'refusal.MX_AMOUNT_CONVERTED': 'The amounts of this activity are in {currency}: the cell shows its Forecasted Cost converted to {project}, the currency of its project, and is changed in its form. Nothing was changed.',
+  'matrix.cost.openItem': 'Open the activity?',
   // R-SMX-68, R-SMX-69, R-SMX-71.
   'refusal.MX_MASS_NOTHING': 'Select the cells to update in the body of the Schedule first: fixed columns or whole rows for PN Levels, activity cells for activities, task cells (Tasks mode) for tasks. Nothing was changed.',
   'refusal.MX_MASS_MIXED': 'The selection mixes several kinds of cells: Mass Update changes one kind of item at a time. Select only fixed columns or whole rows (PN Levels), only activity cells, or only task cells. Nothing was changed.',

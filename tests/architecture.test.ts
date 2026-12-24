@@ -42,9 +42,10 @@ const SHARED = {
   // `work`: the work items, their types, lines and dependencies, which every planning screen builds on.
   // `planning`: the date calculation, floats and baselines, which the schedule, Gantt and agenda screens build on.
   // `checkpoints`: milestones and approval gates, whose blocking rule runs in every transaction of a workspace.
-  domain: ['model', 'util', 'data', 'lists', 'records', 'config', 'personal', 'work', 'planning', 'checkpoints'],
+  // `budget`: the ledger of monthly amounts, the computed scenario and the currencies, which the schedule (cost cells), the budget grid and the variance report build on.
+  domain: ['model', 'util', 'data', 'lists', 'records', 'config', 'personal', 'work', 'planning', 'checkpoints', 'budget'],
   // `tables`: the export of any table of the application (CSV, XLSX), shared by every screen that shows a grid.
-  application: ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'plugins', 'tables', 'personal', 'work', 'planning', 'checkpoints'],
+  application: ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'plugins', 'tables', 'personal', 'work', 'planning', 'checkpoints', 'budget'],
   views: ['records'],
 } as const;
 
@@ -60,6 +61,7 @@ const KERNEL: Record<string, string[]> = {
   'domain/work': ['model', 'util', 'data', 'lists', 'records', 'config'],
   'domain/planning': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
   'domain/checkpoints': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
+  'domain/budget': ['model', 'util', 'data', 'lists', 'records', 'config', 'work'],
   'application/ports': [],
   'application/commands': ['ports'],
   'application/i18n': ['ports'],
@@ -70,6 +72,7 @@ const KERNEL: Record<string, string[]> = {
   'application/work': ['ports', 'commands', 'i18n', 'lists', 'records', 'config'],
   'application/planning': ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'work'],
   'application/checkpoints': ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'work'],
+  'application/budget': ['ports', 'commands', 'i18n', 'lists', 'records', 'config', 'work'],
   'application/tables': ['ports'],
   'application/personal': ['ports', 'commands'],
 };

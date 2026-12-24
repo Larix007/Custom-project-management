@@ -1,0 +1,35 @@
+// What the dialogs of the budget show: a tiny observable, set by the commands
+// and read by the overlay. `servicesOf` gives the use cases the texts of the
+// interface, so that a message is said in its language.
+import type { BudgetServices } from '../../../application/budget/context';
+import type { App } from '../../shell/app-model';
+
+export interface BudgetDialogState {
+  /** The spread tool of a work item; `total` when an amount was typed where it cannot be (R-SMX-49). */
+  spread?: { itemId: string; total?: unknown };
+  /** The entry form: a new entry of a project. */
+  entry?: { projectId: string };
+  periods?: true;
+  currencies?: true;
+}
+
+let state: BudgetDialogState = {};
+const listeners = new Set<() => void>();
+
+export const budgetDialogs = {
+  get: (): BudgetDialogState => state,
+  set(next: BudgetDialogState): void {
+    state = next;
+    for (const listener of [...listeners]) listener();
+  },
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  },
+};
+
+/** The services of the workspace, speaking the language of the interface. */
+export function servicesOf(app: App): BudgetServices {
+  const { store, config, settings, lists, clock, user } = app.ws;
+  return { store, config, settings, lists, clock, user, i18n: { locale: app.locale, t: app.t, has: (key) => app.t(key) !== key } };
+}

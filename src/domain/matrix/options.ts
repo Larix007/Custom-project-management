@@ -88,6 +88,8 @@ export interface MatrixMode {
   noDeadlineColors?: boolean;
   /** Shows a total column at the end of the row (R-SMX-12). */
   total?: string;
+  /** A line of information shown with the mode (C-SMX-53: what its colours mean). */
+  legend?: string;
 }
 
 /** The colours of a state (R-SMX-35). */
@@ -98,7 +100,7 @@ export interface StateLook {
   bold?: boolean;
 }
 
-export type StateKey = 'done' | 'cancelled' | 'missing' | 'noText' | 'late' | 'soon' | 'default' | 'total';
+export type StateKey = 'done' | 'cancelled' | 'missing' | 'noText' | 'late' | 'soon' | 'default' | 'total' | 'converted' | 'locked';
 
 export type MassFamily = 'line' | 'item' | 'subItem';
 export type MassKind = 'list' | 'text' | 'date' | 'comment' | 'status' | 'lead';
@@ -147,6 +149,9 @@ export const DEFAULT_LOOKS: Record<StateKey, StateLook> = {
   soon: { background: '#FFFFCC', color: '#706D00' },
   default: { color: '#595959', italic: true },
   total: { background: '#D9D9D9', bold: true },
+  // C-SMX-52: an amount shown converted; an amount that is not typed here (closed item, manual spread).
+  converted: { background: '#FFF2CC', italic: true },
+  locked: { background: '#D9D9D9', color: '#595959', italic: true },
 };
 
 export const DEFAULT_MODES: MatrixMode[] = [{ key: 'dates', label: 'Dates', kind: 'end', priority: 0 }];
@@ -190,6 +195,9 @@ export interface MatrixWords {
   allClosed: string;
   /** The head of a sub-item column ("Task"). */
   subItem: string;
+  /** R-SMX-22: shown for a cost no rate converts ("no rate ({codes})"); R-SMX-24: the note under a total ("(no rate: {codes})"). */
+  noRate?: string;
+  noRateCount?: string;
 }
 
 export const PLAIN_WORDS: MatrixWords = {

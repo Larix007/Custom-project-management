@@ -3,7 +3,7 @@
 // shows in the mode served (R-SMX-18..25). Built from the store on demand:
 // the view is redrawn when the workspace changes, there is no Refresh
 // (R-SMX-15, R-SMX-16: nothing can be stale).
-import { amountCell, dateCell, deadlineCell, EMPTY, leadCell, subItemOwnsDate, textCell, type Closed, type Shown } from '../../domain/matrix/cells';
+import { amountCell, closedWord, dateCell, deadlineCell, EMPTY, leadCell, subItemOwnsDate, textCell, type Closed, type Shown } from '../../domain/matrix/cells';
 import { isTypeHidden, orderTypes, resolveLayout, subItemTitles } from '../../domain/matrix/columns';
 import { modeByKey } from '../../domain/matrix/modes';
 import type { FixedColumn, MatrixMode, MatrixWords } from '../../domain/matrix/options';
@@ -18,6 +18,8 @@ import { parseLeadTime } from '../../domain/work/dates';
 import { isTypeActive, lineOf, statusContext, subItemsOf, typeLevel, typeName } from '../../domain/work/model';
 import { isCancelled, isClosed } from '../../domain/work/status';
 import { nextDeadline } from '../../domain/work/subitems';
+import { budgetContext } from '../budget/context';
+import { costCell, costTotal, isCostField, type CostCell } from '../budget/cost-cells';
 import { todayOf } from '../work/context';
 import type { MatrixContext } from './context';
 
@@ -70,6 +72,10 @@ export interface MatrixModel {
   subCell(rowId: string, typeId: string, title: string): { sub?: Rec; shown: Shown };
   /** R-SMX-12, R-SMX-24: the sum of the amounts of the row, hidden columns included; null for a row without item. */
   total(rowId: string): number | null;
+  /** R-SMX-24: the note under the total ("(no rate: 2)"), or ''. */
+  totalNote(rowId: string): string;
+  /** R-SMX-22, R-SMX-23: the cost of the item of a cell as the budget counts it, when the mode shows the cost the budget is computed from. */
+  cost(rowId: string, typeId: string): CostCell | undefined;
   closedOf(status: unknown): Closed;
 }
 
@@ -165,6 +171,17 @@ export function buildMatrix(ctx: MatrixContext, state: MatrixState, words: Matri
 
   const modeField = mode.field ? (fields as unknown as Record<string, string | undefined>)[mode.field] ?? mode.field : '';
   const subEnd = sub?.fields.end;
+  // The cost the budget is computed from is shown as the budget counts it (converted, locked when it is not typed here).
+  const budgetCtx = mode.kind === 'amount' ? budgetContext(ctx.services, work.reader) : undefined;
+  const budget = budgetCtx && isCostField(budgetCtx, modeField) ? budgetCtx : undefined;
+  const costs = new Map<string, CostCell>();
+  const costOf = (item: Rec): CostCell | undefined => {
+    if (!budget) return undefined;
+    let cost = costs.get(item.id);
+    if (!cost) costs.set(item.id, (cost = costCell(budget, item)));
+    return cost;
+  };
+  const fill = (template: string, codes: string): string => template.replace('{codes}', codes);
   const cell = (rowId: string, typeId: string): ItemCell => {
     const item = placed.byCell.get(cellKey(rowId, typeId));
     if (!item) return { shown: EMPTY };
@@ -182,7 +199,15 @@ export function buildMatrix(ctx: MatrixContext, state: MatrixState, words: Matri
         const own = fields.leadTime ? item[fields.leadTime] : undefined;
         return { item, shown: leadCell(closed, own, parseLeadTime(own, work.options.maxLeadTime), defaultLead.get(typeId) ?? null) };
       }
-      case 'amount': return { item, shown: amountCell(closed, item[modeField]) };
+      case 'amount': {
+        const cost = costOf(item);
+        if (!cost) return { item, shown: amountCell(closed, item[modeField]) };
+        // R-SMX-22, R-SMX-23: what the item brings to the budget of its project, its state and the note under it.
+        const word = cost.closed ? closedWord(cost.closed, words) : '';
+        if (cost.value === null) return { item, shown: { value: fill(words.noRate ?? 'no rate ({codes})', cost.noRate.join(', ')), state: 'locked' } };
+        const note = cost.state === 'converted' ? `(${[cost.currency, word].filter((part) => part !== '').join(', ')})` : cost.state === 'closed' ? `(${word})` : '';
+        return { item, shown: { value: cost.value, ...(cost.state === 'editable' ? {} : { state: cost.state === 'converted' ? 'converted' as const : cost.state === 'closed' ? cost.closed! : 'locked' as const }), ...(note === '' ? {} : { note }) } };
+      }
       default: return { item, shown: dateCell(closed, item[fields.end], words) };
     }
   };
@@ -206,7 +231,14 @@ export function buildMatrix(ctx: MatrixContext, state: MatrixState, words: Matri
       if (mode.kind === 'lead' || mode.kind === 'amount') return { sub: found, shown: EMPTY };
       return { sub: found, shown: dateCell(closed, subEnd ? found[subEnd] : null, words) };
     },
+    cost: (rowId, typeId) => { const item = placed.byCell.get(cellKey(rowId, typeId)); return item ? costOf(item) : undefined; },
+    totalNote(rowId) {
+      if (!budget) return '';
+      const noRate = costTotal(allTypes.map((type) => placed.byCell.get(cellKey(rowId, type.typeId))).filter((item): item is Rec => item !== undefined).map((item) => costOf(item)!)).noRate;
+      return noRate > 0 ? fill(words.noRateCount ?? '(no rate: {codes})', String(noRate)) : '';
+    },
     total(rowId) {
+      if (budget) return costTotal(allTypes.map((type) => placed.byCell.get(cellKey(rowId, type.typeId))).filter((item): item is Rec => item !== undefined).map((item) => costOf(item)!)).value;
       let sum = 0;
       let count = 0;
       for (const type of allTypes) {

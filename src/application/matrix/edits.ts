@@ -16,6 +16,8 @@ import { parseLeadTime } from '../../domain/work/dates';
 import { itemOfType, statusContext, subItemsOf, typeName, type LineRef } from '../../domain/work/model';
 import { defaultStatus, isClosed, reopenStatus, resolveStatus } from '../../domain/work/status';
 import type { Writer } from '../ports/store';
+import { budgetContext } from '../budget/context';
+import { costCell, isCostField } from '../budget/cost-cells';
 import { todayOf } from '../work/context';
 import { withReader, type MatrixContext } from './context';
 import { fixedOwner, roleLines } from './derivations';
@@ -163,7 +165,13 @@ function writeItem(live: Live, row: Rec, typeId: string, typed: unknown): void {
     const amount = typeof read.value === 'number' ? read.value : 0;
     if (amount < 0) return refuse(matrixRefusal('MX_AMOUNT_INVALID', { value: clean(typed) }));
     if (!item) return missing(mode.label);
-    if (isClosed(status, item[fields.status])) return refuse(matrixRefusal('MX_AMOUNT_CLOSED', { state: clean(item[fields.status]) }));
+    // R-SMX-49: a locked cost names the tool that changes it: the spread of the item, else its form.
+    const budget = budgetContext(ctx.services, w);
+    const cost = budget && isCostField(budget, modeField) ? costCell(budget, item) : undefined;
+    const tool = cost?.tool ? { tool: cost.tool, item: item.id } : {};
+    if (isClosed(status, item[fields.status])) return refuse(matrixRefusal('MX_AMOUNT_CLOSED', { state: clean(item[fields.status]), ...tool }));
+    if (cost?.state === 'converted' && !cost.manual) return refuse(matrixRefusal('MX_AMOUNT_CONVERTED', { currency: cost.currency, project: cost.projectCurrency, ...tool }));
+    if (cost?.manual) return refuse(matrixRefusal('MX_AMOUNT_MANUAL', { ...tool }));
     w.update(entity, item.id, { [modeField]: amount });
     return;
   }

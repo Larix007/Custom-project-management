@@ -115,8 +115,8 @@ const EXPENSE_CATEGORY = closed('EXPENSE_CATEGORY', 'Expense Category', [
 
 // C-DAT-91 (Dom_Forecast.LABEL_*): an empty mode reads EQUAL, shown "Even".
 const SPREAD_MODE = closed('SPREAD_MODE', 'Spread Mode', [
-  v('START', [], { label: 'Start' }), v('END', [], { label: 'End' }),
-  v('EQUAL', ['default'], { label: 'Even' }), v('MANUAL', ['manual'], { label: 'Manual' }),
+  v('START', ['start'], { label: 'Start' }), v('END', ['end'], { label: 'End' }),
+  v('EQUAL', ['default', 'even'], { label: 'Even' }), v('MANUAL', ['manual'], { label: 'Manual' }),
 ]);
 
 // C-DAT-92: no default.
@@ -173,7 +173,7 @@ const SOURCE_TYPE: ListDef = {
   locked: true,
   emptyIsFirst: true,
   values: [
-    v('MANUAL', ['default']), v('ECE'), v('WATS'), v('DERIVED', ['derived']), v('ADJUSTMENT', ['adjustment']),
+    v('MANUAL', ['default', 'entered']), v('ECE'), v('WATS'), v('DERIVED', ['derived']), v('ADJUSTMENT', ['adjustment']),
     ...['QCE', 'BUSINESS_CASE', 'SAP', 'BCM', 'MAM', 'ESYNC', 'ENOVIA', 'EDJ', 'ETQ', 'SPARK', 'WEBCON', 'FORM_5012',
       'CALCULATED'].map((value) => v(value, [], { note: 'Carried by a tracker imported from v1.' })),
   ],

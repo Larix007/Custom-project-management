@@ -28,6 +28,8 @@ export const MATRIX_MESSAGES = {
   MX_AMOUNT_INVALID: 'The amount must be a number, 0 or more. Nothing was changed.',
   MX_AMOUNT_AMBIGUOUS: "'{value}' is ambiguous: type 1250 for one thousand two hundred fifty, or 1.25 for the decimal. Nothing was changed.",
   MX_AMOUNT_CLOSED: 'This item is {state}: its amount is not changed here. Nothing was changed.',
+  MX_AMOUNT_MANUAL: 'The spread of this item is manual: its amount is the sum of its months. Nothing was changed.',
+  MX_AMOUNT_CONVERTED: 'The amounts of this item are in {currency}: the cell shows its amount converted to {project}, the currency of its project, and is changed in its form. Nothing was changed.',
   MX_MASS_NOTHING: 'Select the cells to update first: fixed columns or whole rows for lines, item cells for items, sub-item cells for sub-items. Nothing was changed.',
   MX_MASS_ALL_HIDDEN: 'Every selected row is hidden (filtered out): show the rows to update, then select them again. Nothing was changed.',
   MX_MASS_MIXED: 'The selection mixes {kinds}: Mass Update changes one kind of item at a time. Nothing was changed.',

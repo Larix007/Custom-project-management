@@ -31,7 +31,7 @@ describe('data of the delivered widgets, on any pack', () => {
   it('finds the status, the deadline and the person in charge from the definitions, never from a name of entity', async () => {
     const { ws, entities } = await fixture();
     const task = entities.find((def) => def.key === 'workItem')!;
-    expect(workEntities(entities).map((def) => def.key)).toEqual(['project', 'phase', 'workItem', 'gate', 'gateCriterion', 'gateApprover']);
+    expect(workEntities(entities).map((def) => def.key)).toEqual(['project', 'phase', 'workItem', 'gate', 'gateCriterion', 'gateApprover', 'budgetEntry']);
     expect(statusField(task, ws.lists)?.key).toBe('status');
     expect(deadlineField(task)?.key).toBe('due');
     expect(deadlineField(entities.find((def) => def.key === 'project')!)?.key).toBe('end');

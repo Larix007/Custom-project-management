@@ -25,6 +25,7 @@ import { createShellPlugins, type Register } from './ui/shell/plugins';
 import { register as registerShell } from './ui/shell/register';
 import './ui/shell/shell.css';
 import { register as registerAgenda } from './ui/views/agenda/register';
+import { register as registerBudget } from './ui/views/budget/register';
 import { register as registerCheckpoints } from './ui/views/checkpoints/register';
 import { register as registerConfiguration } from './ui/views/configuration/register';
 import { register as registerDashboard } from './ui/views/dashboard/register';
@@ -73,6 +74,7 @@ const FEATURES: Register[] = [
   registerComments,
   registerCheckpoints,
   registerAgenda,
+  registerBudget,
 ];
 
 const plugins = createShellPlugins();

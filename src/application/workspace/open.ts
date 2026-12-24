@@ -12,6 +12,7 @@ import { createConfigService } from '../config/config-service';
 import { seedWorkspace, type SeedReport } from '../config/seed';
 import { createSettingsService } from '../config/settings';
 import { runPackUpdates, type UpdateHandler, type UpdateReport } from '../config/updates';
+import { installBudget } from '../budget/install';
 import { installCheckpoints } from '../checkpoints/install';
 import { createI18n } from '../i18n/i18n';
 import { installPlanning } from '../planning/install';
@@ -163,6 +164,7 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   installWork({ store, config, settings, lists, clock, user });
   installPlanning({ store, config, settings, lists, clock, user, i18n });
   installCheckpoints({ store, config, settings, lists, clock, user, i18n });
+  installBudget({ store, config, settings, lists, clock, user, i18n });
   followHistorySettings(store, settings);
 
   let seed: SeedReport = { lists: {}, records: {} };

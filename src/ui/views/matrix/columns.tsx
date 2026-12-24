@@ -37,6 +37,7 @@ export function matrixWords(app: App): MatrixWords {
   return {
     done: t('matrix.words.done'), cancelled: t('matrix.words.cancelled'), missing: t('matrix.words.missing'), noText: t('matrix.words.noText'),
     noStage: t('matrix.words.noStage'), allClosed: t('matrix.words.allClosed'), subItem: t('matrix.words.subItem'),
+    noRate: t('matrix.words.noRate'), noRateCount: t('matrix.words.noRateCount'),
   };
 }
 
@@ -112,7 +113,8 @@ export function matrixColumns(app: App, model: MatrixModel, words: MatrixWords):
   const cellText = (cell: Shown): string => {
     if (cell.value === null) return '';
     if (cell.date) return show(endField, cell.value);
-    if (mode.kind === 'amount') return show(amountField, cell.value);
+    // R-SMX-23: the note under the amount ("(CAD)", "(Completed)"); a cost no rate converts shows its text.
+    if (mode.kind === 'amount') return typeof cell.value === 'number' ? `${show(amountField, cell.value)}${cell.note ? ` ${cell.note}` : ''}` : String(cell.value);
     return String(cell.value);
   };
   const cellEdit = (cell: Shown): string => {
@@ -154,7 +156,7 @@ export function matrixColumns(app: App, model: MatrixModel, words: MatrixWords):
       // The last column (R-SMX-12), kept in sight on the right however many types there are.
       id: TOTAL_ID, title: mode.total, kind: cellKind, width: 150, pin: 'right',
       value: (row) => model.total(row.id),
-      text: (row) => show(amountField, model.total(row.id)),
+      text: (row) => `${show(amountField, model.total(row.id))}${model.totalNote(row.id) === '' ? '' : ` ${model.totalNote(row.id)}`}`,
       editable: () => app.say(matrixRefusal('MX_TOTAL')),
     });
   }

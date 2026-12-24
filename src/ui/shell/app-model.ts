@@ -19,6 +19,7 @@ import type { DisplayFormats, Translate } from '../kit/context';
 import { createGridHub, type GridHub } from '../kit/grid/hub';
 import type { Notifier } from '../kit/notify';
 import { AGENDA_TEXTS } from '../../application/agenda/texts';
+import { BUDGET_TEXTS } from '../../application/budget/texts';
 import { CHECKPOINT_TEXTS } from '../../application/checkpoints/texts';
 import { GANTT_TEXTS } from '../../application/gantt/texts';
 import { MATRIX_TEXTS } from '../../application/matrix/texts';
@@ -138,8 +139,8 @@ export function createApp(parts: AppParts): App {
   const i18n = createI18n({
     locale: language === 'auto' ? pack().locale : language, labels: () => pack().labels,
     extra: {
-      en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en, ...WORK_TEXTS.en, ...MATRIX_TEXTS.en, ...PLANNING_TEXTS.en, ...GANTT_TEXTS.en, ...CHECKPOINT_TEXTS.en, ...AGENDA_TEXTS.en, ...TEMPLATE_TEXTS.en, ...OUTLINE_TEXTS.en, ...OVERVIEW_TEXTS.en, ...COMMENT_TEXTS.en, ...PROJECTS_TEXTS.en },
-      fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr, ...WORK_TEXTS.fr, ...MATRIX_TEXTS.fr, ...PLANNING_TEXTS.fr, ...GANTT_TEXTS.fr, ...CHECKPOINT_TEXTS.fr, ...AGENDA_TEXTS.fr, ...TEMPLATE_TEXTS.fr, ...OUTLINE_TEXTS.fr, ...OVERVIEW_TEXTS.fr, ...COMMENT_TEXTS.fr, ...PROJECTS_TEXTS.fr },
+      en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en, ...WORK_TEXTS.en, ...MATRIX_TEXTS.en, ...PLANNING_TEXTS.en, ...GANTT_TEXTS.en, ...CHECKPOINT_TEXTS.en, ...BUDGET_TEXTS.en, ...AGENDA_TEXTS.en, ...TEMPLATE_TEXTS.en, ...OUTLINE_TEXTS.en, ...OVERVIEW_TEXTS.en, ...COMMENT_TEXTS.en, ...PROJECTS_TEXTS.en },
+      fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr, ...WORK_TEXTS.fr, ...MATRIX_TEXTS.fr, ...PLANNING_TEXTS.fr, ...GANTT_TEXTS.fr, ...CHECKPOINT_TEXTS.fr, ...BUDGET_TEXTS.fr, ...AGENDA_TEXTS.fr, ...TEMPLATE_TEXTS.fr, ...OUTLINE_TEXTS.fr, ...OVERVIEW_TEXTS.fr, ...COMMENT_TEXTS.fr, ...PROJECTS_TEXTS.fr },
     },
   });
   const t: Translate = (key, params) => i18n.t(key, params);

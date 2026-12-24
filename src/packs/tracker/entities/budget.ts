@@ -16,7 +16,8 @@ export const budgetEntry: EntityDef = {
   ...table('tb_budget_entries', 'Budget Entries', 'uuid', 'Budget Entry ID', {
     reservedActivityKeys: ['#ADJUSTMENT', '#TOTAL-ADJUSTMENT'],
   }),
-  // R-DAT-94: one row per project, entry type, budget type, category, activity, PN Level, month and version.
+  // R-DAT-94: one row per project, entry type, budget type, category, activity, PN Level, month and version;
+  // R-BUD-16: but a cell of the ACTUAL may hold several entries (one per purchase order...).
   uniques: [{
     name: 'budget row',
     fields: [
@@ -25,6 +26,7 @@ export const budgetEntry: EntityDef = {
     ],
     scope: 'all',
     ignoreEmpty: false,
+    where: [{ field: 'entryType', op: 'ne', value: 'ACTUAL' }],
   }],
   parent: [
     { entity: 'project', field: 'project' },
