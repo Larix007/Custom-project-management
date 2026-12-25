@@ -44,6 +44,36 @@ function workbook() {
   });
 }
 
+/**
+ * An ECE estimate workbook made by hand: the top table (categories over types, one row per part), the work table with
+ * its rate and its hours, a total row written as a formula (never read), the total of the file and the Material table.
+ */
+function eceWorkbook(designHours) {
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const cell = (ref, value, formula) => (typeof value === 'number'
+    ? `<c r="${ref}">${formula ? `<f>${formula}</f>` : ''}<v>${value}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`);
+  const row = (n, cells) => `<row r="${n}">${Object.entries(cells).map(([letter, value]) => (Array.isArray(value) ? cell(`${letter}${n}`, value[0], value[1]) : cell(`${letter}${n}`, value))).join('')}</row>`;
+  const rows = row(1, { E: 'Engineering', G: 'Generic activities', H: 'Material' })
+    + row(2, { A: 'Part number', B: 'Total rate / hr', C: 'Total cost per P/N', D: 'Total hours per P/N', E: 'Design', F: 'Testing', G: 'Project management', H: 'Raw material' })
+    + row(3, { A: 'A-900', E: 'x', F: 'x' })
+    + row(4, { A: 'Test repeats' })
+    + row(6, { A: 'Activity', C: 'Total cost per dept' })
+    + row(7, { A: 'Mechanical Engrg' })
+    + row(8, { A: 'Design work', B: 100, E: designHours, F: 5, G: 8 })
+    + row(9, { A: 'Total hours per activity', E: [designHours, 'SUM(E8:E8)'], F: [5, 'SUM(F8:F8)'] })
+    + row(10, { A: 'Estimates total cost', C: (designHours + 5 + 8) * 100 })
+    + row(12, { A: 'Material' })
+    + row(13, { A: 'Steel', H: 500 })
+    + row(14, { A: 'Total material cost', C: 500 });
+  return zipSync({
+    '[Content_Types].xml': strToU8(`${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>`),
+    'xl/workbook.xml': strToU8(`${head}<workbook ${ns}><sheets><sheet name="ECE" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+    'xl/_rels/workbook.xml.rels': strToU8(`${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>`),
+    'xl/worksheets/sheet1.xml': strToU8(`${head}<worksheet ${ns}><sheetData>${rows}</sheetData><mergeCells count="1"><mergeCell ref="E1:F1"/></mergeCells></worksheet>`),
+  });
+}
+
 const browser = await chromium.launch();
 const problems = [];
 const scratch = mkdtempSync(join(tmpdir(), 'jalons-smoke-import-'));
@@ -238,10 +268,85 @@ try {
   await page.click(testId('import-close'));
   await page.waitForSelector(testId('import-wizard'), { state: 'detached' });
   await expectText(testId('projects-page'), 'Smoke project');
+
+  // ───────────── Tracker pack: the ECE estimate, step by step (F-IMP-04..13) ─────────────
+  step = 'tracker: the ECE workbook is read by its layout and imported in five steps';
+  const eceBook = join(scratch, 'ECE-smoke.xlsx');
+  writeFileSync(eceBook, eceWorkbook(10));
+  await command('ECE Estimate', 'imports.estimate.ece-estimate');
+  await page.waitForSelector(testId('estimate-wizard'));
+  await page.setInputFiles(testId('estimate-file'), eceBook);
+  await expectText(testId('estimate-source'), 'File: ECE-smoke.xlsx (sheet ECE) -- 4 column(s) to map, 1 part row(s), 0 row(s) without a part number.');
+  await expectText(`${testId('estimate-wizard')} .dialog__title, ${testId('estimate-wizard')}`, 'Step 1 - Source: the file and the project');
+  await page.selectOption(testId('estimate-project'), 'P-900');
+  await page.click(testId('estimate-next'));
+  step = 'tracker: ECE columns are mapped to activity types; an unmapped file is refused';
+  await page.waitForSelector(testId('estimate-columns'));
+  const typeOptions = await page.$$eval(`${testId('estimate-map-0')} option`, (options) => options.map((option) => [option.value, option.textContent]));
+  const partStep = typeOptions.find(([, name]) => name === 'CR / CRAM Created') ?? typeOptions[1];
+  const projectStep = typeOptions.find(([, name]) => name === 'SSRB Sourcing Strategy') ?? typeOptions[2];
+  for (const at of [0, 1, 2, 3]) await page.selectOption(testId(`estimate-map-${at}`), '');
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-notice'), 'Map at least one ECE column to a tracker activity before going on.');
+  await page.selectOption(testId('estimate-map-0'), partStep[0]);
+  await page.selectOption(testId('estimate-map-2'), projectStep[0]);
+  await page.selectOption(testId('estimate-map-3'), projectStep[0]);
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-notice'), 'Several ECE columns target the same tracker activity:');
+  await page.click(testId('estimate-next'));
+  step = 'tracker: ECE part mapping, project steps, then the summary of a first import';
+  await page.waitForSelector(testId('estimate-parts'));
+  await page.click(testId('estimate-next'));
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-summary'), 'File: ECE-smoke.xlsx (sheet ECE) -- project P-900');
+  await expectText(testId('estimate-summary'), 'Compared: first import: a new folder');
+  await page.click(testId('estimate-back'));
+  await page.click(testId('estimate-next'));
+  await page.waitForSelector(testId('estimate-summary'));
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-report'), 'Rows added : 3');
+  await expectText(testId('estimate-report'), 'Tracker activities created : 2');
+  await expectText(testId('estimate-report'), 'ECE columns not mapped (skipped) : 1');
+  await page.click(testId('estimate-close'));
+  await page.waitForSelector(testId('estimate-wizard'), { state: 'detached' });
+
+  step = 'tracker: the same ECE file again is compared with its folder: Replace is a box to check';
+  writeFileSync(eceBook, eceWorkbook(12));
+  await command('ECE Estimate', 'imports.estimate.ece-estimate');
+  await page.setInputFiles(testId('estimate-file'), eceBook);
+  await page.waitForSelector(testId('estimate-source'));
+  await page.selectOption(testId('estimate-project'), 'P-900');
+  await page.click(testId('estimate-next'));
+  await page.waitForSelector(testId('estimate-columns'));
+  if ((await page.inputValue(testId('estimate-map-0'))) !== partStep[0]) throw new Error('the mapping of the first import is not proposed again');
+  await expectText(testId('estimate-columns'), '[saved]');
+  await page.click(testId('estimate-next'));
+  await page.click(testId('estimate-next'));
+  await page.waitForSelector(testId('estimate-parts'));
+  await page.click(testId('estimate-next'));
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-changes'), 'Design');
+  if (await page.isChecked(testId('estimate-box-replace'))) throw new Error('Replace is checked without the user');
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-notice'), 'Check at least one box -- Add, Replace or Remove -- before importing');
+  await page.check(testId('estimate-box-replace'));
+  await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-report'), 'Rows replaced : 1');
+  await page.click(testId('estimate-close'));
+
+  step = 'tracker: Edit ECE opens the folder again from its rows; nothing changed, nothing written';
+  await command('Edit ECE', 'imports.estimate.ece-estimate.edit');
+  await expectText(testId('estimate-folder-0'), 'P-900 -- ECE-smoke.xlsx (3 row(s))');
+  await page.click(testId('estimate-folder-0'));
+  await expectText(testId('estimate-source'), 'Project: P-900 -- the folder of this file, rebuilt from the tracker');
+  for (let guard = 0; guard < 8 && (await page.$(testId('estimate-summary'))) === null; guard++) await page.click(testId('estimate-next'));
+  await expectText(testId('estimate-wizard'), 'Nothing changed in the ECE file ECE-smoke.xlsx');
+  await page.click(testId('estimate-cancel'));
+  await page.waitForSelector(testId('estimate-wizard'), { state: 'detached' });
   await second.close();
 
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  console.log('smoke-import: ok (pasted table mapped and previewed line by line, refusal with its reason, one gesture undone, report exported; workbook with headers on row 3; a profile added in the editor and used; tracker: From WATS with its report)');
+  console.log('smoke-import: ok (pasted table mapped and previewed line by line, refusal with its reason, one gesture undone, report exported; workbook with headers on row 3; a profile added in the editor and used; tracker: From WATS with its report; the ECE workbook read by its layout, imported in five steps, imported again with Replace, opened again from its rows)');
 } catch (error) {
   console.error(`smoke-import: FAILED at "${step}"\n${error instanceof Error ? error.message : String(error)}`);
   if (process.env.SMOKE_SHOT && page) await page.screenshot({ path: process.env.SMOKE_SHOT }).catch(() => {});

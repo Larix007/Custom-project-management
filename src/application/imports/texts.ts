@@ -4,13 +4,19 @@
 // message of the same code (the Tracker: its WATS wording).
 // `{name}` marks a parameter.
 import { ENGINE_MESSAGES } from '../../domain/imports';
+import { ESTIMATE_MESSAGES } from '../../domain/imports/estimate-messages';
+import { ESTIMATE_TEXTS_FR } from './estimate-texts';
 
 const engine = (messages: Readonly<Record<string, string>>): Record<string, string> =>
   Object.fromEntries(Object.entries(messages).map(([code, text]) => [`imports.msg.${code}`, text]));
 
 const en: Record<string, string> = {
   ...engine(ENGINE_MESSAGES),
+  ...engine(ESTIMATE_MESSAGES),
+  "imports.estimate.command": "Import: {label}…",
   "imports.command.open": "Import…",
+  "imports.breakdown.none": "Estimate: no row for this item.",
+  "imports.breakdown.head": "Estimate",
   "imports.command.profiles": "Import profiles…",
   "imports.title": "Import",
   "imports.step.source": "Source",
@@ -177,8 +183,14 @@ const ENGINE_FR: Record<string, string> = {
 };
 
 const fr: Record<string, string> = {
+  // A structured import: the sentences not yet said in French keep their English wording.
+  ...engine(ESTIMATE_MESSAGES),
+  ...engine(ESTIMATE_TEXTS_FR),
+  "imports.estimate.command": "Importer : {label}…",
   ...engine(ENGINE_FR),
   "imports.command.open": "Importer…",
+  "imports.breakdown.none": "Estimation : aucune ligne pour cet élément.",
+  "imports.breakdown.head": "Estimation",
   "imports.command.profiles": "Profils d’import…",
   "imports.title": "Import",
   "imports.step.source": "Source",

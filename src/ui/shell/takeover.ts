@@ -13,6 +13,7 @@ import type { BundleEntry } from '../../application/ports/attachments';
 import type { Environment } from '../../application/ports/environment';
 import { importOverWorkspace } from '../../application/workspace/restore-points';
 import { buildSnapshot } from '../../application/workspace/snapshot';
+import { META } from '../../domain/model/kernel';
 import type { App } from './app-model';
 
 const libraryFor = (app: App): Library | undefined => (app.env.documents ? libraryOf(app.env.documents.files) : undefined);
@@ -63,7 +64,8 @@ export function takeoverCommands(app: App): Command[] {
     {
       // F-IMP-24: the tables of a workbook of the former application, read by their name into this workspace.
       id: 'archive.workbook', label: () => t('archive.command.workbook'), writes: true, group: 'workspace',
-      enabled: () => (ws.config.feature<{ workbook?: unknown }>('archive')?.workbook ? true : t('archive.command.workbook')),
+      // Not offered where the pack names no workbook of a former application to take over.
+      available: () => ws.config.feature<{ workbook?: unknown }>('archive')?.workbook !== undefined,
       async run() {
         const gateway = env.documents;
         if (!gateway) return;
@@ -84,7 +86,8 @@ export function takeoverCommands(app: App): Command[] {
         const snapshot = buildSnapshot(ws.store, ws.clock);
         const tables = workbookTables(services, plan.value, snapshot.tables, env.newId);
         const report = workbookReport(services, plan.value);
-        const point = await importOverWorkspace(env, app.booted, { ...snapshot, tables });
+        // F-CFG-41 (Set_DataUpdates after Set_Import): the data updates of the pack run again, from the first, on the tables taken over.
+        const point = await importOverWorkspace(env, app.booted, { ...snapshot, tables, meta: { ...snapshot.meta, [META.packUpdateDone]: 0 } });
         await app.reload();
         const undo = async (): Promise<void> => {
           const problem = await app.restore(point.id);

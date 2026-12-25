@@ -42,7 +42,7 @@ describe('the vocabularies of the Schedule', () => {
     expect(ids('milestone')).toEqual(['DEFAULT-01', 'DEFAULT-02', 'DEFAULT-03', 'DEFAULT-04', 'DEFAULT-05', 'DEFAULT-06', 'DEFAULT-07']);
     const f = await trackerFixture();
     const made = f.ws.store.tx({ label: 'ids' }, (w) => ({
-      stage: w.insert('stage', { name: 'Closing' }).id,
+      stage: w.insert('stage', { name: 'Closing', color: '#445566' }).id,
       template: w.insert('milestoneTemplate', { name: 'Second' }).id,
       phases: w.insert('phaseTemplate', { name: 'Other phases' }).id,
     }));
@@ -79,7 +79,10 @@ describe('the vocabularies of the Schedule', () => {
     expect(field('sourcing', 'currency').emptyMeans).toBe('USD');
     expect(field('sourcing', 'role').required).toBe(true);
     expect(values('SOURCING_ROLE')[0]).toBe('CURRENT');
-    expect(field('project', 'budgetCurrency').inherit).toEqual([{ setting: 'Tracker_DefaultCurrency' }]);
+    // R-DAT-56 (Dom_Rules.StoredCurrency): the Budget Currency of a project is stored at its creation; blank, it reads USD.
+    expect(field('project', 'budgetCurrency').inherit).toBeUndefined();
+    expect(field('project', 'budgetCurrency').emptyMeans).toBe('USD');
+    expect(f.project.budgetCurrency).toBe('USD');
   });
 
   it('C-SCH-32 the shares of a role add up to 100 within 0.001', () => {

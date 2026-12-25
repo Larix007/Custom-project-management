@@ -11,9 +11,11 @@ import type { EntityDef } from '../../domain/model/schema';
 import { cappedList, clean, normalizeCode } from '../../domain/util/text';
 import type { BundleCodec, BundleEntry } from '../ports/attachments';
 import type { Library } from '../documents/library';
+import { offLevelNotice } from '../work/off-level';
 import { archiveContext, refusalOf, say, wordsOf, type ArchiveContext, type ArchiveServices } from './context';
 import { ARCHIVE_MEMBER, FILES_FOLDER } from './export';
 import { readTables, readerOver, resolveLinks, type ReadTable } from './reading';
+import { applyUpgrades } from './upgrades';
 
 const MAX_LISTED = 5;
 
@@ -147,19 +149,7 @@ export function planImport(services: ArchiveServices, source: ArchiveSource): Re
   // Values an older file does not carry.
   const notes: string[] = [];
   if (reading.ignored.length > 0) notes.push(say(services.i18n, 'archive.note.ignoredTables', { tables: reading.ignored.join(', ') }));
-  for (const upgrade of context.options.upgrades) {
-    const table = doc.schemaVersion < upgrade.below ? reading.tables.find((item) => item.def.key === upgrade.entity) : undefined;
-    if (!table) continue;
-    let count = 0;
-    for (const row of table.rows) {
-      if (row.rec[upgrade.field] !== undefined && row.rec[upgrade.field] !== null) continue;
-      const from = row.rec[upgrade.from];
-      (row.rec as Record<string, unknown>)[upgrade.field] = typeof from === 'number' && from >= (upgrade.floor ?? from) ? from : (upgrade.floor ?? from);
-      count += 1;
-    }
-    const label = (key: string): string => table.def.fields.find((field) => field.key === key)?.label ?? key;
-    if (count > 0) notes.push(say(services.i18n, 'archive.note.upgraded', { count, table: table.name, field: label(upgrade.field), from: label(upgrade.from) }));
-  }
+  notes.push(...applyUpgrades(services, context, reading.tables, doc.schemaVersion));
   for (const [entity, list] of links.missing) notes.push(say(services.i18n, 'archive.note.missing', { entities: labelOf(services, entity), list: [...list].join(', ') }));
   const sum = (map: Map<string, number>): number => [...map.values()].reduce((total, count) => total + count, 0);
   const names = (map: Map<string, unknown>): string => [...map.keys()].map((entity) => labelOf(services, entity)).join(', ');
@@ -204,7 +194,7 @@ export async function applyImport(services: ArchiveServices, library: Library | 
   const ids = new Map<string, string>();
   const keyOf = (entity: string, id: string): string => `${entity}\u0000${id}`;
   const refFields = (def: EntityDef) => def.fields.filter((field) => (field.kind === 'ref' || field.kind === 'multiref') && field.ref);
-  const done = services.store.tryTx({ label: say(services.i18n, 'archive.gesture.import', { project: plan.label }), command: 'archive.import' }, (w) => {
+  const done = services.store.tryTx({ label: say(services.i18n, 'archive.gesture.import', { project: plan.label }), command: 'archive.import', asStored: true }, (w) => {
     const pending: { def: EntityDef; id: string; rec: Rec }[] = [];
     const mapped = (def: EntityDef, rec: Rec): { values: Record<string, unknown>; complete: boolean } => {
       const values: Record<string, unknown> = {};
@@ -255,6 +245,10 @@ export async function applyImport(services: ArchiveServices, library: Library | 
     return refused({ ...done.refusal, message: `${done.refusal.message}\n\n${say(services.i18n, 'archive.nothing')}\n${say(services.i18n, 'archive.file', { file: plan.fileName })}` });
   }
   const notes = [...plan.notes];
+  // R-SCH-60: the items imported that are on a level their type does not have here are named, never converted.
+  const written = new Set(ids.values());
+  const offLevel = offLevelNotice(services, (item) => written.has(item.id));
+  if (offLevel !== '') notes.push(offLevel);
   if (library && plan.files.length > 0) {
     await library.ready();
     let put = 0;

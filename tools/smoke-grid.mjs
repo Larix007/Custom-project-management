@@ -4,26 +4,12 @@
 // Run after a build: npm run build && npm run smoke:grid.
 // SMOKE_SHOT=<file.png> keeps a screenshot of the page when a step fails;
 // GRID_SHOTS=<folder> keeps one screenshot per stage.
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { gridVolume } from './smoke-grid-volume.mjs';
+import { builtApp, testId } from './smoke-kit.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const file = resolve(root, 'dist/jalons.html');
-if (!existsSync(file)) {
-  console.error('smoke:grid: dist/jalons.html is missing. Run "npm run build" first.');
-  process.exit(1);
-}
-const url = pathToFileURL(file).href;
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { url, chromium } = builtApp('smoke:grid');
 
-// Generous limits: they catch a grid that stopped being virtualised, not a slow machine.
-const LIMITS = { renderMs: 3000, frameP95Ms: 120, frameMedianMs: 50, cells: 6000, jumpMs: 1500, sortMs: 6000 };
-const STRESS = { rows: 50000, cols: 200 };
-const FRAMES = 120;
-
-const testId = (id) => `[data-testid="${id}"]`;
 const LAB = testId('grid-lab-grid');
 const cell = (row, column, grid = LAB) => `${grid} td[data-r="${row}"][data-column="${column}"]`;
 const header = (column, grid = LAB) => `${grid} th[data-column="${column}"]`;
@@ -274,6 +260,31 @@ try {
   await shot('5-columns');
   await page.evaluate((grid) => { document.querySelector(`${grid} .grid__scroll`).scrollLeft = 0; }, LAB);
 
+  step = 'conditional formats: a rule written for a column colours its cells, the view keeps it, the rule removed gives the cells back';
+  const flagged = await text(0, 'name');
+  await page.click(testId('grid-columns-open'));
+  await page.click(`${testId('grid-columns-panel')} ${testId('grid-rule-add')}`);
+  const rule = await page.getAttribute(`${testId('grid-format-rules')} [data-rule]`, 'data-rule');
+  await page.selectOption(`[data-rule-column="${rule}"]`, 'name');
+  await page.selectOption(`[data-rule-op="${rule}"]`, 'contains');
+  await page.fill(`[data-rule-value="${rule}"]`, flagged);
+  await page.fill(`[data-rule-name="${rule}"]`, 'Suivi');
+  await page.keyboard.press('Tab');
+  await page.$eval(`[data-rule-background="${rule}"]`, (input) => { input.value = '#ffcc00'; input.dispatchEvent(new Event('change', { bubbles: true })); });
+  const lookOf = (row) => page.$eval(cell(row, 'name'), (td) => ({ state: td.getAttribute('aria-description') ?? '', background: td.style.backgroundColor }));
+  await page.waitForFunction((at) => document.querySelector(at)?.getAttribute('aria-description') === 'Suivi', cell(0, 'name'))
+    .catch(() => { throw new Error('the rule written for the column does not name the state of the cell it applies to'); });
+  expectEqual(await lookOf(0), { state: 'Suivi', background: 'rgb(255, 204, 0)' }, 'the cell the rule applies to');
+  const others = await column('name', [1, 2, 3]);
+  for (const [index, name] of others.entries()) if (!name.includes(flagged)) expectEqual((await lookOf(index + 1)).state, '', `the cell of row ${index + 1}, which the rule does not apply to`);
+  // The rule is part of the view: it is there again when the panel is opened anew, and leaves with its cross.
+  await page.keyboard.press('Escape');
+  await page.click(testId('grid-columns-open'));
+  expectEqual(await page.inputValue(`[data-rule-name="${rule}"]`), 'Suivi', 'the rule kept by the view');
+  await page.click(`[data-rule-remove="${rule}"]`);
+  await page.waitForFunction((at) => document.querySelector(at)?.getAttribute('aria-description') !== 'Suivi', cell(0, 'name'));
+  await page.keyboard.press('Escape');
+
   step = 'group with subtotals';
   await headerMenu('state', 'group');
   await page.waitForSelector(`${LAB} tr[data-group]`);
@@ -341,6 +352,15 @@ try {
   await page.waitForFunction((selector) => document.querySelector(selector)?.textContent?.trim() === 'Deux', cell(0, 'title', TASKS));
   expectEqual(await titles(), ['Deux', 'Quatre', 'Trois', 'Un'], 'titles sorted');
 
+  step = 'records: VIEW-STATE-GESTURES-NOT-IN-HISTORY the sort is a gesture - Ctrl+Z undoes it (the data stays), Ctrl+Y sorts again';
+  await page.click(cell(0, 'title', TASKS));
+  await page.keyboard.press('Control+Z');
+  await page.waitForFunction((selector) => document.querySelector(selector)?.textContent?.trim() === 'Un', cell(0, 'title', TASKS));
+  expectEqual(await titles(), ['Un', 'Deux', 'Trois', 'Quatre'], 'titles once the sort is undone');
+  await page.keyboard.press('Control+Y');
+  await page.waitForFunction((selector) => document.querySelector(selector)?.textContent?.trim() === 'Deux', cell(0, 'title', TASKS));
+  expectEqual(await titles(), ['Deux', 'Quatre', 'Trois', 'Un'], 'titles sorted again by Ctrl+Y');
+
   // After a cell was edited the browser may leave its caret in the "add a row" box: the clipboard still belongs to the cells.
   step = 'records: copy and paste once a cell was edited, the add line being there';
   await page.click(cell(0, 'title', TASKS));
@@ -380,101 +400,12 @@ try {
   expectEqual(cut, [], 'pills cut after the fit');
   await shot('7-records');
 
-  step = 'performance: render 50,000 rows x 200 columns';
-  await page.evaluate(() => { location.hash = '#/dev/grid'; });
-  await page.waitForSelector(`${LAB} tbody tr[data-row-id]`);
-  const render = await page.evaluate(async ({ rows }) => {
-    const button = Array.from(document.querySelectorAll('[data-testid="grid-lab"] [role="radio"], [data-testid="grid-lab"] button')).find((node) => /50.?000/.test(node.textContent ?? ''));
-    const start = performance.now();
-    button.click();
-    for (;;) {
-      await new Promise((done) => requestAnimationFrame(done));
-      if (document.querySelector('[data-testid="grid-count"]')?.textContent?.replace(/\D/g, '') === String(rows)) break;
-      if (performance.now() - start > 20000) throw new Error('the stress table did not show');
-    }
-    await new Promise((done) => requestAnimationFrame(done));
-    return performance.now() - start;
-  }, STRESS);
-  const cells = await page.locator(`${LAB} td`).count();
-  const drawnRows = await page.locator(`${LAB} tbody tr[data-row-id]`).count();
-  const size = await page.evaluate((grid) => {
-    const scroller = document.querySelector(`${grid} .grid__scroll`);
-    return { height: scroller.scrollHeight, width: scroller.scrollWidth, view: scroller.clientHeight };
-  }, LAB);
-  if (size.height < STRESS.rows * 20 || size.width < STRESS.cols * 48) throw new Error(`the scroll area does not span the table: ${JSON.stringify(size)}`);
-
-  step = 'performance: scroll';
-  const scroll = (axis, delta) => page.evaluate(async ({ grid, axis: along, delta: by, frames }) => {
-    const scroller = document.querySelector(`${grid} .grid__scroll`);
-    const times = [];
-    await new Promise((done) => requestAnimationFrame(done));
-    let last = performance.now();
-    for (let index = 0; index < frames; index++) {
-      scroller[along] += by;
-      await new Promise((done) => requestAnimationFrame(done));
-      const now = performance.now();
-      times.push(now - last);
-      last = now;
-    }
-    times.sort((a, b) => a - b);
-    const at = (share) => times[Math.min(times.length - 1, Math.floor(times.length * share))];
-    return { median: at(0.5), p95: at(0.95), max: times[times.length - 1], position: scroller[along] };
-  }, { grid: LAB, axis, delta, frames: FRAMES });
-  const vertical = await scroll('scrollTop', 510);
-  const firstRow = Number(await page.getAttribute(`${LAB} tbody tr[data-row-id]`, 'data-row-id'));
-  if (!(firstRow > 1000)) throw new Error(`after scrolling down the rows drawn should be far from the top, first is ${firstRow}`);
-  const horizontal = await scroll('scrollLeft', 180);
-  const lastHeader = (await headerOrder()).pop();
-  if (!/^c\d+$/.test(lastHeader) || Number(lastHeader.slice(1)) < 100) throw new Error(`after scrolling right the columns drawn should be far from the left, last is ${lastHeader}`);
-  const cellsWhileScrolled = await page.locator(`${LAB} td`).count();
-  await shot('8-stress');
-
-  step = 'performance: jump to the last cell, sort 50,000 rows';
-  await page.evaluate((grid) => {
-    const scroller = document.querySelector(`${grid} .grid__scroll`);
-    scroller.scrollTop = 0;
-    scroller.scrollLeft = 0;
-  }, LAB);
-  await page.waitForSelector(cell(0, 'name'));
-  await page.click(cell(0, 'name'));
-  const jumpStart = Date.now();
-  await page.keyboard.press('Control+End');
-  await page.waitForSelector(`${LAB} td[data-r="${STRESS.rows - 1}"].grid__cell--active`);
-  const jump = Date.now() - jumpStart;
-  await page.keyboard.press('Control+Home');
-  await page.waitForSelector(`${cell(0, 'id')}.grid__cell--active`);
-  if ((await page.evaluate((grid) => document.querySelector(`${grid} .grid__scroll`).scrollLeft, LAB)) !== 0) throw new Error('Ctrl+Home did not bring the columns back to their start');
-  const sortStart = Date.now();
-  await page.click(`${header('name')} .grid__title`);
-  await page.click(`${header('name')} .grid__title`);
-  await page.waitForSelector(`${header('name')}[aria-sort="descending"]`);
-  await toTop();
-  await page.waitForFunction((selector) => document.querySelector(selector)?.textContent?.trim() === 'Item 50000', cell(0, 'name'));
-  const sort = Date.now() - sortStart;
-
-  const round = (value) => Math.round(value * 10) / 10;
-  const numbers = {
-    rows: STRESS.rows, columns: STRESS.cols, renderMs: round(render), rowsDrawn: drawnRows, cellsDrawn: cells, cellsDrawnScrolled: cellsWhileScrolled,
-    verticalFrameMs: { median: round(vertical.median), p95: round(vertical.p95), max: round(vertical.max) },
-    horizontalFrameMs: { median: round(horizontal.median), p95: round(horizontal.p95), max: round(horizontal.max) },
-    jumpToLastCellMs: jump, sortTwiceMs: sort,
-  };
-  console.log(`smoke:grid: performance ${JSON.stringify(numbers)}`);
-  const slow = [];
-  if (render > LIMITS.renderMs) slow.push(`render ${round(render)} ms > ${LIMITS.renderMs}`);
-  if (Math.max(cells, cellsWhileScrolled) > LIMITS.cells) slow.push(`${Math.max(cells, cellsWhileScrolled)} cells drawn > ${LIMITS.cells}`);
-  for (const [name, frames] of [['vertical', vertical], ['horizontal', horizontal]]) {
-    if (frames.median > LIMITS.frameMedianMs) slow.push(`${name} scroll median frame ${round(frames.median)} ms > ${LIMITS.frameMedianMs}`);
-    if (frames.p95 > LIMITS.frameP95Ms) slow.push(`${name} scroll p95 frame ${round(frames.p95)} ms > ${LIMITS.frameP95Ms}`);
-  }
-  if (jump > LIMITS.jumpMs) slow.push(`jump to the last cell ${jump} ms > ${LIMITS.jumpMs}`);
-  if (sort > LIMITS.sortMs) slow.push(`sort ${sort} ms > ${LIMITS.sortMs}`);
-  if (slow.length > 0) throw new Error(`too slow: ${slow.join('; ')}`);
+  await gridVolume({ page, LAB, cell, header, headerOrder, shot, toTop, step: (name) => { step = name; } });
 
   step = 'no error on the way';
   if (problems.length > 0) throw new Error(problems.join('\n'));
   console.log('smoke:grid: ok (range selection and status bar, type to replace, fill handle series, copy as TSV and HTML, 2 x 2 pasted onto 4 x 4,'
-    + ' refused cell reported, sort, filters by values and by condition, column reorder, hide and freeze, groups, XLSX and CSV export;'
+    + ' refused cell reported, sort, filters by values and by condition, column reorder, hide and freeze, conditional formats, groups, XLSX and CSV export;'
     + ' records: multi-cell paste undone and redone as one step, Ctrl+D, sort, clipboard after an edit, list labels pasted and filled,'
     + ' pills fitted; 50,000 x 200 within the limits)');
 } catch (error) {

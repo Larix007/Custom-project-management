@@ -84,6 +84,15 @@ const tourOfViews = async (expected) => {
     if (!label || !label.includes(tab.label)) throw new Error(`the "?" of ${tab.id} is labelled "${label}"`);
     await page.click(testId('view-help'));
     await topicShown(expected[tab.id]);
+    // The help stands beside the page: the tabs and the "?" of the view stay in reach while it is read.
+    const beside = await page.evaluate(([panel, help]) => {
+      const drawer = document.querySelector(panel).getBoundingClientRect();
+      const row = document.querySelector('.page__tabs-row').getBoundingClientRect();
+      const button = document.querySelector(help).getBoundingClientRect();
+      const hit = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
+      return { drawer: drawer.left, row: row.right, reached: hit !== null && hit.closest(help) !== null };
+    }, [PANEL, testId('view-help')]);
+    if (beside.row > beside.drawer + 0.5 || !beside.reached) throw new Error(`the help covers the tab row of ${tab.id} (tabs end at ${beside.row}, help starts at ${beside.drawer})`);
     await closeHelp();
   }
   return tabs.map((tab) => tab.id);
@@ -248,6 +257,38 @@ try {
     tasks: 'tasks', wbs: 'tasks', overview: 'portfolio', phases: 'lifecycle', gates: 'lifecycle', lifecycle: 'lifecycle', agenda: 'planning', gantt: 'planning',
     budget: 'budget', budgetEntries: 'budget', budgetVariance: 'budget', documents: 'documents-data', portfolio: 'portfolio', projects: 'tasks',
   });
+
+  step = 'generic: F1 in a dialog opens the help in front of it; Escape closes the help first, the dialog keeps what was typed';
+  await page.click('.page__tabs [data-tab="gantt"]');
+  await page.click(testId('gantt-baseline-open'));
+  await page.waitForSelector('.scrim');
+  // The dialog took the focus on its default button, the caption of which carries the mark.
+  await page.waitForFunction(() => document.querySelector('.scrim .btn--primary') === document.activeElement)
+    .catch(() => { throw new Error('the dialog did not take the focus on its default button'); });
+  await page.keyboard.press('F1');
+  await topicShown('planning');
+  const front = await page.evaluate((panel) => {
+    const drawer = document.querySelector(panel);
+    const box = drawer.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { above: hit !== null && drawer.contains(hit), focus: drawer.contains(document.activeElement), dialog: document.querySelector('.scrim') !== null };
+  }, PANEL);
+  if (!front.dialog || !front.above || !front.focus) throw new Error(`the help asked from a dialog is not in front of it: ${JSON.stringify(front)}`);
+  if (await page.isEnabled(testId('help-new'))) throw new Error('the help read over a dialog offers to write a topic');
+  await page.keyboard.press('F1');
+  await gone(PANEL);
+  await page.waitForFunction(() => document.querySelector('.scrim')?.contains(document.activeElement) ?? false)
+    .catch(async () => { throw new Error(`the focus did not go back to the dialog the help was asked from: it is on ${await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className}`)}`); });
+  await page.keyboard.press('F1');
+  await page.waitForSelector(PANEL);
+  await page.click(`${PANEL} ${testId('drawer-close')}`);
+  await gone(PANEL);
+  if (!(await page.$('.scrim'))) throw new Error('closing the help closed the dialog under it');
+  // The focus is back in the dialog before the key is pressed: Escape belongs to the surface that holds the focus.
+  await page.waitForFunction(() => document.querySelector('.scrim')?.contains(document.activeElement) ?? false)
+    .catch(() => { throw new Error('the focus did not go back to the dialog once the help was closed by its button'); });
+  await page.keyboard.press('Escape');
+  await gone('.scrim');
   await page.context().close();
 } catch (error) {
   problems.push(`step "${step}" failed: ${error.message}`);
@@ -261,4 +302,4 @@ if (problems.length > 0) {
   for (const problem of problems) console.error(`  - ${problem}`);
   process.exit(1);
 }
-console.log('smoke:help: OK (F1 and the "?" of the top bar, search, links between topics and to commands, the topic of every view of the Tracker and of the generic pack, a topic rewritten, undone, restored, added and removed)');
+console.log('smoke:help: OK (F1 and the "?" of the top bar, F1 over a dialog, the help beside the tabs of the page, search, links between topics and to commands, the topic of every view of the Tracker and of the generic pack, a topic rewritten, undone, restored, added and removed)');

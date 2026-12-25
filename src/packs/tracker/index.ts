@@ -30,6 +30,7 @@ import { workFeature } from './features/work';
 import { adjustLabels } from './features/budget-adjust';
 import { versionLabels } from './features/budget-versions';
 import { varianceFeature, varianceLabels, varianceViews } from './features/variance';
+import { formsFeature, formsLabels } from './features/forms';
 import { labels } from './labels';
 import { lists } from './lists';
 import { seeds, typeRenames } from './seeds';
@@ -63,6 +64,37 @@ const deliveredNames: PackUpdate = {
   ],
 };
 
+/** C-GAP-01 (Dom_ESyncList.DeliveredGateRow1, index 5): the codes the delivered Milestone "Gate C" required before the revised list. */
+const FORMER_GATE_C = 'TAKEOVER_GCA;DEV_RM_ALLOC;DEV_SUPPLIER_RM;DEV_SHD;DEV_PPAP;DEV_HPOD;DEV_DVP;SUBSTANTIATION_FAIR_SUB;SUBSTANTIATION_FAIR;SUBSTANTIATION_LRS_LAIR;SUBSTANTIATION_SXS;'
+  + 'SUBSTANTIATION_SBS_APPRO;SUBSTANTIATION_KCC;SUBSTANTIATION_TF;SUBSTANTIATION_OJQC;SUBSTANTIATION_OJFC;SUBSTANTIATION_SPT;SUBSTANTIATION_FTAB;SUBSTANTIATION_ETAB;SUBSTANTIATION_PETAB;'
+  + 'SUBSTANTIATION_3DOWTC;SUBSTANTIATION_PTC;SUBSTANTIATION_WC;SUBSTANTIATION_ABETITC;SUBSTANTIATION_FPV;SUBSTANTIATION_PRI;SUBSTANTIATION_FORM3;TAKEOVER_UPPAP_INTERIM;TAKEOVER_PPAPIA;DEV_DVPM;DEV_RISK_RELEASE';
+
+/**
+ * Tracker data update 8 (Set_LevelUpdate; F-CFG-41, R-CFG-47, C-CFG-52): in a tracker taken over from a
+ * workbook that predates it, CRAM/CR Approval and Gate B Completion become project steps - their PN Level
+ * activities are converted project by project, their budget follows -, the Milestone Gate B closes with
+ * Gate B Completion while no Gate B Approval exists, and the Milestone Gate C still as delivered takes the
+ * revised list of its required types (C-GAP-01). Nothing to do in a new workspace.
+ */
+const projectSteps: PackUpdate = {
+  number: 2,
+  description: 'CRAM/CR Approval and Gate B Completion become project steps (Tracker data update 8)',
+  ops: [
+    {
+      op: 'custom', handler: 'work.levelMove',
+      args: {
+        types: ['LAUNCH_CRAM_CR_APPRO', 'LAUNCH_GATE_B'], level: 'PROJECT',
+        closings: [{ id: 'DEFAULT-04', from: 'GB_GATE_B', to: 'LAUNCH_GATE_B', fromRequired: ['GB_GATE_B', 'GB_WBS_IO', 'GB_SUPPLIER_KICKOFF'], toRequired: ['LAUNCH_GATE_B'] }],
+      },
+    },
+    {
+      op: 'fixDelivered', entity: 'milestone', match: { id: 'DEFAULT-05' }, field: 'requiredTypes',
+      from: [FORMER_GATE_C.split(';')], to: ['TAKEOVER_GCA', 'DEV_RM_ALLOC', 'DEV_SHD', 'DEV_PPAP', 'DEV_HPOD', 'DEV_DVP', 'TAKEOVER_PPAPIA'],
+      label: 'Milestone Gate C: the revised list of its required types',
+    },
+  ],
+};
+
 // The home dashboard starts with the progress of the Getting Started guide, then the widgets of the kernel.
 const HOME_DASHBOARD = { widgets: [{ type: 'guide.progress', columns: 4, rows: 2 }, { type: 'counts', columns: 4, rows: 2 }, { type: 'upcoming', columns: 4, rows: 2 }, { type: 'late', columns: 4, rows: 2 }, { type: 'mine', columns: 6, rows: 2 }, { type: 'recent', columns: 6, rows: 2 }] };
 
@@ -70,7 +102,7 @@ export const trackerPack: ConfigPack = {
   id: TRACKER_PACK_ID,
   version: 1,
   locale: 'en',
-  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels, ...shellLabels, ...guideLabels, ...referentialLabels, ...documentLabels, ...archiveLabels },
+  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels, ...shellLabels, ...guideLabels, ...referentialLabels, ...documentLabels, ...archiveLabels, ...formsLabels },
   entities,
   levels,
   lists,
@@ -78,13 +110,13 @@ export const trackerPack: ConfigPack = {
   seeds,
   views: [...matrixViews, ...ganttViews, ...checkpointViews, ...outlineViews, ...budgetViews, ...varianceViews, ...documentViews],
   importProfiles: [],
-  updates: [deliveredNames],
+  updates: [deliveredNames, projectSteps],
   features: {
     documents: documentsFeature, archive: archiveFeature,
     work: workFeature, matrix: matrixFeature, planning: planningFeature, gantt: ganttFeature, checkpoints: checkpointsFeature, agenda: agendaFeature, templateGuide: templateGuideFeature, guide: guideFeature, referentials: referentialsFeature,
     outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard, home: HOME_DASHBOARD }, budget: budgetFeature, variance: varianceFeature,
     // The ribbon as a command surface, what Verify and Reset read, and the demonstration (Set_Demo).
-    shell: shellFeature, demo: trackerDemo,
+    shell: shellFeature, demo: trackerDemo, forms: formsFeature,
     // The user guide (F1, the "?" of each view): topics in English and in French, rewritten in the application.
     help: helpFeature,
     // The import profiles (From WATS, From ECE), read by the generic import engine.

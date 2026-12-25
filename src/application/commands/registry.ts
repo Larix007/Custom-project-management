@@ -39,6 +39,14 @@ export interface Command {
   views?: string[];
   /** Not offered in menus or in the palette (still runs by id and by shortcut). */
   hidden?: boolean;
+  /** Its key also answers while a dialog is open (the help: F1 explains the window being filled). No other key does. */
+  overDialog?: boolean;
+  /**
+   * False while the workspace has nothing this command is about (its pack declares no currencies, no guide, one
+   * level only): the command is then offered nowhere - menus, palette, shortcut list, keys - rather than greyed
+   * with a reason nobody can act on. A command greyed (`enabled`) is one the user can make available.
+   */
+  available?(): boolean;
   /** `true`, or the reason why the command is greyed out. */
   enabled?(ctx: Ctx): true | string;
   run(ctx: Ctx): void | Promise<void>;
@@ -66,7 +74,7 @@ export interface CommandRegistry {
   applyOverrides(overrides: readonly CommandOverride[]): void;
   get(id: string): Command | undefined;
   /** The commands offered in a view (hidden ones aside), in registration order. */
-  list(filter?: { view?: string; group?: string; includeHidden?: boolean }): Command[];
+  list(filter?: { view?: string; group?: string; includeHidden?: boolean; includeUnavailable?: boolean }): Command[];
   label(id: string, ctx: Ctx): string;
   state(id: string, ctx: Ctx): CommandState;
   /**
@@ -83,6 +91,11 @@ export interface CommandRegistry {
   /** A list of command ids ('-' for a separator) as menu lines; unknown and hidden ids are left out. */
   menu(ids: readonly string[], ctx: Ctx): MenuItem[];
 }
+
+/** Said of a command the workspace has no use for, to whoever runs it by its id. */
+export const UNAVAILABLE = 'This workspace has nothing this command applies to.';
+
+const isAvailable = (command: Command): boolean => command.available === undefined || command.available();
 
 function inView(command: Command, view: string | undefined): boolean {
   return !command.views || command.views.length === 0 || (view !== undefined && command.views.includes(view));
@@ -133,6 +146,7 @@ export function createCommandRegistry(): CommandRegistry {
       for (const id of commands.keys()) {
         const command = resolved(id)!;
         if (command.hidden && !filter.includeHidden) continue;
+        if (!filter.includeUnavailable && !isAvailable(command)) continue;
         if (filter.view !== undefined && !inView(command, filter.view)) continue;
         if (filter.group !== undefined && command.group !== filter.group) continue;
         result.push(command);
@@ -150,6 +164,7 @@ export function createCommandRegistry(): CommandRegistry {
     state(id, ctx) {
       const command = resolved(id);
       if (!command) return { enabled: false, reason: unknown(id).message };
+      if (!isAvailable(command)) return { enabled: false, reason: UNAVAILABLE };
       if (command.writes) {
         const readOnly = ctx.services.store.readOnly();
         if (readOnly.on) return { enabled: false, reason: `Read-only: ${readOnly.reason ?? ''}`.trim() };
@@ -215,7 +230,7 @@ export function createCommandRegistry(): CommandRegistry {
       if (!shortcut) return undefined;
       const ids = registry.shortcuts().get(shortcut) ?? [];
       // A command of the view shown wins over a global one.
-      const candidates = ids.filter((id) => inView(resolved(id)!, ctx.view));
+      const candidates = ids.filter((id) => inView(resolved(id)!, ctx.view) && isAvailable(resolved(id)!));
       return candidates.find((id) => (resolved(id)!.views?.length ?? 0) > 0) ?? candidates[0];
     },
 
@@ -228,7 +243,7 @@ export function createCommandRegistry(): CommandRegistry {
           continue;
         }
         const command = resolved(id);
-        if (!command || command.hidden || !inView(command, ctx.view)) continue;
+        if (!command || command.hidden || !inView(command, ctx.view) || !isAvailable(command)) continue;
         const state = registry.state(id, ctx);
         const shortcut = normalizeShortcut(command.shortcut ?? '');
         items.push({

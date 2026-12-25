@@ -12,6 +12,8 @@ export interface PlanningDialogState {
   take?: { projectId?: string };
   /** The versions of a project, and their comparison. */
   versions?: { projectId: string };
+  /** F-SCH-34: the Dependencies window, on an item, on a line, or on the list of the lines. */
+  deps?: { itemId?: string; line?: { projectId: string; key: string } };
   /** The options of the planning: calendar, modes, thresholds. */
   options?: true;
 }

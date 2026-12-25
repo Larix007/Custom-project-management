@@ -4,7 +4,7 @@
 import { KERNEL_ENTITIES, kernelSettings } from '../model/kernel';
 import { preferenceSettings, settingChoices } from '../model/preferences';
 import type { CommandOverride, ConfigPack, WorkspaceOverrides } from '../model/pack';
-import { FIELD_KINDS, type EntityDef, type FieldDef, type SettingDef, type ViewDef } from '../model/schema';
+import { FIELD_KINDS, type EntityDef, type FieldDef, type ListDef, type SettingDef, type ViewDef } from '../model/schema';
 
 function mergeEntity(def: EntityDef, overrides: WorkspaceOverrides): EntityDef {
   const change = overrides.entities?.[def.key];
@@ -41,6 +41,21 @@ function mergeViews(delivered: readonly ViewDef[], overrides: WorkspaceOverrides
   }
   return views;
 }
+
+/** The delivered lists with what the user changed, then the lists he created (one the pack now delivers gives way). */
+function mergeLists(delivered: readonly ListDef[], overrides: WorkspaceOverrides): ListDef[] {
+  const lists: ListDef[] = delivered.map((list) => ({ ...list, ...overrides.lists?.[list.id], id: list.id, values: list.values }));
+  const taken = new Set(lists.map((list) => list.id.toUpperCase()));
+  for (const custom of overrides.customLists ?? []) {
+    if (taken.has(custom.id.toUpperCase())) continue;
+    taken.add(custom.id.toUpperCase());
+    lists.push({ ...custom, ...overrides.lists?.[custom.id], id: custom.id, values: [], options: { ...custom.options, custom: true } });
+  }
+  return lists;
+}
+
+/** True for a value list the user created in the application. */
+export const isCustomList = (list: ListDef): boolean => list.options?.custom === true;
 
 function mergeCommands(delivered: readonly CommandOverride[] | undefined, overrides: WorkspaceOverrides): CommandOverride[] {
   const byId = new Map<string, CommandOverride>();
@@ -102,7 +117,7 @@ export function applyOverrides(pack: ConfigPack, overrides: WorkspaceOverrides =
     ...pack,
     labels: { ...pack.labels, ...overrides.labels },
     entities: pack.entities.map((def) => mergeEntity(def, overrides)),
-    lists: pack.lists.map((list) => ({ ...list, ...overrides.lists?.[list.id], id: list.id, values: list.values })),
+    lists: mergeLists(pack.lists, overrides),
     settings: withKernelSettings(pack).map((setting) => ({ ...setting, ...overrides.settings?.[setting.key], key: setting.key })),
     views: mergeViews(pack.views, overrides),
     commands: mergeCommands(pack.commands, overrides),

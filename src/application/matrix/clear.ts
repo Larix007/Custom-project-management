@@ -29,6 +29,12 @@ export function planMatrixClear(model: MatrixModel, targets: readonly MatrixTarg
     if (target.kind === 'fixed') blanks.push({ target, value: null });
     if (target.kind === 'item') {
       const cell = model.cell(target.rowId, target.typeId);
+      if (mode.kind === 'amount') {
+        // R-SMX-48, R-SMX-49 (Smx_CostView.TakesGesture): in a mode of amounts every gesture, Delete included, is an
+        // entry of the amount - the locks of the cell, a blank writes 0, all or nothing. A cell that shows nothing is left.
+        if (cell.item && (cell.shown.value !== null || cell.shown.state !== undefined)) blanks.push({ target, value: '' });
+        continue;
+      }
       if (!cell.item || blankKeepsRecord(byDeleteKey, cell.shown)) continue;
       const kind = clearedKind(true, fieldMode, cell.shown);
       // R-SMX-45: a deadline that is the date of a sub-item clears THAT date.
@@ -47,6 +53,11 @@ export function planMatrixClear(model: MatrixModel, targets: readonly MatrixTarg
     }
   }
   return { plan: planClear(model.ctx.services, cells), blanks };
+}
+
+/** R-SMX-66: the answer "No" of a mixed selection: the dates and the other cells are emptied, no record is deleted. */
+export function keepRecords(clear: MatrixClearPlan): MatrixClearPlan {
+  return { blanks: clear.blanks, plan: { ...clear.plan, items: [], subItems: [], failures: [], question: '' } };
 }
 
 export interface MatrixClearOutcome {

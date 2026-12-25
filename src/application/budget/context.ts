@@ -3,7 +3,7 @@
 // and the work items the computed scenario is made of. Built on demand: the
 // configuration may change while the application runs.
 import type { BudgetOptions } from '../../domain/budget/options';
-import { DEFAULT_PERIOD_RULES, type PeriodRules } from '../../domain/budget/periods';
+import { DEFAULT_PERIOD_RULES, monthLabel, type PeriodRules } from '../../domain/budget/periods';
 import type { PeriodContext } from '../../domain/budget/actuals';
 import type { ListLookup, Reader, SettingReader } from '../../domain/model/reading';
 import { monthKey, today, type MonthKey } from '../../domain/util/dates';
@@ -40,6 +40,15 @@ export function budgetContext(services: Omit<BudgetServices, 'i18n'>, reader: Re
 export function periodRules(options: BudgetOptions): PeriodRules {
   return { openMonthsMax: options.periods?.openMonthsMax ?? DEFAULT_PERIOD_RULES.openMonthsMax, offerFromDay: options.periods?.offerFromDay ?? DEFAULT_PERIOD_RULES.offerFromDay };
 }
+
+/** The names of the months in the language of the interface (the text `budget.monthNames`: twelve names); undefined leaves the English ones. */
+export function monthNames(services: Pick<BudgetServices, 'i18n'>): readonly string[] | undefined {
+  const names = services.i18n.t('budget.monthNames').split(',').map((name) => name.trim());
+  return names.length === 12 ? names : undefined;
+}
+
+/** "Oct 2026" as the interface says it ("oct. 2026" in French): the headers of the months, the period shown, the closed month. */
+export const monthText = (services: Pick<BudgetServices, 'i18n'>, month: MonthKey | null | undefined): string => monthLabel(month, monthNames(services));
 
 /** Today as the budget reads it: the date of the work rules when the pack has some (a setting may replace the clock). */
 export function budgetToday(services: BudgetServices, ctx: BudgetContext) {

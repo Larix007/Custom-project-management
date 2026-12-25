@@ -126,7 +126,14 @@ describe('Import Archive: the links to the reference lists (R-DAT-50, Dat_Archiv
     expect(numbers.i).toBe(cell.i);
     const said2 = notes(gone.other, gone.doc);
     expect(said2).toContain('Suppliers the archive names that this tracker does not hold: 9999.');
-    expect(said2).toContain('1 link(s) emptied: this tracker has no Suppliers of that number (the row keeps the number; add it to the reference lists to link it).');
+    // Here the number of a row is read through its link (a copy, not a stored cell): the note never says the row keeps it.
+    expect(said2).toContain('1 link emptied: this tracker has no Suppliers of that number. The row comes back without the number, which is listed above: add it to the reference lists, then choose it again on the row.');
+    expect(said2).not.toContain('keeps the number');
+    const back = plan(gone.other, gone.doc);
+    if (!back.ok) throw new Error(back.refusal.message);
+    await applyImport(gone.other.ws, gone.other.library, back.value);
+    const line = gone.other.ws.store.table('sourcing').all().find((rec) => rec.transition === gone.f.x1)!;
+    expect([line.supplier ?? null, line.supplierNumber ?? null]).toEqual([null, null]);
   });
 
   it('R-DAT-50: an id this tracker holds stays, whatever its number is today; a blank number leaves the cell as it is', async () => {
@@ -177,6 +184,34 @@ describe('Import Archive: an older file (R-DAT-48, Dat_Archive.InsertRows)', () 
     // A file of today is left as it is.
     const today = await world();
     expect(notes(today.other, today.doc)).not.toContain('older version');
+  });
+
+  it('R-IMP-88 R-DAT-48 R-IMP-94: under schema 19 the Start Date typed on an open activity with an end is kept through its Lead Time (Dom_StartDate.ConvertRow, V-256)', async () => {
+    const { f, doc, other } = await world();
+    doc.schemaVersion = 18;
+    const set = (column: string, value: unknown): void => { const cell = at(doc, 'tb_activities', column); cell.rows[0]![cell.i] = value; };
+    set('Start Date', '2026-03-01');
+    set('Forecasted Completion Date', '2026-03-11');
+    set('Lead Time', null);
+    const planned = plan(other, doc);
+    if (!planned.ok) throw new Error(planned.refusal.message);
+    expect(planned.value.notes.join('\n')).toContain('1 row(s) of tb_activities written under an older version: Lead Time set to the days between Start Date and Forecasted Completion Date, so that each keeps its Start Date.');
+    await applyImport(other.ws, other.library, planned.value);
+    const activity = other.ws.store.table('activity').all().find((rec) => rec.project === f.project || rec.transition === f.x1)!;
+    expect([activity.leadTime, activity.startDate, activity.forecastedCompletionDate]).toEqual([10, '2026-03-01', '2026-03-11']);
+    // A Lead Time already typed that disagrees is kept, and counted apart: the Start Date follows it.
+    const typed = await world();
+    typed.doc.schemaVersion = 18;
+    const put = (column: string, value: unknown): void => { const cell = at(typed.doc, 'tb_activities', column); cell.rows[0]![cell.i] = value; };
+    put('Start Date', '2026-03-01');
+    put('Forecasted Completion Date', '2026-03-11');
+    put('Lead Time', 4);
+    expect(notes(typed.other, typed.doc)).toContain('1 row(s) of tb_activities written under an older version keep their Lead Time, which disagrees with their dates: their Start Date is now Forecasted Completion Date minus Lead Time.');
+    // A file of schema 19 or later already says its Lead Time: nothing is translated.
+    const current = await world();
+    const cell = at(current.doc, 'tb_activities', 'Forecasted Completion Date');
+    cell.rows[0]![cell.i] = '2026-03-11';
+    expect(notes(current.other, current.doc)).not.toContain('older version');
   });
 
   it('R-DAT-48: a column of the archive this tracker does not know is ignored and named; one it lacks is left empty', async () => {

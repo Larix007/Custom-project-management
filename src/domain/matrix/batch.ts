@@ -51,3 +51,17 @@ export function batchSummary(counts: BatchCounts, words: BatchWords): string {
   if (counts.refused > 0) text += fill(words.refused, { count: counts.refused });
   return text;
 }
+
+/** The words of what Back then Next changed (R-SCH-128): `added` and `removed` take {items}, `removedAlso` {count}, `changed` {changes}. */
+export interface MergeWords { item: string; kept: string; changed: string; added: string; removed: string; removedAlso: string }
+
+/**
+ * R-SMX-94, R-SCH-128 (Dom_Batch.MergeMessage): said only when edits were kept: "2 activities added, 1 removed;
+ * your edits were kept.", "1 activity removed; your edits were kept.", "Your edits were kept.".
+ */
+export function mergeText(added: number, dropped: number, keptEdits: number, words: MergeWords): string {
+  if (keptEdits <= 0) return '';
+  let changes = added > 0 ? fill(words.added, { items: counted(added, words.item), count: added }) : '';
+  if (dropped > 0) changes = changes !== '' ? `${changes}, ${fill(words.removedAlso, { count: dropped })}` : fill(words.removed, { items: counted(dropped, words.item), count: dropped });
+  return changes === '' ? words.kept : fill(words.changed, { changes });
+}

@@ -25,13 +25,35 @@ const taken = (store: Store, records: readonly BuiltRecord[]): boolean =>
 
 /** Loads the demonstration; a second load takes other ids and names, nothing is overwritten. */
 export function loadDemo(store: Store, build: DemoBuilder, today: string, gesture: GestureInfo): Result<number> {
+  const loaded = loadDemoRecords(store, build, today, gesture);
+  return loaded.ok ? ok(loaded.value.count) : loaded;
+}
+
+/** As `loadDemo`, with the records the load created: what the steps of the demonstration work on (F-APP-04). */
+export function loadDemoRecords(store: Store, build: DemoBuilder, today: string, gesture: GestureInfo): Result<{ count: number; records: { entity: string; id: string }[] }> {
   let load = 1;
   let records = build(today, '');
   while (taken(store, records) && load < MAX_DEMO_LOADS) {
     load += 1;
     records = build(today, ` ${load}`);
   }
-  return createRecords(store, records, gesture);
+  const created = createRecords(store, records, gesture);
+  if (!created.ok) return created;
+  const written = records.filter((record) => typeof record.values.id === 'string' && store.table(record.entity).get(record.values.id) !== undefined);
+  return ok({ count: created.value, records: written.map((record) => ({ entity: record.entity, id: record.values.id as string })) });
+}
+
+/**
+ * F-APP-04: the load and what the features do of its records (`steps`, which returns the lines they add to
+ * the report) as ONE gesture: one entry of the history holds the records and, say, the drafts taken from them.
+ */
+export function loadDemoWithSteps(
+  store: Store, build: DemoBuilder, today: string, gesture: GestureInfo, steps: (records: readonly { entity: string; id: string }[]) => string[],
+): Result<{ count: number; lines: string[] }> {
+  return store.group(gesture, () => {
+    const loaded = loadDemoRecords(store, build, today, gesture);
+    return loaded.ok ? ok({ count: loaded.value.count, lines: steps(loaded.value.records) }) : loaded;
+  });
 }
 
 /** The records every load of the demonstration wrote and that are still there. */

@@ -5,6 +5,8 @@ import { undoCommands } from '../../application/history/commands';
 import { lastUserGesture } from '../../application/history/panel';
 import type { Command } from '../../application/commands';
 import type { App } from './app-model';
+import { WRITE_NOTES } from './history-actions';
+import { viewHistoryOf } from './view-history';
 import { importOverWorkspace, removeRestorePoint, takeRestorePoint } from '../../application/workspace/restore-points';
 import { exportData } from '../../application/tables/contract';
 import { exportWorkspace, readWorkspaceFile, themeMemory } from '../../application/workspace/session';
@@ -23,40 +25,49 @@ export function shellCommands(app: App): Command[] {
   // The kernel's undo and redo, said in the language of the interface (R-APP-22).
   // Ctrl+Z undoes the last gesture of the user; the application's own entries are undone from the panel.
   const [undo, redo] = undoCommands() as [Command, Command];
+  // VIEW-STATE-GESTURES-NOT-IN-HISTORY: the arrangement of a table made after the last gesture of the data is undone first.
+  const arrangements = viewHistoryOf(app);
+  const arranged = (kind: string): string => t(`viewHistory.${kind}`);
   const redoIt = (): void => {
+    const step = arrangements.redoable();
+    if (step && arrangements.redo()) return void notifier.note(t('redo.done', { label: arranged(step.kind) }), { group: WRITE_NOTES, action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
     const label = top(store.redoStack());
     const result = store.redo();
     if (!result.ok) void notifier.inform(app.say(result.refusal), { level: 'warning' });
-    else notifier.note(t('redo.done', { label: label ?? '' }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
+    else notifier.note(t('redo.done', { label: label ?? '' }), { group: WRITE_NOTES, action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
   };
   const history: Command[] = [
     {
       ...undo,
       label: () => {
-        const label = lastUserGesture(store.undoStack())?.label;
+        const step = arrangements.undoable();
+        const label = step ? arranged(step.kind) : lastUserGesture(store.undoStack())?.label;
         return label ? t('undo.label', { label }) : t('shell.undo');
       },
-      enabled: () => (lastUserGesture(store.undoStack()) ? true : t('undo.nothing')),
+      enabled: () => (arrangements.undoable() || lastUserGesture(store.undoStack()) ? true : t('undo.nothing')),
       run() {
+        const step = arrangements.undoable();
+        if (step && arrangements.undo()) return void notifier.note(t('undo.done', { label: arranged(step.kind) }), { group: WRITE_NOTES, action: { label: t('shell.redo'), run: () => void app.run('core.redo') } });
         const label = lastUserGesture(store.undoStack())?.label;
         const result = store.undo();
         if (!result.ok) void notifier.inform(app.say(result.refusal), { level: 'warning' });
-        else notifier.note(t('undo.done', { label: label ?? '' }), { action: { label: t('shell.redo'), run: () => void app.run('core.redo') } });
+        else notifier.note(t('undo.done', { label: label ?? '' }), { group: WRITE_NOTES, action: { label: t('shell.redo'), run: () => void app.run('core.redo') } });
       },
     },
     {
       ...redo,
       label: () => {
-        const label = top(store.redoStack());
+        const step = arrangements.redoable();
+        const label = step ? arranged(step.kind) : top(store.redoStack());
         return label ? t('redo.label', { label }) : t('shell.redo');
       },
-      enabled: () => (store.redoStack().length > 0 ? true : t('redo.nothing')),
+      enabled: () => (arrangements.redoable() || store.redoStack().length > 0 ? true : t('redo.nothing')),
       run: redoIt,
     },
     // The other key of redo; the menus and the palette offer one "Redo" only.
     {
       id: 'core.redoAlt', label: () => t('shell.redo'), writes: true, shortcut: 'Ctrl+Shift+Z', group: 'edit', hidden: true,
-      enabled: () => (store.redoStack().length > 0 ? true : t('redo.nothing')),
+      enabled: () => (arrangements.redoable() || store.redoStack().length > 0 ? true : t('redo.nothing')),
       run: redoIt,
     },
     {

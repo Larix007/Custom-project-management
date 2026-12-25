@@ -27,13 +27,15 @@ export const activityType: EntityDef = {
   class: 'reference',
   fields: [
     codeId('Activity Type Code'),
-    text('name', 'Activity Type Name', { required: true }),
+    // R-CFG-17: never two types of one name, case and spaces aside (Dom_Rules.SameTypeName: the comparison of a code).
+    text('name', 'Activity Type Name', { required: true, normalize: 'code' }),
     bool('isActive', 'Is Active', { default: true, emptyMeans: true }),
     // Kept by the tool; the delivered catalogue holds half steps (15.5): a number, not an integer.
     num('sortOrder', 'Sort Order'),
     // The status a new activity of the type starts with.
     list('defaultStatus', 'Default Status', 'WORK_STATUS', { emptyMeans: 'OPEN' }),
-    int('defaultLeadTime', 'Default Lead Time', { min: 0 }),
+    // R-CFG-17: a whole number of calendar days, zero or more, nine digits at most (Dom_Rules.TryParseLeadTime).
+    int('defaultLeadTime', 'Default Lead Time', { min: 0, max: 999999999 }),
     // C-CFG-25: a new type is active, on the PN Levels, OPEN, without stage.
     list('level', 'Level', 'LEVEL', { emptyMeans: 'TRANSITION' }),
     // The document type expected for an activity of the type.
@@ -60,10 +62,14 @@ export const stage: EntityDef = {
   labelPlural: 'Stages',
   ...table('tb_project_stages', '_ProjectStages', 'sequence', 'Stage ID', {
     none: 'NONE', noneLabel: '(none)', sortField: 'sortOrder', showUsed: true,
+    // R-CFG-27 (Ref_Stages.StagesProblems): the list never ends up empty; a new stage goes last.
+    keepOne: true, autoPlace: { step: 1 },
     // R-BUD-98, C-BUD-56: a stage reads "NN - Stage Name" in a list of choices, NN = its rank by Sort Order.
     pickerLabel: '{rank} - {name}',
   }),
   idSpec: { kind: 'sequence', prefix: 'S', pad: 2, floor: 7 },
+  // R-CFG-27: "- The name X is used twice." (case aside).
+  uniques: [{ name: 'name', fields: ['name'], scope: 'live', message: '- The name {value} is used twice.' }],
   titleField: 'name',
   removal: 'hard',
   undo: true,
@@ -71,7 +77,8 @@ export const stage: EntityDef = {
   fields: [
     sys('id', 'Stage ID'),
     text('name', 'Stage Name', { required: true }),
-    { key: 'color', label: 'Color', kind: 'color', export: { column: 'Color', type: 'text' } },
+    // R-CFG-27 (Dom_Rules.StageProblem): a stage always has its colour, written #RRGGBB.
+    { key: 'color', label: 'Color', kind: 'color', required: true, export: { column: 'Color', type: 'text' } },
     // The stage also shows on the PN Level rows.
     yesNo('onTransitions', 'On Transitions', ''),
     int('sortOrder', 'Sort Order'),
@@ -150,6 +157,8 @@ export const phaseTemplateItem: EntityDef = {
   // R-CFG-31: a new item goes last in its template (highest Sort Order + 10).
   ...table('tb_phase_template_items', '_PhaseTemplateItems', 'derived', 'Item ID', {
     separator: ';', taskSeparator: '|', sortField: 'sortOrder', autoPlace: { within: 'template', step: 10 },
+    // R-CFG-31 (Ref_PhaseItems.ItemRows): shown by the rank of the stage of the type, then by Sort Order; a type without stage last.
+    rankBy: ['type', 'stage'],
   }),
   idSpec: { kind: 'derived', parentField: 'template', pad: 2 },
   parent: { entity: 'phaseTemplate', field: 'template' },

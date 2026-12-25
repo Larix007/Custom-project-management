@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button } from './Button';
 import { useT } from './context';
 import { Dialog } from './Dialog';
-import { messageChannel, noteRoom, noteText } from './notify-rules';
+import { messageChannel, noteRoom, notesAtBottom, noteText, queueNote } from './notify-rules';
 import type { Notifications } from '../../application/ports/notifications';
 
 export type Level = 'info' | 'warning' | 'error';
@@ -19,6 +19,8 @@ export interface NoteOptions {
   action?: { label: string; run(): void };
   /** Milliseconds on screen; 5 s by default, 8 s with an action. */
   duration?: number;
+  /** A note replaces the note of its group still shown (notify-rules.queueNote): one line for a flow of gestures. */
+  group?: string;
 }
 
 export interface QuestionOptions {
@@ -36,7 +38,7 @@ export interface QuestionOptions {
   destructive?: boolean;
 }
 
-interface NoteItem { id: number; text: string; level: Level; action?: NoteOptions['action'] }
+interface NoteItem { id: number; text: string; level: Level; action?: NoteOptions['action']; group?: string }
 interface DialogItem {
   id: number;
   kind: 'message' | 'question' | 'report';
@@ -102,10 +104,8 @@ export function createNotifier(): Notifier {
     note(text, options = {}) {
       if (!behaviour.success && (options.level ?? 'info') === 'info' && !options.action) return;
       const id = ++sequence;
-      // One note at a time for the same text: repeating a gesture does not pile them up.
-      noteItems = [...noteItems.filter((note) => note.text !== text).slice(-2), {
-        id, text: noteText(text), level: options.level ?? 'info', action: options.action,
-      }];
+      // One note at a time for the same text, and for the same group: repeating a gesture does not pile them up.
+      noteItems = queueNote(noteItems, { id, text: noteText(text), level: options.level ?? 'info', action: options.action, group: options.group });
       emit();
       setTimeout(() => notifier.dismissNote(id), options.duration ?? Math.round(behaviour.duration * (options.action ? 1.6 : 1)));
     },
@@ -239,9 +239,23 @@ export function NotifierHost({ notifier }: { notifier: Notifier }): JSX.Element 
   const shown = notifier.notes().length;
   const position = notifier.behaviour().position;
   useLayoutEffect(() => {
-    const room = noteRoom(position, shown > 0 ? toasts.current?.offsetHeight ?? 0 : 0);
-    document.documentElement.style.setProperty('--note-room', `${room}px`);
-    return () => document.documentElement.style.removeProperty('--note-room');
+    const root = document.documentElement;
+    // Measured again whenever the notes or the window change size: a note that wraps in a narrower window is taller.
+    const measure = (): void => {
+      const box = toasts.current;
+      const height = shown > 0 && box && notesAtBottom(window.innerHeight, box.getBoundingClientRect().bottom) ? box.offsetHeight : 0;
+      const room = `${noteRoom(position, height)}px`;
+      if (root.style.getPropertyValue('--note-room') !== room) root.style.setProperty('--note-room', room);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'function' && toasts.current ? new ResizeObserver(measure) : null;
+    if (toasts.current) observer?.observe(toasts.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      root.style.removeProperty('--note-room');
+    };
   }, [shown, position, notifier.notes().map((note) => note.id).join(',')]);
 
   return (

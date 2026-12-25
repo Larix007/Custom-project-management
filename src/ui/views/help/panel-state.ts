@@ -19,13 +19,17 @@ export interface HelpPanelValue {
   /** The topics read before this one, for "Back". */
   trail: string[];
   editing?: HelpEditing;
+  /** Opened while a dialog was open: the panel stands in front of it. */
+  front?: boolean;
+  /** The field of the dialog the help was asked from: the focus goes back to it when the panel closes. */
+  asker?: HTMLElement;
 }
 
 export interface HelpPanelState {
   get(): HelpPanelValue;
   set(patch: Partial<HelpPanelValue>): void;
-  /** Opens the panel on a topic (the contents when none), remembering the one left. */
-  show(topic?: string): void;
+  /** Opens the panel on a topic (the contents when none), remembering the one left; `front` when a dialog is open. */
+  show(topic?: string, front?: boolean): void;
   close(): void;
   subscribe(listener: () => void): () => void;
 }
@@ -47,9 +51,10 @@ export function helpPanelOf(app: App): HelpPanelState {
       value = { ...value, ...patch };
       emit();
     },
-    show(topic) {
+    show(topic, front = value.open ? value.front === true : false) {
       const trail = value.open && value.topic && value.topic !== topic ? [...value.trail, value.topic].slice(-30) : value.open ? value.trail : [];
-      value = { open: true, topic, query: '', trail, editing: undefined };
+      const asker = !front ? undefined : value.open && value.front ? value.asker : (document.activeElement as HTMLElement | null) ?? undefined;
+      value = { open: true, topic, query: '', trail, editing: undefined, front, asker };
       emit();
     },
     close() {

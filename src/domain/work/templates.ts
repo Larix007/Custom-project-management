@@ -189,6 +189,11 @@ export interface ApplicationReport {
   notes: string[];
 }
 
+/** C-SCH-44: the created lines a report names before "... and N more." (Sch_PhaseApply.MAX_LINES_SHOWN). */
+export const MAX_REPORT_LINES = 60;
+const shortened = (lines: readonly string[]): string[] =>
+  (lines.length <= MAX_REPORT_LINES ? [...lines] : [...lines.slice(0, MAX_REPORT_LINES), `... and ${lines.length - MAX_REPORT_LINES} more.`]);
+
 /** R-SCH-72: the report of an application, in the words of the original (`nouns`: how the pack names things). */
 export function reportText(report: ApplicationReport, nouns = { template: 'Template', item: 'item', items: 'items', subItem: 'sub-item(s)', line: 'line' }): string {
   const lines = [`${nouns.template} '${report.template}' applied to ${report.target}.`, ''];
@@ -196,7 +201,7 @@ export function reportText(report: ApplicationReport, nouns = { template: 'Templ
     : `${report.created} ${report.created === 1 ? nouns.item : nouns.items} created, with ${report.subItems} ${nouns.subItem}.`);
   if (report.waiting > 0) lines.push(`${report.waiting} ${nouns.line} ${report.waiting === 1 ? nouns.item : nouns.items} will be created with each new ${nouns.line}.`);
   lines.push(`Existing ${nouns.items} are left as they are.`);
-  if (report.createdLines.length > 0) lines.push('', 'Created:', ...report.createdLines.map((line) => `- ${line}`));
+  if (report.createdLines.length > 0) lines.push('', 'Created:', ...shortened(report.createdLines).map((line) => `- ${line}`));
   if (report.notes.length > 0) lines.push('', 'Skipped or adjusted:', ...report.notes.map((line) => `- ${line}`));
   return `${lines.join('\n')}\n`;
 }

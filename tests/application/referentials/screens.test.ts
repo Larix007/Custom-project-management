@@ -10,6 +10,7 @@ import { mergeRecords, recordUsage, replaceListValue, valueUsage } from '../../.
 import { createFromList } from '../../../src/application/referentials/paste';
 import { REFERENTIALS_TEXTS } from '../../../src/application/referentials/texts';
 import { exportReferential, importReferential } from '../../../src/application/referentials/transfer';
+import { recordTitle } from '../../../src/domain/records';
 import { parseTable, separatorOf, tableText } from '../../../src/domain/referentials/table-text';
 import { trackerPack } from '../../../src/packs/tracker';
 import { genericFixture, trackerFixture } from '../work/support';
@@ -75,6 +76,29 @@ describe('where used, and replacing a record everywhere (F-CFG-06, R-CFG-07)', (
     const made = createRecord(ws.store, 'supplier', { number: 'S-9', name: 'Zen' });
     expect(made.ok && recordUsage(ws, 'supplier', made.value.id)).toEqual([]);
     expect(valueUsage(ws, 'RECORD_STATUS', 'Active').some((line) => line.entity === 'part')).toBe(true);
+  });
+
+  it('names the records that cite a value as the lists show them, never by their identifier (R-CFG-07, C-CFG-10)', async () => {
+    const f = await trackerFixture();
+    const { ws, x1 } = f;
+    const type = f.partTypes[0]!;
+    f.activity({ transition: x1.id, type: type.id });
+    const supplier = createRecord(ws.store, 'supplier', { number: 'S-1', name: 'Acme' });
+    if (!supplier.ok) throw new Error('fixture');
+    const order = ws.store.tx({ label: 'fixture' }, (w) => w.insert('purchaseOrder', { project: f.project.id, number: 'PO-1', supplier: supplier.value.id }));
+    ws.store.tx({ label: 'fixture' }, (w) => { w.insert('poLine', { purchaseOrder: order.id, transition: x1.id, amount: 600 }); });
+    const identifier = /[0-9a-f]{8}-[0-9a-f]{4}-/;
+    // An activity is titled by its type, a reference: it reads the name of the type.
+    const ofType = recordUsage(ws, 'activityType', type.id).find((line) => line.entity === 'activity')!;
+    expect(ofType.titles).toEqual([String(type.name)]);
+    // The line of an order has neither title nor key: its first values say which one it is.
+    const ofLevel = recordUsage(ws, 'transition', x1.id);
+    expect(ofLevel.find((line) => line.entity === 'poLine')!.titles).toEqual(['PO-1 / 0332417130 / 600']);
+    for (const line of ofLevel) for (const title of line.titles) expect(title).not.toMatch(identifier);
+    // A record that holds nothing readable keeps its identifier: it is still named.
+    const def = ws.store.entityDef('poLine')!;
+    expect(recordTitle(def, { id: 'line-1', _v: 1 }, ws.store)).toBe('line-1');
+    expect(recordTitle(def, { id: 'line-1', _v: 1, purchaseOrder: 'gone', amount: 12.5 }, ws.store)).toBe('12.5');
   });
 
   it('merges a supplier into another: every reference rewritten, the first deactivated, ONE undoable gesture (R-CFG-10)', async () => {

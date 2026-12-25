@@ -14,3 +14,7 @@
 .record-detail__title { margin: 0 0 8px; font-size: var(--font-size-md, 14px); font-weight: 600; }
 /* Restore Deleted: restoring is the one thing its list is for, so the button of each line always shows. */
 .records--restore .grid__actions-inner { visibility: visible; }
+/* A list window of the pack inside the window of its parent: its title, what it is for, then the shared grid. */
+.record-window { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.record-window__title { margin: 0; font-size: 13px; font-weight: 650; }
+.record-window__subtitle { margin: 0; font-size: 12px; color: var(--muted); }

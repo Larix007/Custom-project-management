@@ -136,8 +136,9 @@ describe('Update Line (F-PLN-01..03, F-PLN-07)', () => {
 
   it('R-PLN-05 refuses a line whose item has no lead time, its own or the default of its type', async () => {
     const f = await trackerFixture();
-    const { ssrb } = steps(f);
-    f.ws.store.tx({ label: 'edit' }, (w) => w.update('activityType', 'INIT_PN_LIST', { defaultLeadTime: null }));
+    const { ssrb, list } = steps(f);
+    // R-SCH-87: a new activity COPIES the default of its type; this one holds no lead time of its own (emptied), and its type none either.
+    f.ws.store.tx({ label: 'edit' }, (w) => { w.update('activity', list.id, { leadTime: null }); w.update('activityType', 'INIT_PN_LIST', { defaultLeadTime: null }); });
     const refused = previewPlan(f.ws, requestForItem(f.ws, ssrb.id, 'line', 'selected')!);
     expect(refused).toMatchObject({ ok: false, refusal: { code: 'PLAN_LEAD_NO_DEFAULT', message: "'Part Number List' has no lead time, and its activity type has no Default Lead Time." } });
   });

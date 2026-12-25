@@ -4,7 +4,7 @@
 // language shown — and comes back to the delivered text in one click; a topic
 // of the user's own is added the same way. Every change is one history entry.
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { helpOf, newTopicId, restoreTopicText, saveTopicText, type HelpGestureTexts } from '../../../application/help';
 import { parseMarkdown, searchHelp, type Help, type HelpTopic } from '../../../domain/help';
 import { Button, IconButton } from '../../kit/Button';
@@ -97,6 +97,11 @@ export function HelpPanel(): JSX.Element | null {
   const topic: HelpTopic | undefined = help?.topics.find((candidate) => candidate.id === value.topic);
   const tree = useMemo(() => (topic ? parseMarkdown(topic.body) : []), [topic?.body]);
   const hits = useMemo(() => (help && value.query.trim() !== '' ? searchHelp(help, value.query) : []), [help, value.query]);
+  // Asked from a dialog, the help gives the focus back to the field it was asked from.
+  const asker = value.open && value.front ? value.asker : undefined;
+  useLayoutEffect(() => () => {
+    if (asker?.isConnected) asker.focus();
+  }, [asker]);
   // A topic opened from another starts at its top.
   useEffect(() => {
     body.current?.closest('.drawer__body')?.scrollTo?.({ top: 0 });
@@ -110,6 +115,8 @@ export function HelpPanel(): JSX.Element | null {
     runCommand: (id) => void app.run(id),
     commandState(id) {
       if (!app.registry.get(id)) return undefined;
+      // Read over a dialog, the help only explains: the window open is finished or closed first.
+      if (value.front) return t('help.link.dialog');
       const found = app.state(id);
       return found.enabled ? true : found.reason ?? t('help.link.unavailable');
     },
@@ -139,20 +146,20 @@ export function HelpPanel(): JSX.Element | null {
   return (
     <Drawer
       title={value.editing ? (value.editing.fresh ? t('help.new') : t('help.edit')) : topic && value.query === '' ? topic.title : title}
-      eyebrow={topic && value.query === '' && !value.editing ? title : undefined} onClose={() => state.close()} wide testId="help-panel"
+      eyebrow={topic && value.query === '' && !value.editing ? title : undefined} onClose={() => state.close()} wide dock={!value.front} front={value.front} testId="help-panel"
       actions={(
         <>
           {canGoBack ? <IconButton icon="chevronLeft" label={t('help.back')} onClick={back} data-testid="help-back" /> : null}
           <IconButton icon="list" label={t('help.contents')} onClick={() => state.set({ topic: undefined, query: '', trail: [], editing: undefined })} data-testid="help-home" />
           {topic && !value.editing && value.query === '' ? (
             <IconButton
-              icon="edit" label={t('help.edit')} disabled={locked ? t('help.readOnly') : false} data-testid="help-edit"
+              icon="edit" label={t('help.edit')} disabled={locked ? t('help.readOnly') : value.front ? t('help.link.dialog') : false} data-testid="help-edit"
               onClick={() => state.set({ editing: { id: topic.id, fresh: false, title: topic.title, body: topic.body } })}
             />
           ) : null}
           {!value.editing ? (
             <IconButton
-              icon="plus" label={t('help.new')} disabled={locked ? t('help.readOnly') : false} data-testid="help-new"
+              icon="plus" label={t('help.new')} disabled={locked ? t('help.readOnly') : value.front ? t('help.link.dialog') : false} data-testid="help-new"
               onClick={() => state.set({ query: '', editing: { id: '', fresh: true, title: '', body: '' } })}
             />
           ) : null}

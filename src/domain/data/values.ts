@@ -37,38 +37,63 @@ function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((item) => typeof item === 'string');
 }
 
+/** What is wrong with a value, by code; the English wording below, the interface words it in its language ("problem.<code>"). */
+type ProblemCode = 'text' | 'integer' | 'cents' | 'number' | 'date' | 'month' | 'bool' | 'texts' | 'belowMin' | 'aboveMax';
+interface ValueProblem { code: ProblemCode; limit?: number }
+
+const PROBLEM_TEXTS: Record<ProblemCode, string> = {
+  text: 'a text is expected', integer: 'a whole number is expected', cents: 'an amount in whole cents is expected', number: 'a number is expected',
+  date: 'a date written yyyy-mm-dd is expected', month: 'a month written yyyy-mm is expected', bool: 'true or false is expected',
+  texts: 'a list of texts is expected', belowMin: 'the value cannot be below {limit}', aboveMax: 'the value cannot be above {limit}',
+};
+
+function valueProblem(field: FieldDef, value: unknown): ValueProblem | null {
+  if (value === null || value === undefined) return null;
+  const no = (code: ProblemCode): ValueProblem => ({ code });
+  switch (field.kind) {
+    case 'text': case 'longtext': case 'code': case 'list': case 'ref': case 'color': case 'timestamp': case 'user':
+      return typeof value === 'string' ? null : no('text');
+    case 'integer':
+      return typeof value === 'number' && Number.isSafeInteger(value) ? rangeProblem(field, value) : no('integer');
+    case 'money':
+      return typeof value === 'number' && Number.isSafeInteger(value) ? rangeProblem(field, value) : no('cents');
+    case 'number': case 'percent':
+      return typeof value === 'number' && Number.isFinite(value) ? rangeProblem(field, value) : no('number');
+    case 'date':
+      return value === '' || isIsoDate(value) ? null : no('date');
+    case 'month':
+      return value === '' || isMonthKey(value) ? null : no('month');
+    case 'bool':
+      return typeof value === 'boolean' ? null : no('bool');
+    case 'multilist': case 'multiref':
+      return isStringArray(value) ? null : no('texts');
+    case 'json':
+      return null;
+  }
+}
+
+function rangeProblem(field: FieldDef, value: number): ValueProblem | null {
+  if (field.min !== undefined && value < field.min) return { code: 'belowMin', limit: field.min };
+  if (field.max !== undefined && value > field.max) return { code: 'aboveMax', limit: field.max };
+  return null;
+}
+
+const problemText = (problem: ValueProblem): string => PROBLEM_TEXTS[problem.code].replace('{limit}', String(problem.limit ?? ''));
+
 /**
  * "" when the value fits the kind of the field, else what is wrong. An empty
  * value always fits: `required` is another rule; null is not 0 for amounts.
  */
 export function kindProblem(field: FieldDef, value: unknown): string {
-  if (value === null || value === undefined) return '';
-  switch (field.kind) {
-    case 'text': case 'longtext': case 'code': case 'list': case 'ref': case 'color': case 'timestamp': case 'user':
-      return typeof value === 'string' ? '' : 'a text is expected';
-    case 'integer':
-      return typeof value === 'number' && Number.isSafeInteger(value) ? rangeProblem(field, value) : 'a whole number is expected';
-    case 'money':
-      return typeof value === 'number' && Number.isSafeInteger(value)
-        ? rangeProblem(field, value)
-        : 'an amount in whole cents is expected';
-    case 'number': case 'percent':
-      return typeof value === 'number' && Number.isFinite(value) ? rangeProblem(field, value) : 'a number is expected';
-    case 'date':
-      return value === '' || isIsoDate(value) ? '' : 'a date written yyyy-mm-dd is expected';
-    case 'month':
-      return value === '' || isMonthKey(value) ? '' : 'a month written yyyy-mm is expected';
-    case 'bool':
-      return typeof value === 'boolean' ? '' : 'true or false is expected';
-    case 'multilist': case 'multiref':
-      return isStringArray(value) ? '' : 'a list of texts is expected';
-    case 'json':
-      return '';
-  }
+  const problem = valueProblem(field, value);
+  return problem ? problemText(problem) : '';
 }
 
-function rangeProblem(field: FieldDef, value: number): string {
-  if (field.min !== undefined && value < field.min) return `the value cannot be below ${field.min}`;
-  if (field.max !== undefined && value > field.max) return `the value cannot be above ${field.max}`;
-  return '';
+/**
+ * The same verdict as the parameters of a refusal: the English text (`problem`), and its key with
+ * what it counts (`problemKey`, `limit`) so that an interface in another language words it itself.
+ */
+export function kindProblemParams(field: FieldDef, value: unknown): { problem: string; problemKey: string; limit?: number } | null {
+  const problem = valueProblem(field, value);
+  return problem ? { problem: problemText(problem), problemKey: `problem.${problem.code}`, ...(problem.limit === undefined ? {} : { limit: problem.limit }) } : null;
 }

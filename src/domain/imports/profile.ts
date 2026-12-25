@@ -4,6 +4,7 @@
 // created and completed, and the wording of the report. Plain data
 // (F-IMP-01, F-IMP-02, C-IMP-01, C-IMP-02).
 import type { ImportChoices } from './diff';
+import type { EstimateImportSpec } from './estimate-spec';
 
 /** How a cell is read: by the entry rule of the field it feeds (the same as a form, a grid, a paste), or by a stricter reading. */
 export type ColumnRead = 'entry' | 'text' | 'code' | 'date' | 'quantity';
@@ -65,6 +66,8 @@ export interface ImportFieldSpec {
   label?: string;
   /** A blank of the file may empty the field (when "clear" is chosen). C-IMP-05 */
   clearable?: boolean;
+  /** Said when the record does not hold the value once written, a rule of the store deciding the field (`{field}`, `{value}`, `{label}`). R-IMP-20 */
+  notTaken?: string;
   /** The value is one of the list of the field, matched as lists are (R-DAT-61); an unknown value is refused, or replaced at creation. */
   list?: ListReconciliation;
   /** The file writes the field at creation only: an existing record is compared, never changed. */
@@ -112,6 +115,8 @@ export interface ImportTargetSpec {
   create?: boolean;
   /** `false`: an existing record is never changed. */
   update?: boolean;
+  /** One record per key: once the import wrote one, the other records of the same key leave; one that already says what the file says is kept as it is (R-IMP-16). */
+  sole?: boolean;
   /** A row whose key is incomplete is refused (`true`), or simply does not name this record. */
   required?: boolean;
   /** A problem of this record refuses the row (its other records are not written). `true` by default for a required target. */
@@ -168,6 +173,8 @@ export interface ImportProfileSpec {
 /** What a pack delivers under `features.imports`. */
 export interface ImportsFeature {
   profiles: ImportProfileSpec[];
+  /** The structured imports: a sheet read by its layout, then imported step by step (F-IMP-04). */
+  estimates?: EstimateImportSpec[];
 }
 
 /** What the user chose for one profile: the header of the file that feeds each column ("" for none). */

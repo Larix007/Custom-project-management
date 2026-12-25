@@ -40,4 +40,33 @@ export const referentialLabels: Record<string, string> = {
   'records.deleteRestorable.project': 'Nothing is erased: its budget, documents, quotes, purchase orders and baselines stay in the workbook, hidden with it. Setup > Restore Deleted... brings it back.',
   // Ref_Parties.DeletePart (R-CFG-08).
   'refusal.RECORD_IN_USE.part': 'The part {title} cannot be deleted because PN Levels are still associated with it.',
+  // R-CFG-03, R-CFG-12, R-CFG-17 (Ref_Projects.CheckValues, Ref_Parties, Ref_Roles.EditRole, Ref_Catalog.CheckValues): a number, a code or a name already taken.
+  'refusal.DUPLICATE.project.number': "A project with Project Number '{value}' already exists.",
+  'refusal.DUPLICATE.part.number': '- Part Number already exists: {stored}.',
+  'refusal.DUPLICATE.supplier.number': '- Supplier Number already exists.',
+  'refusal.DUPLICATE.role.code': "Role Code '{value}' already exists.",
+  // R-CFG-17 (Ref_Catalog.CheckValues): what is not a number of days, a negative one or one of more than nine digits.
+  ...Object.fromEntries(['INVALID_VALUE', 'ENTRY_WHOLE', 'ENTRY_NUMBER', 'ENTRY_AMBIGUOUS'].map((code) => [`refusal.${code}.activityType.defaultLeadTime`,
+    'Default Lead Time must be a whole number of calendar days, zero or more. Leave it empty for no default.'])),
+  'refusal.DUPLICATE.activityType.name': "The type '{twin}' already carries the name '{stored}'.",
+  // R-CFG-12 (Ref_Roles.EditRole): the code of a role is shown, never typed again.
+  'refusal.LOCKED_ON_EDIT.role.code': 'Role Code: {value}  (the assignments carry it)',
+  // R-CFG-13 (Ref_Roles.AssignmentProblem, Dom_Roles.ScopeRefusal).
+  'refusal.REQUIRED.assignment.project': 'Project Number is required: an assignment always belongs to a project, even when it names a part.',
+  'refusal.REQUIRED.assignment.employee': 'Employee ID is required: a role with nobody in it is not an assignment.',
+  'refusal.WORK_ROLE_SCOPE': "Role '{role}' does not accept the {level} level.",
+  // R-CFG-13 (Ref_Roles.AssignmentProblem): the Transition Key of an assignment starts with its Project Number.
+  'refusal.WORK_ASSIGNMENT_OTHER_LINE': 'The PN Level {key} is not one of project {above}.',
+  'refusal.WORK_ROLE_SCOPE.TRANSITION': "Role '{role}' cannot be held on a PN Level.",
+  'refusal.WORK_ROLE_SCOPE_IN_USE.PROJECT': "The Role Scope of '{role}' cannot become PROJECT: the role is assigned on {count} PN Level(s):\n{places}\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.{deleted}",
+  'refusal.WORK_ROLE_SCOPE_IN_USE.TRANSITION': "The Role Scope of '{role}' cannot become PN Level: the role is assigned on {count} project(s):\n{places}\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.{deleted}",
+  // R-DAT-41 (Dat_Deleted.TaskTwinProblem): a task that cannot come back.
+  // R-DAT-41, R-APP-54/55 (Dat_Deleted.ParentProblem, CascadePartProblem): a PN Level never comes back on a deleted part.
+  'refusal.REFERENCE_DELETED.transition': 'Its part {parentTitle} is deleted: restore the part {parentTitle} first.',
+  'refusal.CASCADE_REFERENCE_DELETED.transition': 'The PN Level {projectNumber} / {partNumber} comes back with it, and its part {parentTitle} is deleted: restore the part {parentTitle} first.',
+  'refusal.LIVE_TWIN.task': "The task '{title}' cannot come back: its activity already has a living task of that title.",
+  // R-CFG-17, R-CFG-28 (Ref_Gates.SaveProblems): a Milestone Template projects still follow.
+  'refusal.REFERENCED.milestoneTemplate': 'These templates cannot be deleted:\n\n- {title}: {count} project(s) follow it; give them another template first.',
+  // R-CFG-27 (Ref_Stages.StagesProblems).
+  'refusal.LAST_RECORD.stage': '- At least one stage is needed.',
 };

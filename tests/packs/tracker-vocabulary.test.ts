@@ -230,10 +230,15 @@ describe('Tracker delivered data: written once into an empty table (F-DAT-27)', 
     const fx = await trackerFixture();
     expect(seed('currency')).toEqual([{ id: 'USD', rate: '1' }, { id: 'CAD' }]);
     expect(fx.ws.store.table('currency').all().map((row) => [row.id, row.rate ?? ''])).toEqual([['USD', '1'], ['CAD', '']]);
-    expect(field('project', 'budgetCurrency')).toMatchObject({ emptyMeans: 'USD', inherit: [{ setting: 'Tracker_DefaultCurrency' }] });
+    // R-DAT-56 (Dom_Rules.StoredCurrency, Ref_Projects.NewValues): a blank Budget Currency reads USD and does NOT follow
+    // the default currency; a new project stores the default of the day, and a later default leaves it as it is.
+    expect(field('project', 'budgetCurrency').emptyMeans).toBe('USD');
+    expect(field('project', 'budgetCurrency').inherit).toBeUndefined();
+    expect(fx.project.budgetCurrency).toBe('USD');
     expect(read(fx, 'project', fx.project, 'budgetCurrency')).toBe('USD');
     fx.ws.settings.set('Tracker_DefaultCurrency', 'CAD');
-    expect(read(fx, 'project', fx.project, 'budgetCurrency')).toBe('CAD');
+    expect(read(fx, 'project', fx.project, 'budgetCurrency')).toBe('USD');
+    expect(read(fx, 'project', { ...fx.project, budgetCurrency: null }, 'budgetCurrency')).toBe('USD');
   });
 });
 

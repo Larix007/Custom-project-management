@@ -191,4 +191,22 @@ describe('the revisions of an approved baseline (F-PLN-18, F-PLN-20)', () => {
     expect(f.ws.store.undo().ok).toBe(true);
     expect(revisionsOf(f.ws, id)).toEqual([{ number: 1, state: 'current' }, { number: 2, state: 'draft' }]);
   });
+
+  it('R-BUD-83 C-BUD-35 completes the approval trace of the version it supersedes, as the budget versions do: one rule for both', async () => {
+    const f = await trackerFixture();
+    const id = f.project.id;
+    // A version in force that a migration left without its approval trace.
+    const old = f.ws.store.tx({ label: 'migrated' }, (w) => w.insert('baselineVersion', { project: id, version: 1, status: 'CURRENT' }));
+    expect(startRevision(f.ws, id)).toMatchObject({ ok: true, value: { version: 2 } });
+    expect(applyRevision(f.ws, id, { approvedBy: ' Bob Jones ', reference: 'ECR-9', comments: 'Gate review' })).toEqual({ ok: true, value: { version: 2 } });
+    const versions = f.ws.store.table('baselineVersion').all().sort((a, b) => Number(a.version) - Number(b.version));
+    // Approved when it was opened, by "Unknown"; the new version carries who approved it, when and under what.
+    expect(versions[0]).toMatchObject({ status: 'SUPERSEDED', approvedBy: 'Unknown', appliedOn: old.createdOn });
+    expect(versions[1]).toMatchObject({ status: 'CURRENT', approvedBy: 'Bob Jones', changeReference: 'ECR-9', comments: 'Gate review' });
+    expect(String(versions[1]!.appliedOn)).not.toBe('');
+    // A complete trace is kept as it is.
+    expect(startRevision(f.ws, id)).toMatchObject({ ok: true, value: { version: 3 } });
+    expect(applyRevision(f.ws, id, 'Ann Smith')).toEqual({ ok: true, value: { version: 3 } });
+    expect(f.ws.store.table('baselineVersion').all().find((rec) => rec.version === 2)).toMatchObject({ status: 'SUPERSEDED', approvedBy: 'Bob Jones', changeReference: 'ECR-9' });
+  });
 });

@@ -14,6 +14,7 @@ import { useApp, useDataVersion } from '../../shell/app-context';
 import type { App } from '../../shell/app-model';
 import { GuideDialog } from './GuideDialog';
 import { templateUi } from './state';
+import { nounOf } from '../../../domain/records';
 
 export function TemplateOverlays(): JSX.Element | null {
   const [, redraw] = useState(0);
@@ -29,7 +30,8 @@ export function TemplateOverlays(): JSX.Element | null {
 function contentText(app: App, counts: Record<string, number>): string {
   const parts = Object.entries(counts).filter(([, count]) => count > 0).map(([entity, count]) => {
     const def = app.ws.store.entityDef(entity);
-    return `${count} ${(count === 1 ? def?.label : def?.labelPlural)?.toLowerCase() ?? entity}`;
+    const label = count === 1 ? def?.label : def?.labelPlural;
+    return `${count} ${label ? nounOf(label) : entity}`;
   });
   return parts.length > 0 ? parts.join(', ') : app.t('templates.project.nothing');
 }

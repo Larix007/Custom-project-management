@@ -5,6 +5,7 @@
 import { registerTextReaders } from '../../../application/imports/readers';
 import type { Register } from '../../shell/plugins';
 import { importCommands } from './commands';
+import { estimatePart } from './form-part';
 import './imports.css';
 import { ImportOverlays } from './ImportOverlays';
 
@@ -12,4 +13,5 @@ export const register: Register = (plugins) => {
   registerTextReaders(plugins);
   plugins.overlays.register('imports.overlays', ImportOverlays);
   plugins.commands.register('imports', importCommands);
+  plugins.formParts.register('imports.estimate', estimatePart);
 };

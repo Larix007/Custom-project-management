@@ -3,6 +3,7 @@
 // sheet; the log and the developer tools have their own files.
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { plural } from '../../../application/i18n/i18n';
 import { repairWorkspace } from '../../../application/maintenance';
 import { formatBytes, quotaShare } from '../../../domain/maintenance';
 import { META } from '../../../domain/model/kernel';
@@ -38,7 +39,7 @@ function VerifyDialog({ panel }: { panel: Extract<Panel, { kind: 'verify' }> }):
       void notifier.inform(app.say(done.refusal), { level: 'warning' });
       return;
     }
-    upkeepOf(app).log.write(`Verify: ${done.value} repair(s) made`, 'INFO', 'verify');
+    upkeepOf(app).log.write(`Verify: ${done.value} ${plural(done.value, 'repair', 'repairs')} made`, 'INFO', 'verify');
     // Checked again at once: the window shows what is left.
     state.set({ kind: 'verify', outcome: verifyNow(app), repaired: done.value });
   };

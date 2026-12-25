@@ -35,8 +35,6 @@ export function granularity(options: BudgetOptions, entry: Pick<LedgerEntry, 'di
   return 0;
 }
 
-export const granularityKey = (options: BudgetOptions, entry: Pick<LedgerEntry, 'dims'>): string => options.ledger.dimensions[granularity(options, entry)]!.key;
-
 /**
  * R-BUD-06: what is wrong with an entry, in the order of the original: the
  * scenario, the top dimension (required), the values of the lists, an item AND
@@ -139,14 +137,6 @@ export function conflictProblem(options: BudgetOptions, candidate: LedgerEntry, 
     if (problem) return { refusal: problem, with: entry };
   }
   return null;
-}
-
-/** The entries of a cell: the same line and month (a one-month scenario may hold several, R-BUD-16). */
-export function heldEntries(options: BudgetOptions, entries: Iterable<LedgerEntry>, probe: Pick<LedgerEntry, 'scenario' | 'dims' | 'month'>): LedgerEntry[] {
-  const wanted = structureKey(options, probe);
-  const found: LedgerEntry[] = [];
-  for (const entry of entries) if (!entry.hidden && structureKey(options, entry) === wanted && (entry.month ?? '') === (probe.month ?? '')) found.push(entry);
-  return found;
 }
 
 export const totalOf = (entries: Iterable<Pick<LedgerEntry, 'amount'>>): Cents => {

@@ -13,9 +13,10 @@ export function normalizeColor(value: unknown): string | null {
 }
 
 /** R-SCH-17: a stage has a name and a colour. */
-export function stageProblem(name: unknown, color: unknown): Refusal | null {
+export function stageProblem(name: unknown, color: unknown, colorRequired = false): Refusal | null {
   if (clean(name) === '') return workRefusal('WORK_STAGE_NAME');
-  if (clean(color) !== '' && normalizeColor(color) === null) return workRefusal('WORK_COLOR', { name: clean(name), value: clean(color) });
+  // R-CFG-27 (Dom_Rules.StageProblem): where the colour is required, a blank one is no colour either.
+  if ((colorRequired || clean(color) !== '') && normalizeColor(color) === null) return workRefusal('WORK_COLOR', { name: clean(name), value: clean(color) });
   return null;
 }
 

@@ -38,12 +38,15 @@ export const workFeature: Partial<WorkOptions> = {
   // C-SCH-09: lead times up to 36500 days. C-SCH-45: comments up to 30000 characters.
   maxLeadTime: 36500,
   maxComments: 30000,
+  // R-SCH-87: a new activity takes the Default Lead Time of its type, copied (Sch_Activities.AddRowWith).
+  newItemCopiesLead: true,
   levelChange: { noteHead: 'Change of level (V-298)', amounts: ['forecastedTotalCost'], sameFields: ['currency', 'expenseCategory', 'budgetType'] },
   soonDays: 7,
   lineLabels: { PROJECT: 'number', TRANSITION: 'partNumber' },
   // R-SCH-11: roles held on a project or on a PN Level; one primary holder per role and line.
   people: {
-    roles: { entity: 'role', fields: { code: 'code', scope: 'scope' }, anyScope: 'BOTH' },
+    // R-CFG-13 (Dom_Roles.ScopeRefusal): the last sentence of the refusal when a place named is deleted.
+    roles: { entity: 'role', fields: { code: 'code', scope: 'scope' }, anyScope: 'BOTH', restoreHint: ' A deleted {line} must first be brought back with Setup > Restore Deleted...' },
     assignments: {
       entity: 'assignment', fields: { role: 'role', person: 'employee', primary: 'isPrimary' },
       lineFields: { PROJECT: 'project', TRANSITION: 'transition' },
@@ -59,7 +62,7 @@ export const workFeature: Partial<WorkOptions> = {
     texts: ['materialSupplyMode', 'plant', 'rawMaterial', 'castingForgingPn', 'comments'],
     suppliers: { entity: 'supplier', fields: { number: 'number', name: 'name', status: 'status' }, inactive: 'Inactive' },
     quotes: {
-      entity: 'quote', fields: { supplier: 'supplier', number: 'number', receivedOn: 'receivedOn', expiresOn: 'expiresOn', currency: 'currency' },
+      entity: 'quote', fields: { supplier: 'supplier', line: 'transition', number: 'number', receivedOn: 'receivedOn', expiresOn: 'expiresOn', currency: 'currency' },
       compare: [{ line: 'unitCost', quote: 'unitPrice' }, { line: 'nre', quote: 'nre' }],
     },
     // R-SCH-15: the "(USD)" facade columns are filled from lines in USD only.

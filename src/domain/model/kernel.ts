@@ -133,6 +133,8 @@ export const KERNEL_ENTITIES: readonly EntityDef[] = [LIST_VALUE_DEF, SETTING_DE
 export const HISTORY_SETTINGS = {
   /** Number of gestures kept; empty keeps them all. */
   limit: 'history.limit',
+  /** Size of the history, in record changes kept; beyond it the oldest gestures are folded into the checkpoint. 0 keeps them all. */
+  maxChanges: 'history.maxChanges',
   /** Delay within which two edits of the same cell become one entry; 0 keeps them apart. */
   coalesceSeconds: 'history.coalesceSeconds',
   /** Number of restore points of the workspace kept on the device. */
@@ -140,18 +142,25 @@ export const HISTORY_SETTINGS = {
 } as const;
 
 export const DEFAULT_COALESCE_SECONDS = 2;
+/**
+ * Default size of the history: the record changes its gestures hold (a change keeps the record as it
+ * was and as it became). Beyond it the history would make the saved workspace grow without end.
+ */
+export const DEFAULT_HISTORY_CHANGES = 20000;
 export const DEFAULT_RESTORE_POINTS = 10;
 
 const HISTORY_TEXTS = {
   en: {
     group: 'History',
-    limit: ['Gestures kept in the history', 'Empty: every gesture is kept. Beyond this number the oldest are folded into a checkpoint and can no longer be undone one by one.'],
+    limit: ['Gestures kept in the history', 'Empty: no limit on their number. Beyond this number the oldest are folded into a checkpoint and can no longer be undone one by one.'],
+    size: ['Size of the history (record changes)', 'The history keeps, for each gesture, every record it changed. Beyond this size the oldest gestures are folded into a checkpoint: the data stays, they can no longer be undone one by one; the most recent gesture always can. 0: no limit (the saved workspace then grows with every gesture).'],
     coalesce: ['Merge rapid edits of a cell (seconds)', 'Edits of the same cell made within this delay become one entry of the history. 0: one entry per edit.'],
     points: ['Restore points kept', 'A restore point is taken before a file is imported or another workspace is started. The oldest beyond this number are removed.'],
   },
   fr: {
     group: 'Historique',
-    limit: ['Gestes gardés dans l’historique', 'Vide : tous les gestes sont gardés. Au-delà de ce nombre, les plus anciens sont compactés en un point de contrôle et ne s’annulent plus un par un.'],
+    limit: ['Gestes gardés dans l’historique', 'Vide : pas de limite à leur nombre. Au-delà de ce nombre, les plus anciens sont compactés en un point de contrôle et ne s’annulent plus un par un.'],
+    size: ['Taille de l’historique (modifications d’enregistrements)', 'L’historique garde, pour chaque geste, chaque enregistrement qu’il a modifié. Au-delà de cette taille, les gestes les plus anciens sont compactés en un point de contrôle : les données restent, ils ne s’annulent plus un par un ; le geste le plus récent s’annule toujours. 0 : pas de limite (l’espace enregistré grossit alors à chaque geste).'],
     coalesce: ['Regrouper les modifications rapides d’une cellule (secondes)', 'Les modifications de la même cellule faites dans ce délai forment une seule entrée de l’historique. 0 : une entrée par modification.'],
     points: ['Points de restauration gardés', 'Un point de restauration est pris avant d’importer un fichier ou de démarrer un autre espace. Les plus anciens au-delà de ce nombre sont retirés.'],
   },
@@ -162,6 +171,10 @@ export function kernelSettings(locale: 'fr' | 'en'): SettingDef[] {
   const texts = HISTORY_TEXTS[locale];
   return [
     { key: HISTORY_SETTINGS.limit, label: texts.limit[0], help: texts.limit[1], kind: 'integer', scope: 'workspace', group: texts.group, min: 1 },
+    {
+      key: HISTORY_SETTINGS.maxChanges, label: texts.size[0], help: texts.size[1], kind: 'integer', scope: 'workspace',
+      group: texts.group, min: 0, default: DEFAULT_HISTORY_CHANGES,
+    },
     {
       key: HISTORY_SETTINGS.coalesceSeconds, label: texts.coalesce[0], help: texts.coalesce[1], kind: 'number', scope: 'workspace',
       group: texts.group, min: 0, default: DEFAULT_COALESCE_SECONDS,

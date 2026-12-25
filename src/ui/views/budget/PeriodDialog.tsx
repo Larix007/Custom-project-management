@@ -3,7 +3,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { closeMonth, periodQuestion, periodStatus, reopenMonth } from '../../../application/budget/periods';
-import { monthLabel } from '../../../domain/budget/periods';
+import { monthText } from '../../../application/budget/context';
 import { monthKeysBetween } from '../../../domain/util/dates';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
@@ -25,7 +25,7 @@ export function PeriodDialog({ onClose }: { onClose(): void }): JSX.Element | nu
     else void app.notifier.inform(done.refusal.message, { level: 'warning', title: app.t(`budget.period.${kind}`) });
     refresh((n) => n + 1);
   };
-  const open = monthKeysBetween(status.toClose ?? status.current, status.current).map((month) => monthLabel(month)).join(', ');
+  const open = monthKeysBetween(status.toClose ?? status.current, status.current).map((month) => monthText(app.ws, month)).join(', ');
   return (
     <Dialog title={app.t('budget.period.title')} onClose={onClose} testId="budget-periods" footer={<Button variant="primary" onClick={onClose}><span data-autofocus>{app.t('kit.close')}</span></Button>}>
       <div class="stack">

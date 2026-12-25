@@ -2,14 +2,12 @@
 // Bmx_Text.NoticeText, FilterLines, ConvertedNoticeText; R-BUD-74, R-BUD-75):
 // which sentences are said is a rule of the domain; their words are texts of
 // the engine a pack overrides (the Tracker keeps its exact sentences).
-import { monthLabel } from '../../domain/budget/periods';
 import { typesCaption } from '../../domain/budget/pivot-items';
 import { filterPart, filterText, joinNotice, noticeGroups, type NoticePart } from '../../domain/budget/pivot-text';
-import { isMonthKey } from '../../domain/util/dates';
 import { clean } from '../../domain/util/text';
 import { lineLabel } from '../../domain/work/model';
-import type { BudgetServices } from './context';
-import { extensionNotices } from './extensions';
+import { monthText, type BudgetServices } from './context';
+import { extensionNotices, totalTypedIn } from './extensions';
 import { natureOf } from './ledger';
 import type { PivotModel } from './pivot-model';
 
@@ -34,7 +32,7 @@ export function pivotNotice(services: BudgetServices, model: PivotModel, shows: 
   const groups = noticeGroups({
     hasProject: model.projectId !== '', currency: model.currency, shows, multi: model.layout.scenarios.length > 1, version: model.version.shown,
     converted: display?.converted ? { from: display.project, to: display.shown, factor: display.factorText } : undefined,
-    itemFiltered: model.kept !== null, status: model.state.status, noRate: noRateText(services, model.noRate), totalHidden: !model.state.total,
+    itemFiltered: model.kept !== null, status: model.state.status, noRate: noRateText(services, model.noRate), totalHidden: !model.state.total, totalTyped: totalTypedIn(services, model, shows),
   });
   const say = (part: NoticePart): string => (part.key === 'budget.pivot.notice.text' ? String(part.params?.text ?? '') : i18n.t(part.key, part.params));
   const missing = model.version.missing !== '' ? i18n.t('budget.pivot.notice.versionMissing', { version: model.version.missing }) : '';
@@ -61,10 +59,12 @@ export function filterLines(services: BudgetServices, model: PivotModel): [strin
     filterPart(t('status'), i18n.t(`budget.pivot.status.${state.status}`), none),
     ...(model.kept !== null ? [t('unlinkedHidden')] : []),
   ];
-  const closed = isMonthKey(model.closedThrough) ? i18n.t('budget.closedThrough', { month: monthLabel(model.closedThrough) }) : '';
+  // R-BUD-75 (Bud_Period.FilterPartText): the month in force, on a view that shows the rows a closed month locks.
+  const closed = model.closedThrough ? i18n.t('budget.closedThrough', { month: monthText(services, model.closedThrough) }) : '';
   const first = filterText([
     filterPart(t('project'), project, none),
-    filterPart(t('view'), model.layout.key, none),
+    // The view by its name: the key the pack gave it (the Tracker prints "FORECAST + ACTUAL"), else the name of its scenario.
+    filterPart(t('view'), model.options.layouts?.length ? model.layout.key : model.layout.label ?? model.layout.key, none),
     hasVersions ? filterPart(t('version'), model.version.shown === '' ? t('versionActive') : t('versionNumber', { version: model.version.shown }), none) : '',
     filterPart(t('currency'), currency, none),
     ...activity, closed,
@@ -77,7 +77,7 @@ export function filterLines(services: BudgetServices, model: PivotModel): [strin
   const groupNames = (model.options.groupTotals ?? []).map((key) => ctx.options.ledger.dimensions.find((dimension) => dimension.key === key)?.label ?? key);
   const depth = state.depth >= 1 && state.depth < model.levels.length ? state.depth : model.levels.length;
   const second = filterText([
-    filterPart(t('period'), t('periodValue', { from: monthLabel(model.period.from), to: monthLabel(model.period.to) }), none),
+    filterPart(t('period'), t('periodValue', { from: monthText(services, model.period.from), to: monthText(services, model.period.to) }), none),
     ...filters,
     filterPart(t('level'), model.levels[depth - 1]?.label ?? '', none),
     filterPart(t('detailed'), String(model.detailed), none),

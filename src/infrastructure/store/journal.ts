@@ -3,7 +3,7 @@
 // go into a checkpoint), rapid edits of one cell merged into one entry, the
 // transactions of one use case grouped into one entry. The rules themselves
 // are the pure functions of domain/data/history.
-import { coalesced, compacted, mergedChanges } from '../../domain/data/history';
+import { coalesced, compacted, compactedToWeight, mergedChanges } from '../../domain/data/history';
 import { DEFAULT_UNDO_LIMIT, type UndoEntry } from '../../domain/data/undo';
 import type { GestureInfo, History, HistoryCheckpoint, MetaChange, RecChange } from '../../domain/model/records';
 import type { Core } from './core';
@@ -36,11 +36,14 @@ export class Journal {
   redo: UndoEntry[] = [];
   checkpoint: HistoryCheckpoint | undefined;
   private limit: number;
+  /** Size of the history in record changes (domain/data/history.entryWeight); Infinity keeps everything. */
+  private maxWeight: number;
   private coalesceMs: number;
   private group: OpenGroup | null = null;
 
-  constructor(private readonly core: Core, options: { limit?: number; coalesceMs?: number }) {
+  constructor(private readonly core: Core, options: { limit?: number; maxWeight?: number; coalesceMs?: number }) {
     this.limit = Math.max(0, options.limit ?? DEFAULT_UNDO_LIMIT);
+    this.maxWeight = options.maxWeight !== undefined && options.maxWeight > 0 ? options.maxWeight : Number.POSITIVE_INFINITY;
     this.coalesceMs = Math.max(0, options.coalesceMs ?? 0);
   }
 
@@ -86,10 +89,16 @@ export class Journal {
   }
 
   private trim(): void {
-    if (this.undo.length <= this.limit) return;
-    const kept = compacted(this.undo, this.checkpoint, this.limit);
-    this.undo = kept.entries;
-    this.checkpoint = kept.checkpoint;
+    if (this.undo.length > this.limit) {
+      const kept = compacted(this.undo, this.checkpoint, this.limit);
+      this.undo = kept.entries;
+      this.checkpoint = kept.checkpoint;
+    }
+    if (this.maxWeight === Number.POSITIVE_INFINITY) return;
+    const sized = compactedToWeight(this.undo, this.checkpoint, this.maxWeight);
+    if (sized.entries.length === this.undo.length) return;
+    this.undo = sized.entries;
+    this.checkpoint = sized.checkpoint;
   }
 
   // ---- gesture groups ------------------------------------------------------
@@ -125,9 +134,10 @@ export class Journal {
 
   // ---- limits, storage ---------------------------------------------------------
 
-  /** Returns true when entries were folded into the checkpoint. */
-  setLimit(size: number): boolean {
+  /** Returns true when entries were folded into the checkpoint. `maxWeight`: the size in record changes, left as it is when absent. */
+  setLimit(size: number, maxWeight?: number): boolean {
     this.limit = Number.isNaN(size) ? DEFAULT_UNDO_LIMIT : Math.max(0, Math.floor(size));
+    if (maxWeight !== undefined) this.maxWeight = maxWeight > 0 ? maxWeight : Number.POSITIVE_INFINITY;
     const before = this.undo.length;
     this.trim();
     return this.undo.length !== before;

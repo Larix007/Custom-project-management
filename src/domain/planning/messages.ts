@@ -118,6 +118,7 @@ export const PLAN_MESSAGES = {
   RV_NONE_OPEN_START: 'No revision is open for this project.\n\nStart Revision takes the forecast of today into a new draft.',
   RV_ALREADY_APPROVED: 'The version on display is already approved. Start a revision to change it.',
   RV_APPROVER: 'State who approves this revision.',
+  RV_UNKNOWN_APPROVER: 'Unknown',
   RV_APPROVED_LOCKED: 'Baseline v{version} is approved and cannot be modified. Start a baseline revision to change it.',
   RV_CHOSEN: 'A chosen baseline version is on display, read-only.\nClear the chosen version to work on the active version.',
   RV_START_FIRST: 'This project has no baseline yet. Its first version, draft v{next}, starts from the forecast of today (every activity and adjustment copied month by month, the not dated included) or blank (its amounts typed in the Budget). Apply Revision approves it.',

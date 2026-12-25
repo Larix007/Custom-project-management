@@ -10,14 +10,15 @@ import { archiveDialogs, servicesOf } from './state';
 export function archiveCommands(app: App): Command[] {
   const services = servicesOf(app);
   const { t } = services.i18n;
-  const offered = (key: string) => (): true | string => (archiveContext(services) ? true : t(key));
+  // Not offered where the pack archives nothing.
+  const available = (): boolean => archiveContext(services) !== undefined;
   return [
     {
-      id: 'archive.archive', label: () => t('archive.command.archive'), writes: true, group: 'workspace', enabled: offered('archive.command.archive'),
+      id: 'archive.archive', label: () => t('archive.command.archive'), writes: true, group: 'workspace', available,
       run() { archiveDialogs.set({ choose: true }); },
     },
     {
-      id: 'archive.import', label: () => t('archive.command.import'), writes: true, group: 'workspace', enabled: offered('archive.command.import'),
+      id: 'archive.import', label: () => t('archive.command.import'), writes: true, group: 'workspace', available,
       async run() {
         const gateway = app.env.documents;
         if (!gateway) return;

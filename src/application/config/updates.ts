@@ -16,6 +16,18 @@ import { updateRegistryProblem } from '../../domain/config/effective-pack';
 /** A procedure registered by the pack's code for a `custom` operation; returns what it did, as labels. */
 export type UpdateHandler = (w: Writer, args: Record<string, unknown>) => string[];
 
+const installed = new WeakMap<object, Map<string, UpdateHandler>>();
+
+/**
+ * A feature installs, for one workspace, a procedure the packs may name in a `custom` operation (F-CFG-41):
+ * it runs wherever the updates of that workspace run, the handlers handed by the caller coming first.
+ */
+export function installUpdateHandler(store: Store, name: string, handler: UpdateHandler): void {
+  const known = installed.get(store) ?? new Map<string, UpdateHandler>();
+  known.set(name, handler);
+  installed.set(store, known);
+}
+
 export interface UpdateContext {
   store: Store;
   pack: ConfigPack;
@@ -134,7 +146,7 @@ function runOp(w: Writer, op: PackUpdateOp, ctx: UpdateContext): OpOutcome {
       break;
     }
     case 'custom': {
-      const handler = ctx.handlers?.[op.handler];
+      const handler = ctx.handlers?.[op.handler] ?? installed.get(ctx.store)?.get(op.handler);
       if (!handler) throw new Error(`unknown procedure '${op.handler}'`);
       out.labels.push(...handler(w, op.args ?? {}));
       break;

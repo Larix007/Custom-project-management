@@ -6,12 +6,11 @@
 // another line or month, or deleted — through the plan of the ledger.
 import { leavesScope } from '../../domain/budget/actuals';
 import { businessKey, type LedgerEntry } from '../../domain/budget/entries';
-import { monthLabel } from '../../domain/budget/periods';
 import { openAction, type OpenAction } from '../../domain/budget/pivot-cells';
 import { cellContributions, withIdleItems } from '../../domain/budget/pivot-list';
 import type { Cents } from '../../domain/util/money';
 import { clean, textOf } from '../../domain/util/text';
-import type { BudgetContext, BudgetServices } from './context';
+import { monthText, type BudgetContext, type BudgetServices } from './context';
 import { applyPlan, type EntryAnswers, type EntryStep, type PlanOptions, type PlanOutcome } from './entries';
 import { kindOfItem, projectForecast } from './forecast';
 import { dimensionEntity, dimensionLabel, natureOf, projectEntries, type StoredEntry } from './ledger';
@@ -20,6 +19,12 @@ import { pivotCell, type PivotModel, type PivotRow } from './pivot-model';
 export interface CellLine {
   /** What opens from the line: the record of the work item, else the entry of the ledger. */
   open: { entity: string; id: string } | null;
+  /**
+   * R-BUD-46 (Bmx_CellList.RunGesture, KEY_ADJUSTMENT): the line of an adjustment opens the window of
+   * that adjustment, never the row of the ledger behind it: the feature that owns it is asked
+   * (extensions.entryOpenedInExtension), and `open` is null.
+   */
+  owned?: LedgerEntry;
   /** The entry of the ledger behind the line ('' for an amount of the computed scenario). */
   entry: string;
   /** One text per dimension of the ledger, in order. */
@@ -76,10 +81,12 @@ export function cellList(services: BudgetServices, model: PivotModel, row: Pivot
       const dims = held?.entry.dims ?? {};
       const item = line.item !== '' && work && itemEntity ? ctx.reader.table(itemEntity).get(line.item) : undefined;
       const stored = 'held' in line && row.nature !== 'computed' ? line.held.id ?? '' : '';
+      const owned = held?.entry.adjustment ? held.entry : undefined;
       return {
-        open: item && itemEntity ? { entity: itemEntity, id: item.id } : stored !== '' ? { entity: ctx.options.ledger.entity, id: stored } : null,
+        open: owned ? null : item && itemEntity ? { entity: itemEntity, id: item.id } : stored !== '' ? { entity: ctx.options.ledger.entity, id: stored } : null,
+        ...(owned ? { owned } : {}),
         entry: stored, values: dimensions.map((dimension) => dimensionLabel(ctx, dimension, dims[dimension.key] ?? '')),
-        month: line.month ? monthLabel(line.month) : i18n.t('budget.column.notDated'), amount: line.amount,
+        month: line.month ? monthText(services, line.month) : i18n.t('budget.column.notDated'), amount: line.amount,
         // R-DAT-69 (Bmx_CellList.REVIEW_TEXT): a manual spread written from outside that does not hold says so.
         note: item && row.nature === 'computed' ? i18n.t(`budget.spread.kind.${kindOfItem(ctx, item)}`) + (review.has(item.id) ? ` - ${i18n.t('budget.spread.toReview')}` : '') : '',
       };

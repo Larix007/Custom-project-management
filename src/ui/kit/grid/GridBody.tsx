@@ -14,7 +14,7 @@ import type { ColumnWindow, RowWindow } from './layout';
 import { alignClass, GroupLabel, renderCell } from './renderers';
 import type { GridRuntime } from './runtime';
 import { isRowSelected, isSelected, rangeEdges, type Range } from './selection';
-import type { CellFormat, GridColumn, GridProps } from './types';
+import type { CellFormat, GridProps } from './types';
 
 export interface GridBodyProps<R> {
   rt: GridRuntime<R>;

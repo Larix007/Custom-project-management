@@ -42,10 +42,34 @@ export function normalizeKey(v: unknown): string {
   return clean(v).toUpperCase();
 }
 
+/** A number that lost its leading zeros in a spreadsheet: "332417130" for "0332417130". Only digits lose zeros. */
+function lostLeadingZero(stored: string, typed: string): boolean {
+  if (stored === '' || !typed.startsWith('0') || !/^\d+$/.test(stored)) return false;
+  return stored === typed.replace(/^0+/, '');
+}
+
+/**
+ * Two numbers (part, project, supplier, employee) name the same thing whatever the case and the spaces,
+ * and when a leading zero was lost: "7" is "0007" (Tracker Dom_Rules.SameNumber - R-SCH-10, R-CFG-03).
+ */
+export function sameNumber(a: unknown, b: unknown): boolean {
+  const left = normalizeCode(a);
+  const right = normalizeCode(b);
+  if (left === '' || right === '') return false;
+  return left === right || lostLeadingZero(left, right) || lostLeadingZero(right, left);
+}
+
+/** The key under which the numbers that may be the same meet (digits without their leading zeros): `sameNumber` then decides. */
+export function numberKey(v: unknown): string {
+  const code = normalizeCode(v);
+  return /^\d+$/.test(code) ? code.replace(/^0+(?=\d)/, '') : code;
+}
+
 /** The comparison form of a value under a normalisation. */
 export function normalizeWith(v: unknown, mode: Normalize): string {
   switch (mode) {
     case 'code': return normalizeCode(v);
+    case 'number': return numberKey(v);
     case 'listKey': return listKey(v);
     case 'text': return clean(v).toLowerCase();
     case 'none': return textOf(v);

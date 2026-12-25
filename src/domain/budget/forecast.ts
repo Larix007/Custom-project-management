@@ -257,8 +257,3 @@ export function convertedAmounts(spread: SpreadResult, factor: Factor): Converte
     convertedTarget: convertCents(spread.target, factor),
   };
 }
-
-/** Items left out for want of a rate, named (15 at most), and where to set the rate. */
-export function cappedNames(labels: readonly string[], max = 15): { shown: string; others: number } {
-  return { shown: labels.slice(0, max).join('; '), others: Math.max(0, labels.length - max) };
-}

@@ -58,6 +58,7 @@ const EXTRA_EN: Record<string, string> = {
   'versions.compare.copy': 'Copy the report',
   'versions.command.manager': 'Budget: baseline versions',
   'versions.command.compare': 'Budget: compare baseline versions',
+  'versions.command.needsProject': 'Open a project first.',
   'versions.adjustmentLabel': 'ADJUSTMENT',
 };
 
@@ -80,9 +81,13 @@ const FR: Record<string, string> = {
   'versions.VER_ORIGIN_FIELD': 'Démarrer le brouillon depuis',
   'versions.VER_START_FAILED': 'Impossible de démarrer la révision.\n\n{reason}',
   'versions.VER_UPDATE_FAILED': 'Impossible de mettre à jour le brouillon.\n\n{reason}',
+  'versions.VER_APPLY_FAILED': 'Impossible d’appliquer la révision.\n\n{reason}',
+  'versions.VER_DISCARD_FAILED': 'Impossible d’abandonner la révision.\n\n{reason}',
   'versions.VER_APPLIED': 'Référence v{version} approuvée. Elle est maintenant en lecture seule : démarrez une révision pour la modifier de nouveau.',
   'versions.VER_DISCARDED': 'Révision abandonnée.',
   'versions.VER_UNKNOWN_APPROVER': 'Inconnu',
+  'versions.VER_DEMO_DRAFTS': 'Brouillons de référence pris depuis le scénario {computed} : {count} (Appliquer la révision les approuve).',
+  'versions.VER_DEMO_REFUSED': 'Référence refusée : {reasons}',
   'versions.VER_START_HINT': 'Démarrer une révision ouvre un brouillon, vide ou copie du scénario {computed} d’aujourd’hui : ses montants se tapent dans les lignes {snapshot} du budget, puis Appliquer la révision l’approuve.',
   'versions.VER_SUBTOTAL': 'Cette ligne additionne les lignes de référence situées en dessous et ne porte aucun montant propre.\n\nTapez les montants sur les lignes du brouillon.',
   'versions.VER_ADJUSTMENT_LINE': 'La ligne d’ajustement de la référence porte les ajustements du total {computed} repris par la mise à jour du brouillon : elle ne se tape pas.\n\nTapez les montants sur les lignes du brouillon.',
@@ -159,6 +164,7 @@ const FR: Record<string, string> = {
   'versions.compare.copy': 'Copier le rapport',
   'versions.command.manager': 'Budget : versions de référence',
   'versions.command.compare': 'Budget : comparer les versions de référence',
+  'versions.command.needsProject': 'Ouvrez d’abord un projet.',
   'versions.adjustmentLabel': 'AJUSTEMENT',
 };
 

@@ -83,7 +83,7 @@ function Line({ line, ctx, values, now }: { line: HistoryLine; ctx: PanelContext
           <>
             <Button
               size="sm" icon="undo" disabled={reason} title={line.later > 0 ? t('history.undoToHelp', { count: line.later }) : undefined}
-              onClick={() => undoUpTo(app, line.id, true)} data-testid="history-undo-to"
+              onClick={() => void undoUpTo(app, line.id, true)} data-testid="history-undo-to"
             >{t('history.undoTo')}</Button>
             <Button size="sm" variant="ghost" disabled={reason} title={t('history.undoOnlyHelp')} onClick={() => void undoEntry(app, line.id)} data-testid="history-undo-only">
               {t('history.undoOnly')}
@@ -91,7 +91,7 @@ function Line({ line, ctx, values, now }: { line: HistoryLine; ctx: PanelContext
             {line.later > 0 ? (
               <Button
                 size="sm" variant="ghost" disabled={reason} title={t('history.revertToHelp', { count: line.later })}
-                onClick={() => undoUpTo(app, line.id, false)} data-testid="history-revert-to"
+                onClick={() => void undoUpTo(app, line.id, false)} data-testid="history-revert-to"
               >{t('history.revertTo')}</Button>
             ) : null}
           </>

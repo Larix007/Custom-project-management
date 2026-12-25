@@ -181,9 +181,173 @@ try {
   await page.waitForSelector(testId('matrix-project'));
   await page.waitForFunction((selector) => document.querySelectorAll(`${selector} tbody tr[data-row-id]`).length === 1, testId('grid-matrix-project'));
 
+  // --- The windows of the Schedule, each one the generic record window as the Tracker pack describes it. ---
+  const DRAWER = testId('drawer');
+  const drawerTitle = (wanted) => page.waitForFunction(({ selector, wanted: value }) => (document.querySelector(`${selector} .drawer__title`)?.textContent ?? '').includes(value), { selector: DRAWER, wanted });
+  const has = (selector, wanted) => page.waitForFunction(({ selector: target, wanted: value }) => [...document.querySelectorAll(target)].some((node) => (node.textContent ?? '').replace(/\s+/g, ' ').includes(value)), { selector, wanted });
+  const cellMenu = async (row, column, id) => {
+    await page.click(cell(row, column), { button: 'right' });
+    await page.click(menuItem(id));
+  };
+  await page.click('[role="tab"]:has-text("PN Level Schedule")');
+  await page.waitForSelector(MATRIX);
+  await mode('Dates');
+
+  step = 'F-SCH-16 F-SCH-17 the Tasks window of the activity of a cell: title, subtitle, columns; Add Task goes back to the list';
+  await cellMenu(0, TYPES[0], 'window.tasks');
+  await page.waitForSelector(`${DRAWER} ${testId('window-tasks')}`);
+  await drawerTitle('Tasks - P-100 / 0332417130');
+  await has(`${DRAWER} ${testId('window-tasks')}`, 'The checklist of the activity: the steps to clear before closing it.');
+  for (const column of ['Title', 'Status', 'Forecast Date', 'Completed On', 'Comments']) await page.waitForSelector(`${DRAWER} ${testId('grid-task')} thead >> text=${column}`);
+  await page.click(`${DRAWER} ${testId('records-add')}`);
+  await page.waitForSelector(testId('form-task'));
+  await drawerTitle('New Task');
+  await page.fill('#form-task-title', 'Order the gauge');
+  await page.click(testId('form-submit'));
+  await page.waitForSelector(`${DRAWER} ${testId('window-tasks')} tbody tr[data-row-id] >> text=Order the gauge`);
+  await has(testId('toast'), 'Task created.');
+
+  step = 'F-SCH-18 Edit Task: the window is named, it leads back to the Tasks of its activity';
+  await page.hover(`${DRAWER} ${testId('grid-task')} tbody tr[data-row-id]`);
+  await page.click(`${DRAWER} ${testId('grid-task')} tbody tr[data-row-id] ${testId('row-open')}`);
+  await page.waitForSelector(testId('form-task'));
+  await drawerTitle('Edit Task');
+  await has(testId('form-task'), 'Next follow-up');
+  await page.click(testId('drawer-back'));
+  await page.waitForSelector(`${DRAWER} ${testId('window-tasks')}`);
+
+  step = 'F-SCH-13 F-SCH-15 C-SCH-59 the activity form: its frames, the Budget lines, the ECE line, its tasks';
+  await page.click(`${DRAWER} [role="tab"]:has-text("Details")`);
+  await page.waitForSelector(testId('form-activity'));
+  await drawerTitle('Edit Activity');
+  for (const frame of ['Activity', 'Schedule', 'Budget', 'Comments', 'Cancellation']) await page.waitForSelector(`${testId('form-activity')} fieldset[data-group="${frame}"]`);
+  await has(`${testId('form-info-budget')} [data-info="gap"]`, '--');
+  await has(testId('form-info-ece'), 'ECE: no row for this activity.');
+  await has(testId('form-section-tasks'), 'Order the gauge');
+  await page.waitForSelector(testId('form-action-budget.open'));
+  if (!(await page.isDisabled('#form-activity-cancellationJustification').catch(() => true))) throw new Error('the Cancellation Justification is typed though the activity is not cancelled');
+
+  step = 'F-SCH-14 the three dates follow each other while they are typed';
+  const due = await page.inputValue('#form-activity-forecastedCompletionDate');
+  const tenBefore = new Date(Date.parse(`${due}T00:00:00Z`) - 10 * 86400000).toISOString().slice(0, 10);
+  await page.fill('#form-activity-leadTime', '10');
+  await page.press('#form-activity-leadTime', 'Tab');
+  await page.waitForFunction((wanted) => document.querySelector('#form-activity-startDate')?.value === wanted, tenBefore);
+  if (await page.locator('#form-activity-type').isEnabled().catch(() => false)) throw new Error('the type of an existing activity can be changed in its form');
+  await page.click(testId('form-submit'));
+  await has(testId('toast'), 'Activity updated.');
+  await page.click(testId('drawer-close'));
+  await page.waitForSelector(DRAWER, { state: 'detached' });
+
+  step = 'F-SCH-08 F-SCH-12 a new activity: from the cell it is "from Schedule" with its type locked; Add Project Activity opens a step of the project';
+  const emptyColumn = await page.evaluate((selector) => [...document.querySelectorAll(`${selector} tbody td[data-r="1"][data-column^="t:"]`)].find((td) => td.textContent.trim() === '')?.getAttribute('data-column'), GRID);
+  if (!emptyColumn) throw new Error('no empty activity cell on the second row');
+  await cellMenu(1, emptyColumn, 'mx:createItem');
+  await page.waitForSelector(testId('form-activity'));
+  await drawerTitle('New Activity from Schedule');
+  await page.click(testId('form-cancel'));
+  await page.waitForSelector(DRAWER, { state: 'detached' });
+  await cellMenu(0, TYPES[0], 'work.addRootItem');
+  await page.waitForSelector(testId('form-activity'));
+  await drawerTitle('New Activity');
+  await has(testId('form-section-tasks'), 'Tasks (available after save)');
+  await page.click(testId('form-cancel'));
+  await page.waitForSelector(DRAWER, { state: 'detached' });
+
+  step = 'F-SCH-26 F-SCH-30 F-SCH-31 the Suppliers window of the PN Level of the row, its Sourcing Line form';
+  await cellMenu(0, TYPES[0], 'window.suppliers');
+  await page.waitForSelector(`${DRAWER} ${testId('window-suppliers')}`);
+  await drawerTitle('Suppliers - ');
+  await has(`${DRAWER} ${testId('window-suppliers')}`, 'The suppliers of the PN Level, one row per supplier: each change is saved at once.');
+  for (const column of ['Role', 'Supplier', 'USM/VSM']) await page.waitForSelector(`${DRAWER} ${testId('grid-sourcing')} thead >> text=${column}`);
+  await page.click(`${DRAWER} ${testId('records-add')}`);
+  await page.waitForSelector(testId('form-sourcing'));
+  await drawerTitle('Sourcing Line');
+  await page.click(testId('form-cancel'));
+
+  step = 'F-SCH-25 C-SCH-39 C-SCH-40 the PN Level form: General and PN Level Fields, the read-only lines and the legend';
+  await cellMenu(0, TYPES[0], 'window.suppliers');
+  await page.waitForSelector(`${DRAWER} ${testId('window-suppliers')}`);
+  await page.click(`${DRAWER} [role="tab"]:has-text("Details")`);
+  await page.waitForSelector(testId('form-transition'));
+  await drawerTitle('Edit PN Level');
+  await page.waitForSelector(`${testId('form-transition')} fieldset[data-group="ece"]:not([hidden])`);
+  await has(`${testId('form-transition')} fieldset[data-group="ece"]`, 'ECE QTY New HW');
+  await page.click(testId('form-view-PN Level Fields'));
+  await page.waitForSelector(`${testId('form-transition')} fieldset[data-group="Identification"]:not([hidden])`);
+  await has(`${testId('form-info-levelRead')} [data-info="PDESC"]`, 'Bracket');
+  await has(`${testId('form-info-levelRead')} [data-info="PART"]`, '0332417130');
+  await has(testId('form-transition'), 'Grey boxes are read only.');
+  if (await page.isVisible(`${testId('form-transition')} fieldset[data-group="ece"]`)) throw new Error('the General view is still shown under PN Level Fields');
+  await page.click(testId('drawer-close'));
+  await page.waitForSelector(DRAWER, { state: 'detached' });
+
+  step = 'F-SCH-40 C-SCH-52 Set type...: the Substantiation Type of the PN Level, one gesture named in the Undo list';
+  await cellMenu(0, TYPES[0], 'work.subset');
+  await page.waitForSelector(testId('work-subset'));
+  await has(testId('work-subset'), 'Substantiation Type of 1 PN Level(s)');
+  await page.click(testId('work-subset-apply'));
+  await page.waitForSelector(testId('work-subset'), { state: 'detached' });
+  await has(testId('toast'), '1 PN Level(s) set to no type.');
+
+  step = 'F-SCH-34 Dependencies...: the line of the cell with float and critical, its links, Choose a line';
+  await cellMenu(0, TYPES[0], 'work.predecessors');
+  await page.waitForSelector(testId('deps'));
+  await has(testId('deps-title'), 'PN Level P-100 / 0332417130');
+  for (const column of ['Activity', 'Code', 'Status', 'Due', 'Float', 'Critical']) await page.waitForSelector(`${testId('deps-items')} thead >> text=${column}`);
+  await has(testId('deps-help'), 'Source: Type, the links of its activity type');
+  await page.waitForSelector(testId('deps-go'));
+  await page.click(testId('deps-lines-back'));
+  await has(testId('deps-title'), 'Choose a line');
+  await has(testId('deps-lines'), 'Project steps');
+  await has(testId('deps-lines'), 'PN Level 0332417130');
+  await page.click(testId('deps-open'));
+  await page.waitForSelector(testId('deps-lines-back'));
+  await page.click(testId('deps-close'));
+  await page.waitForSelector(testId('deps'), { state: 'detached' });
+
+  step = 'F-SCH-24 F-SCH-27 All PN Levels...: the list of the project, New PN Level for several parts at once, the question of a deletion';
+  await page.keyboard.press('Control+k');
+  await page.fill(testId('palette-input'), 'All PN Levels');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${DRAWER} ${testId('window-pnLevels')}`);
+  await drawerTitle('PN Levels');
+  for (const column of ['Project', 'Part', 'From Supplier']) await page.waitForSelector(`${DRAWER} ${testId('grid-transition')} thead >> text=${column}`);
+  await page.click(`${DRAWER} ${testId('records-add')}`);
+  await page.waitForSelector(testId('form-transition'));
+  await drawerTitle('New PN Level');
+  await page.click(testId('form-submit'));
+  await has(testId('form-errors'), 'Please select at least one Part.');
+  await page.click(testId('form-cancel'));
+  // F-SCH-27: the question of a deletion names the PN Level and what leaves with it; answered No, nothing is deleted.
+  await page.waitForSelector(`${DRAWER} ${testId('window-pnLevels')}`);
+  await page.click(`${DRAWER} ${testId('grid-transition')} tbody tr[data-row-id] td.grid__gutter`);
+  await page.click(`${DRAWER} ${testId('cmd-record.delete')}`);
+  await page.waitForSelector(testId('dialog-question'));
+  const deletion = (await page.innerText(testId('dialog-question'))).replace(/\s+/g, ' ');
+  for (const wanted of ['Delete PN Level P-100 / ', 'It leaves every view and list', 'Nothing is erased: Setup > Restore Deleted... brings it back.']) if (!deletion.includes(wanted)) throw new Error(`"${wanted}" is missing in the question of the deletion: ${deletion}`);
+  await page.click(`${testId('dialog-question')} [data-answer="no"]`);
+  await page.waitForSelector(testId('dialog-question'), { state: 'detached' });
+
+  step = 'F-SCH-07 Tasks... from a line of the Agenda: the checklist of its activity, named by its id';
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(DRAWER, { state: 'detached' });
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/[^/]*$/, '/agenda'); });
+  await page.waitForSelector(testId('agenda-view'));
+  // The dated activities of this file are overdue or within 26 weeks, whatever the day the smoke runs.
+  await page.fill('#agenda-weeks', '26');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${testId('agenda-grid')} tbody tr[data-row-id]`);
+  await page.click(`${testId('agenda-grid')} tbody tr[data-row-id] td[data-column="label"]`, { button: 'right' });
+  await page.click('[role="menuitem"][data-command="window.tasks"]');
+  await page.waitForSelector(`${DRAWER} ${testId('window-tasks')}`);
+  await drawerTitle('Tasks - P-100');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(DRAWER, { state: 'detached' });
+
   await page.waitForSelector(`${testId('save-state')}[data-state="saved"]`);
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  console.log('smoke:matrix: OK - project, PN Levels, typed dates, modes, pasted block, mass update, undo, saved view.');
+  console.log('smoke:matrix: OK - project, PN Levels, typed dates, modes, pasted block, mass update, undo, saved view; the windows of the Schedule (Tasks, activity form, Suppliers, PN Level form, Set type, Dependencies, PN Levels, Tasks from the Agenda).');
 } catch (error) {
   if (process.env.SMOKE_SHOT && page) await page.screenshot({ path: process.env.SMOKE_SHOT }).catch(() => undefined);
   console.error(`smoke:matrix: FAILED at step "${step}": ${error.message}${problems.length > 0 ? `\n${problems.join('\n')}` : ''}`);

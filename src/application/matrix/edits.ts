@@ -9,18 +9,20 @@ import { matrixRefusal } from '../../domain/matrix/messages';
 import { modeByKey } from '../../domain/matrix/modes';
 import type { FixedColumn, MatrixMode, MatrixWords } from '../../domain/matrix/options';
 import { RefusalError, type GestureInfo, type Rec, type Refusal } from '../../domain/model/records';
-import { readField, recordTitle } from '../../domain/records';
+import { nounOf, readField, recordTitle } from '../../domain/records';
 import { parseNumberInput } from '../../domain/util/numbers';
 import { clean, isBlank } from '../../domain/util/text';
 import { parseLeadTime } from '../../domain/work/dates';
-import { itemOfType, statusContext, subItemsOf, typeName, type LineRef } from '../../domain/work/model';
+import { sameNumber } from '../../domain/work/keys';
+import { defaultLeadOf, itemOfType, statusContext, subItemsOf, typeName, type LineRef } from '../../domain/work/model';
 import { defaultStatus, isClosed, reopenStatus, resolveStatus } from '../../domain/work/status';
 import type { Writer } from '../ports/store';
 import { budgetContext } from '../budget/context';
 import { costCell, isCostField } from '../budget/cost-cells';
 import { todayOf } from '../work/context';
+import { typedEnd } from '../work/store-rules';
 import { withReader, type MatrixContext } from './context';
-import { fixedOwner, roleLines } from './derivations';
+import { fixedOwner, roleLines, type Owner } from './derivations';
 
 export type MatrixTarget =
   | { kind: 'fixed'; rowId: string; code: string }
@@ -87,6 +89,28 @@ function pickRecord(ctx: MatrixContext, column: FixedColumn, typed: unknown): st
   return found[0]!.id;
 }
 
+/** R-SMX-52: the values a closed column accepts, as they are stored: those its list offers, or the living records it may point to. */
+function acceptedValues(ctx: MatrixContext, owner: Owner): string[] {
+  const { reader, lists } = ctx.work;
+  if (owner.field.list) return lists.offered(owner.field.list).map((value) => value.value);
+  const target = owner.field.ref;
+  return target ? reader.table(target).all().filter((rec) => !reader.isHidden(target, rec.id)).map((rec) => rec.id) : [];
+}
+
+/** R-SMX-52, R-SMX-54: what a fixed column stores of an entry: never a blank where it is required, the registered spelling where it names a record. */
+function storedValue(ctx: MatrixContext, column: FixedColumn, owner: Owner, value: unknown): unknown {
+  if (isBlank(value)) {
+    // A required field is refused by the rule of its record, in its own words.
+    if (!column.required || owner.field.required) return value;
+    return refuse(matrixRefusal('MX_BLANK_REQUIRED', { column: column.header, accepted: acceptedValues(ctx, owner).join(', ') || 'none', variant: column.code }));
+  }
+  if (!column.names) return value;
+  const { entity, field } = column.names;
+  const reader = ctx.work.reader;
+  const named = reader.table(entity).all().find((rec) => !reader.isHidden(entity, rec.id) && sameNumber(rec[field], value));
+  return named ? clean(named[field]) : refuse(matrixRefusal('MX_NAMES_UNKNOWN', { column: column.header, value: clean(value), variant: column.code }));
+}
+
 function writeFixed(ctx: MatrixContext, w: Writer, row: Rec, column: FixedColumn, value: unknown): void {
   if (!column.editable || column.derived) refuse(matrixRefusal('MX_READ_ONLY_COLUMN', { column: column.header, variant: column.editedIn ?? '' }));
   const ref = { id: row.id, record: row };
@@ -98,20 +122,29 @@ function writeFixed(ctx: MatrixContext, w: Writer, row: Rec, column: FixedColumn
     if (column.role.pick) {
       if (isBlank(value)) return refuse(matrixRefusal('MX_ROLE_NOT_EMPTIED', { column: column.header }));
       const picked = pickRecord(ctx, column, value);
-      if (line) w.update(sourcing.entity, line.id, { [column.role.field]: picked });
+      // F-SCH-32: another supplier on the line: the quote it designated was the other one's, it is dropped.
+      const dropped = line && sourcing.fields.quote && column.role.field === sourcing.fields.supplier && clean(line[column.role.field]) !== picked ? { [sourcing.fields.quote]: null } : {};
+      if (line) w.update(sourcing.entity, line.id, { [column.role.field]: picked, ...dropped });
       else w.insert(sourcing.entity, { [sourcing.fields.line]: row.id, [sourcing.fields.role]: column.role.role, [column.role.field]: picked });
       return;
     }
     if (!column.entity) {
+      // F-SCH-32: a field of the line of a role is typed once the role has its supplier (Sch_Sourcing.ChangeRoleLine).
+      if (!isBlank(value) && (!line || isBlank(line[sourcing.fields.supplier]))) return refuse(matrixRefusal('MX_ROLE_NEEDS_PICK', { column: column.header, role: column.role.role.toLowerCase() }));
       if (line) w.update(sourcing.entity, line.id, { [column.role.field]: value });
-      else if (!isBlank(value)) w.insert(sourcing.entity, { [sourcing.fields.line]: row.id, [sourcing.fields.role]: column.role.role, [column.role.field]: value });
       return;
     }
   }
   const owner = fixedOwner(ctx, column, ref);
   // R-SMX-55: a value of a record the row does not have yet.
   if (!owner) return refuse(matrixRefusal(column.role ? 'MX_NO_ROLE_RECORD' : 'MX_NO_OWNER', { column: column.header }));
-  w.update(owner.entity, owner.rec.id, { [owner.field.key]: value });
+  w.update(owner.entity, owner.rec.id, { [owner.field.key]: storedValue(ctx, column, owner, value) });
+}
+
+/** R-SMX-64: a blank written over a closed state changes nothing; only the Delete key aims at the record. */
+function blankOnState(live: Live, entity: string): never {
+  const { done, cancelled } = live.options.words;
+  return refuse(matrixRefusal('MX_BLANK_ON_STATE', { states: `${done}, ${cancelled}`, record: nounOf(live.ctx.work.reader.entityDef(entity)?.label ?? entity) }));
 }
 
 interface Live {
@@ -143,38 +176,20 @@ function writeItem(live: Live, row: Rec, typeId: string, typed: unknown): void {
     return;
   }
   if (mode.kind === 'lead') {
-    // R-SMX-47: whole days, zero or more; empty = the item follows its type again.
+    // R-SMX-47 (Smx_LeadTime.ApplyActivityEntry): the cell is looked at before the entry is judged.
     if (!fields.leadTime) return;
-    if (isBlank(typed)) return item ? void w.update(entity, item.id, { [fields.leadTime]: null }) : undefined;
+    const cleared = isBlank(typed);
+    if (!item) return cleared ? undefined : missing(mode.label);
+    // Empty = the item follows its type again.
+    if (cleared) return void w.update(entity, item.id, { [fields.leadTime]: null });
     const days = parseLeadTime(typed, work.options.maxLeadTime);
     if (days === null) return refuse(matrixRefusal('MX_LEAD_INVALID'));
-    if (!item) return missing(mode.label);
+    // F-SMX-22: the default of the type typed again (F2 + Enter, a paste in place): the item keeps following its type.
+    if (isBlank(item[fields.leadTime]) && parseLeadTime(defaultLeadOf(work, item), work.options.maxLeadTime) === days) return;
     w.update(entity, item.id, { [fields.leadTime]: days });
     return;
   }
-  if (mode.kind === 'amount') {
-    // R-SMX-48: a number, never negative; empty = 0; a closed item keeps its amount (R-SMX-49).
-    const def = work.reader.entityDef(entity);
-    const typedNumber = parseNumberInput(typed);
-    // The amount is read by the rule of its field (the same as in the form): it is stored the way the field stores it.
-    const read = def && !isBlank(typed) ? readField(def, modeField, clean(typed), { lists: work.lists, monthFirst: live.options.monthFirst }) : { ok: true as const, value: 0 };
-    if (!read.ok || (!typedNumber.ok && typedNumber.reason !== 'empty')) {
-      if (classifyEntry(typed, () => undefined, live.options.monthFirst).kind === 'date') return refuse(matrixRefusal('MX_AMOUNT_DATE'));
-      return refuse(matrixRefusal(!typedNumber.ok && typedNumber.reason === 'ambiguous' ? 'MX_AMOUNT_AMBIGUOUS' : 'MX_AMOUNT_INVALID', { value: clean(typed) }));
-    }
-    const amount = typeof read.value === 'number' ? read.value : 0;
-    if (amount < 0) return refuse(matrixRefusal('MX_AMOUNT_INVALID', { value: clean(typed) }));
-    if (!item) return missing(mode.label);
-    // R-SMX-49: a locked cost names the tool that changes it: the spread of the item, else its form.
-    const budget = budgetContext(ctx.services, w);
-    const cost = budget && isCostField(budget, modeField) ? costCell(budget, item) : undefined;
-    const tool = cost?.tool ? { tool: cost.tool, item: item.id } : {};
-    if (isClosed(status, item[fields.status])) return refuse(matrixRefusal('MX_AMOUNT_CLOSED', { state: clean(item[fields.status]), ...tool }));
-    if (cost?.state === 'converted' && !cost.manual) return refuse(matrixRefusal('MX_AMOUNT_CONVERTED', { currency: cost.currency, project: cost.projectCurrency, ...tool }));
-    if (cost?.manual) return refuse(matrixRefusal('MX_AMOUNT_MANUAL', { ...tool }));
-    w.update(entity, item.id, { [modeField]: amount });
-    return;
-  }
+  if (mode.kind === 'amount') return writeAmount(live, item, modeField, typed, missing);
   // R-SMX-43: a status before a date.
   const entry = classifyEntry(typed, (text) => resolveStatus(status, text), live.options.monthFirst);
   if (!item) {
@@ -185,21 +200,58 @@ function writeItem(live: Live, row: Rec, typeId: string, typed: unknown): void {
     live.created += 1;
     return;
   }
-  if (entry.kind === 'invalid') return refuse(matrixRefusal('MX_ENTRY_INVALID'));
   if (entry.kind === 'status') return void w.update(entity, item.id, { [fields.status]: entry.status });
   const sub = work.options.subItems;
   if (mode.kind === 'deadline' && sub?.fields.end && !isClosed(status, item[fields.status])) {
-    // R-SMX-45: the cell showed the date of a sub-item: the entry changes THAT date.
+    // R-SMX-45: the cell showed the date of a sub-item: the entry changes THAT date (Smx_Edit.ApplyTaskDeadline).
     const own = clean(item[fields.end]).slice(0, 10);
     const open = subItemsOf(work, item.id).filter((rec) => !isClosed(status, rec[sub.fields.status]) && !isBlank(rec[sub.fields.end!]));
     const first = open.sort((a, b) => clean(a[sub.fields.end!]).localeCompare(clean(b[sub.fields.end!])))[0];
     if (first && (own === '' || clean(first[sub.fields.end!]).slice(0, 10) < own)) {
+      if (entry.kind === 'invalid') return refuse(matrixRefusal('MX_SUB_DEADLINE_INVALID'));
       w.update(sub.entity, first.id, { [sub.fields.end]: entry.kind === 'blank' ? null : entry.date });
       return;
     }
   }
-  // A date written on a closed item reopens it: a rule of the store, the same for every door.
-  w.update(entity, item.id, { [fields.end]: entry.kind === 'blank' ? null : entry.date });
+  if (entry.kind === 'invalid') return refuse(matrixRefusal('MX_ENTRY_INVALID'));
+  // R-SMX-64 (Smx_Delete.PastedBlankRefusal): a blank over a closed state keeps the date stored under it.
+  if (entry.kind === 'blank' && isClosed(status, item[fields.status])) return blankOnState(live, entity);
+  // R-SCH-26, F-SMX-20: a date typed keeps the start the item showed, its lead time follows. A date
+  // written on a closed item reopens it: a rule of the store, the same for every door.
+  w.update(entity, item.id, entry.kind === 'blank' ? { [fields.end]: null } : typedEnd(work, item, entry.date));
+}
+
+/**
+ * R-SMX-48, R-SMX-49 (Smx_CostView.CheckCell): an amount typed in the cell of an item, the checks in
+ * the order of the original - a date, a cell without item, the amount as it is shown (nothing to
+ * write), a locked state, then the number itself. Empty = 0. The Delete key comes through here too.
+ */
+function writeAmount(live: Live, item: Rec | undefined, modeField: string, typed: unknown, missing: (what: string) => never): void {
+  const { ctx, w, mode } = live;
+  const work = ctx.work;
+  const fields = work.options.item.fields;
+  const entity = work.options.item.entity;
+  const def = work.reader.entityDef(entity);
+  const blank = isBlank(typed);
+  const typedNumber = parseNumberInput(typed);
+  // The amount is read by the rule of its field (the same as in the form): it is stored the way the field stores it.
+  const read = def && !blank ? readField(def, modeField, clean(typed), { lists: work.lists, monthFirst: live.options.monthFirst }) : { ok: true as const, value: 0 };
+  const unreadable = !read.ok || (!typedNumber.ok && typedNumber.reason !== 'empty');
+  if (unreadable && classifyEntry(typed, () => undefined, live.options.monthFirst).kind === 'date') return refuse(matrixRefusal('MX_AMOUNT_DATE'));
+  if (!item) return blank ? undefined : missing(mode.label);
+  const amount = read.ok && typeof read.value === 'number' ? read.value : 0;
+  // R-SMX-49: a locked cost names the tool that changes it: the spread of the item, else its form.
+  const budget = budgetContext(ctx.services, w);
+  const cost = budget && isCostField(budget, modeField) ? costCell(budget, item) : undefined;
+  // A cell typed as it was shown changes nothing, locked or not.
+  if (!unreadable && !blank && amount === (cost ? cost.value : item[modeField])) return;
+  const tool = cost?.tool ? { tool: cost.tool, item: item.id } : {};
+  if (isClosed(statusContext(work), item[fields.status])) return refuse(matrixRefusal('MX_AMOUNT_CLOSED', { state: clean(item[fields.status]), ...tool }));
+  if (cost?.state === 'converted' && !cost.manual) return refuse(matrixRefusal('MX_AMOUNT_CONVERTED', { currency: cost.currency, project: cost.projectCurrency, ...tool }));
+  if (cost?.manual) return refuse(matrixRefusal('MX_AMOUNT_MANUAL', { ...tool }));
+  if (unreadable) return refuse(matrixRefusal(!typedNumber.ok && typedNumber.reason === 'ambiguous' ? 'MX_AMOUNT_AMBIGUOUS' : 'MX_AMOUNT_INVALID', { value: clean(typed) }));
+  if (amount < 0) return refuse(matrixRefusal('MX_AMOUNT_INVALID', { value: clean(typed) }));
+  w.update(entity, item.id, { [modeField]: amount });
 }
 
 /** R-SMX-50: an entry in the cell of a sub-item; a missing one is created under its item. */
@@ -237,7 +289,10 @@ function writeSub(live: Live, row: Rec, typeId: string, title: string, typed: un
     if (created) reopenParent();
     return;
   }
-  if (entry.kind === 'blank') return void (sub.fields.end && w.update(sub.entity, found.id, { [sub.fields.end]: null }));
+  if (entry.kind === 'blank') {
+    if (isClosed(status, found[sub.fields.status])) return blankOnState(live, sub.entity);
+    return void (sub.fields.end && w.update(sub.entity, found.id, { [sub.fields.end]: null }));
+  }
   if (entry.kind === 'status') {
     // R-SMX-50 (Smx_Write.TaskEntry): ANY closing status typed here stamps the completion date left empty (the form stamps "done" only).
     const closes = isClosed(status, entry.status);

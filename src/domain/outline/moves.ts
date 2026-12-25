@@ -4,7 +4,7 @@
 // gesture returns the fields to write, record by record, or the refusal that
 // says why it cannot be done. The parent, the group, the line and the order
 // of an item are fields the pack names; nothing here knows them.
-import type { Refusal, Result } from '../model/records';
+import type { Result } from '../model/records';
 import { ok, refused } from '../model/records';
 import { sortFieldOf, SORT_STEP } from '../records';
 import { sameValue } from '../data/values';
@@ -206,6 +206,3 @@ export function planStep(ctx: WorkContext, options: OutlineOptions, outline: Out
   if (!other) return ok([]);
   return planMove(ctx, options, outline, [key], other.key, delta < 0 ? 'before' : 'after');
 }
-
-/** Whether a refusal is one of the breakdown itself (the store may refuse a plan for its own reasons). */
-export const isOutlineRefusal = (refusal: Refusal): boolean => refusal.code.startsWith('OUTLINE_');

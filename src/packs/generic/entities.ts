@@ -2,7 +2,7 @@
 // recursive sub-tasks) and approval gates; a gate holds its criteria and its
 // approvers. People and phase templates are reference lists.
 import type { EntityDef } from '../../domain/model/schema';
-import { BUDGET_ENTRY } from './budget';
+import { BUDGET_ENTRY, BUDGET_VERSION } from './budget';
 import { PLANNING_ENTITIES } from './planning';
 
 const PLANNING = 'Planification';
@@ -169,4 +169,4 @@ export const PHASE_TEMPLATE: EntityDef = {
   ],
 };
 
-export const ENTITIES: EntityDef[] = [PROJECT, PHASE, WORK_ITEM, GATE, GATE_CRITERION, GATE_APPROVER, GATE_DECISION, PERSON, PHASE_TEMPLATE, PROJECT_TEMPLATE, BUDGET_ENTRY, ...PLANNING_ENTITIES];
+export const ENTITIES: EntityDef[] = [PROJECT, PHASE, WORK_ITEM, GATE, GATE_CRITERION, GATE_APPROVER, GATE_DECISION, PERSON, PHASE_TEMPLATE, PROJECT_TEMPLATE, BUDGET_VERSION, BUDGET_ENTRY, ...PLANNING_ENTITIES];

@@ -121,11 +121,6 @@ export function offTargetMonths(rules: AdjustRules, records: readonly AdjRecord[
   return marked;
 }
 
-/** A column is marked when a month of its span is (the columns outside the period never are). */
-export function markFlags(columns: readonly { months: readonly MonthKey[]; outside?: boolean }[], marked: ReadonlySet<string>, prefix: string): boolean[] {
-  return columns.map((column) => !column.outside && column.months.some((month) => marked.has(`${prefix.toUpperCase()}|${month}`)));
-}
-
 /** The adjustments off target, by month (stable). */
 export function offTargets(rules: AdjustRules, records: readonly AdjRecord[], entries: readonly AdjEntry[]): AdjRecord[] {
   return records.filter((record) => isOffTarget(rules, record, entries)).map((record, index) => ({ record, index }))

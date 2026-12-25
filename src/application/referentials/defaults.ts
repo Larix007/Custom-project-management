@@ -3,7 +3,7 @@
 // F-CFG-16). What the team added goes, a delivered row goes back to its
 // delivered values under its id; the records that named a row that goes
 // follow the rule of their own field (a type is left without a stage).
-import { ok, refused, type GestureInfo, type Rec, type Result } from '../../domain/model/records';
+import { refused, type GestureInfo, type Rec, type Result } from '../../domain/model/records';
 import { referentialOptions, type ReferentialServices } from './context';
 
 type Row = Record<string, unknown>;

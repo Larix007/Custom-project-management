@@ -8,7 +8,6 @@ import { effective } from '../../domain/data/effective';
 import type { EntityDef, FieldDef } from '../../domain/model/schema';
 import type { Rec } from '../../domain/model/records';
 import { clean } from '../../domain/util/text';
-import { isClosed } from '../../domain/work/status';
 import { sourcingLines } from '../work/sourcing-rules';
 import type { MatrixContext } from './context';
 import type { MatrixModel, MatrixRow } from './model';
@@ -121,11 +120,6 @@ const DERIVATIONS = new Map<string, MatrixDerivation>([
   ['flatText', ({ spec, model, row }) => flatText(ownerRecord(model.ctx, param(spec, 'entity'), row)?.[param(spec, 'field')], typeof spec.max === 'number' ? spec.max : 255)],
 ]);
 
-/** A feature may add its own computed columns: the pack then names them in its catalogue. */
-export function registerMatrixDerivation(name: string, derivation: MatrixDerivation): void {
-  DERIVATIONS.set(name, derivation);
-}
-
 export function matrixDerivation(name: string): MatrixDerivation | undefined {
   return DERIVATIONS.get(name);
 }
@@ -137,8 +131,14 @@ export function fixedValue(model: MatrixModel, column: FixedColumn, row: MatrixR
   return owner ? owner.rec[owner.field.key] ?? null : null;
 }
 
-/** True when the line of the row is closed: its fixed status says so (R-SMX-28). */
-export function isLineClosed(model: MatrixModel, row: MatrixRow): boolean {
-  const { sheet, work } = model.ctx;
-  return sheet.statusField !== undefined && isClosed({ lists: work.lists, list: sheet.statusList ?? work.options.statusList }, row.record[sheet.statusField]);
+/**
+ * R-SCH-136 (Sch_LevelFields.AmountText): the currency of the amount a column reads on the first line of a
+ * sourcing role ("12.5 USD" in the form of the line); '' for any other column, or when the line has no currency.
+ */
+export function roleAmountCurrency(ctx: MatrixContext, column: FixedColumn, row: RowRef): string {
+  const sourcing = ctx.work.options.sourcing;
+  const spec = column.derived?.name === 'roleField' ? column.derived : undefined;
+  if (!spec || !sourcing?.fields.currency || !sourcing.amounts.includes(param(spec, 'field'))) return '';
+  const line = roleLines(ctx, row, param(spec, 'role'))[0];
+  return line ? clean(effective(ctx.work.reader, ctx.work.settings, sourcing.entity, line, sourcing.fields.currency)).toUpperCase() : '';
 }

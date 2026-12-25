@@ -1,7 +1,7 @@
 // The commands of the planning (F-PLN-01..07, F-PLN-10..12; F-SCH-20, F-SCH-21, C-SCH-46 on the Schedule): Update Line and
 // Update All in each mode the pack offers, the baselines of the schedule. A
 // calculation never writes by itself: it opens its preview, the user confirms.
-import { dependencyText, dependencyView } from '../../../application/planning/dependency-view';
+import { lineKeyOfRecord } from '../../../application/planning/dependency-lines';
 import type { Command, Ctx } from '../../../application/commands';
 import { planningOptions } from '../../../application/planning/context';
 import { previewPlan, requestForItem, type PlanRequest } from '../../../application/planning/plan';
@@ -32,8 +32,9 @@ export function planningCommands(app: App): Command[] {
     const needsItem = scope === 'line' || mode === 'selected';
     return {
       id: `planning.${scope}.${mode}`, label, writes: true, group: 'planning', hidden: !offered(mode),
+      // TRACKER-CONCEPTS-AND-UNEXPLAINED-DISABLED-COMMANDS-IN-GENERIC-PACK: not offered where the pack plans nothing this way.
+      available: () => ctx() !== undefined && offered(mode),
       enabled: (c) => {
-        if (!ctx() || !offered(mode)) return label();
         const reachable = selected(c) !== undefined || (!needsItem) || (mode !== 'selected' && (c.project ?? app.currentProject()) !== undefined);
         return reachable ? true : app.t('planning.selectFirst');
       },
@@ -52,26 +53,29 @@ export function planningCommands(app: App): Command[] {
     {
       // F-SCH-34, R-SCH-125: Dependencies...: read-only; the item, what it waits for and what waits for it, with float and critical path.
       id: 'planning.dependencies', label: () => app.t('planning.dependencies'), writes: false, group: 'planning',
-      enabled: (c) => (selected(c) ? true : app.t('planning.dependencies.select')),
+      // It opens on the item selected, else on the line of the row (`args.line`), else on the list of the lines.
+      available: () => ctx() !== undefined,
       run: (c) => {
         const itemId = selected(c);
-        const view = itemId ? dependencyView(servicesOf(app), itemId) : undefined;
-        if (view) void app.notifier.report(app.t('planning.dependencies'), dependencyText(view, (key) => app.t(key)));
+        const row = c.args?.line as { entity?: string; id?: string } | undefined;
+        const line = !itemId && row?.entity && row.id ? lineKeyOfRecord(servicesOf(app), row.entity, row.id) : undefined;
+        planningDialogs.set({ deps: { itemId, line } });
       },
     },
     {
       id: 'planning.options', label: () => app.t('planning.options'), writes: true, group: 'planning',
-      enabled: () => (ctx() ? true : app.t('planning.options')),
+      available: () => ctx() !== undefined,
       run: () => planningDialogs.set({ options: true }),
     },
     {
       id: 'planning.baseline.take', label: () => app.t('planning.baseline.take'), writes: true, group: 'planning',
-      enabled: () => (hasBaselines() ? true : app.t('planning.baseline.take')),
+      available: hasBaselines,
       run: (c) => planningDialogs.set({ take: { projectId: c.project ?? app.currentProject() } }),
     },
     {
       id: 'planning.baseline.list', label: () => app.t('planning.baseline.list'), writes: false, group: 'planning',
-      enabled: (c) => (hasBaselines() && (c.project ?? app.currentProject()) ? true : app.t('planning.baseline.list')),
+      available: hasBaselines,
+      enabled: (c) => ((c.project ?? app.currentProject()) ? true : app.t('planning.needsProject')),
       run: (c) => {
         const projectId = c.project ?? app.currentProject();
         if (projectId) planningDialogs.set({ versions: { projectId } });

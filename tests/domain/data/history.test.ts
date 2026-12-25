@@ -2,7 +2,7 @@
 // edits merge, how the transactions of a use case become one entry, how the
 // oldest entries go into a checkpoint.
 import { describe, expect, it } from 'vitest';
-import { blockersOf, coalesced, compacted, conflicts, footprint, mergedChanges, metaProblem } from '../../../src/domain/data/history';
+import { blockersOf, coalesced, compacted, compactedToWeight, COMPACT_TO, conflicts, entryWeight, footprint, mergedChanges, metaProblem } from '../../../src/domain/data/history';
 import { SchemaIndex } from '../../../src/domain/data/schema-index';
 import type { HistoryEntry, Rec, RecChange } from '../../../src/domain/model/records';
 import { ENTITIES } from '../../support/store';
@@ -156,6 +156,41 @@ describe('the cap of the history (compaction into a checkpoint)', () => {
     expect(twice.entries.map((kept) => kept.gesture.label)).toEqual(['d']);
     expect(twice.checkpoint).toEqual({ gestures: 5, records: 4, from: '2026-01-01T10:00:00Z', to: '2026-01-03T10:00:00Z' });
     expect(compacted(list, undefined, 0)).toMatchObject({ entries: [], checkpoint: { gestures: 6, records: 9 } });
+  });
+});
+
+describe('the size of the history: the record changes it keeps', () => {
+  const one = (label: string, records: number): HistoryEntry => entry(label, Array.from({ length: records }, (_unused, index) => insert('task', `${label}${index}`, { name: label })), { at: `2026-01-0${label.charCodeAt(0) - 96}T10:00:00Z` });
+  const list = [one('a', 4), one('b', 3), one('c', 2), one('d', 1)];
+
+  it('weighs an entry by the record changes and the configuration values it keeps, 1 at least', () => {
+    expect(list.map(entryWeight)).toEqual([4, 3, 2, 1]);
+    expect(entryWeight(entry('config', [], {}, [{ key: 'overrides', before: 1, after: 2 }]))).toBe(1);
+    expect(entryWeight(entry('empty', []))).toBe(1);
+  });
+
+  it('keeps everything while the size is respected, and when no size is set', () => {
+    expect(compactedToWeight(list, undefined, 10)).toEqual({ entries: list, checkpoint: undefined });
+    for (const none of [0, Infinity, Number.NaN]) expect(compactedToWeight(list, undefined, none).entries).toHaveLength(4);
+  });
+
+  it('folds the oldest gestures down to four fifths of the size once it is passed: a compaction is not paid at every gesture', () => {
+    expect(COMPACT_TO).toBe(0.8);
+    // 10 changes for a size of 9: folded until 7.2 at most are left, that is the 4 changes of "a".
+    const sized = compactedToWeight(list, undefined, 9);
+    expect(sized.entries.map((kept) => kept.gesture.label)).toEqual(['b', 'c', 'd']);
+    expect(sized.checkpoint).toEqual({ gestures: 1, records: 4, from: '2026-01-01T10:00:00Z', to: '2026-01-01T10:00:00Z' });
+    // The next gestures enter without folding anything until the size is passed again.
+    expect(compactedToWeight([...sized.entries, one('e', 3)], sized.checkpoint, 9).entries).toHaveLength(4);
+    const again = compactedToWeight([...sized.entries, one('e', 4)], sized.checkpoint, 9);
+    expect(again.entries.map((kept) => kept.gesture.label)).toEqual(['c', 'd', 'e']);
+    expect(again.checkpoint).toMatchObject({ gestures: 2, records: 7, from: '2026-01-01T10:00:00Z', to: '2026-01-02T10:00:00Z' });
+  });
+
+  it('always keeps the most recent gesture, whatever it weighs: it can be undone', () => {
+    const big = compactedToWeight([one('a', 2), one('b', 50)], undefined, 5);
+    expect(big.entries.map((kept) => kept.gesture.label)).toEqual(['b']);
+    expect(compactedToWeight([one('b', 50)], undefined, 5).entries).toHaveLength(1);
   });
 });
 

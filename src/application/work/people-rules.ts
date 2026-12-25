@@ -8,7 +8,7 @@ import { isDeleted } from '../../domain/data/deleted';
 import { sameValue } from '../../domain/data/values';
 import { clean, parseBool } from '../../domain/util/text';
 import { workRefusal } from '../../domain/work/messages';
-import { lineLabel, type WorkContext } from '../../domain/work/model';
+import { lineChain, lineLabel, lineOwnLabel, type WorkContext } from '../../domain/work/model';
 import type { PeopleOptions } from '../../domain/work/options';
 import { personProblem, placeText, primaryAfterLeave, primaryAfterWrite, resolveScope, roleAccepts, scopeLoses, scopeRefusal, type Place } from '../../domain/work/people';
 import { contextOf, type WorkServices } from './context';
@@ -72,7 +72,7 @@ export function peopleRule(services: WorkServices): StoreRule {
         const lost = ctx.levels.find((level) => level.key !== scope && places.length > 0);
         const refusal = scopeRefusal(
           clean(people.roles.fields.code ? write.after[people.roles.fields.code] : write.after.id), services.lists.label(ctx.reader.entityDef(write.entity)?.fields.find((f) => f.key === field)?.list ?? '', scope) || scope,
-          `${lost?.label ?? 'line'}(s)`, places, ` A deleted ${lost?.label ?? 'line'} must first be restored.`,
+          `${lost?.label ?? 'line'}(s)`, places, (people.roles.restoreHint ?? ' A deleted {line} must first be restored.').replace('{line}', lost?.label ?? 'line'),
         );
         if (refusal) return { ...refusal, field, params: { ...refusal.params, variant: scope } };
       }
@@ -81,7 +81,25 @@ export function peopleRule(services: WorkServices): StoreRule {
         const level = assignmentLevel(ctx, options, write.after);
         const role = roleRecord(ctx.reader, people, write.after[options.fields.role]);
         if (level && role && people.roles?.fields.scope && !roleAccepts(role[people.roles.fields.scope], level.key, levelKeys, people.roles.anyScope)) {
-          return workRefusal('WORK_ROLE_SCOPE', { role: clean(people.roles.fields.code ? role[people.roles.fields.code] : role.id) }, { field: options.fields.role });
+          // `variant`, `level`: a pack words the refusal by the level asked ("cannot be held on a PN Level").
+          return workRefusal('WORK_ROLE_SCOPE', { role: clean(people.roles.fields.code ? role[people.roles.fields.code] : role.id), level: level.key, variant: level.key }, { field: options.fields.role });
+        }
+        // R-CFG-13 (Ref_Roles.AssignmentProblem): a line named with the line above it is one of ITS lines - a PN Level
+        // of the project of the assignment, never of another one. An archive brings its rows back as stored.
+        const moved = !write.before || Object.values(options.lineFields).some((field) => !sameValue(write.before![field], write.after[field]));
+        if (level && moved && !write.gesture.asStored) {
+          const def = ctx.levels.find((candidate) => candidate.key === level.key)!;
+          const chain = lineChain(ctx, { level: def, id: level.id });
+          for (const held of chain.slice(0, -1)) {
+            const field = options.lineFields[held.level.key];
+            const named = field ? clean(write.after[field]) : '';
+            if (named === '' || named === held.rec.id) continue;
+            const above = { level: held.level, id: named };
+            return workRefusal('WORK_ASSIGNMENT_OTHER_LINE', {
+              line: lineLabel(ctx, { level: def, id: level.id }), key: chain.map((part) => lineOwnLabel(ctx, { level: part.level, id: part.rec.id })).join('|'),
+              above: lineOwnLabel(ctx, above), variant: level.key,
+            }, { field: options.lineFields[level.key] });
+          }
         }
         const twin = holdingsLike(ctx, options, write.after).find((other) => other.id !== write.after.id && sameValue(other[options.fields.person], write.after[options.fields.person]));
         if (twin) return workRefusal('WORK_ASSIGNMENT_DUPLICATE', { role: clean(role && people.roles?.fields.code ? role[people.roles.fields.code] : write.after[options.fields.role]) }, { field: options.fields.person });

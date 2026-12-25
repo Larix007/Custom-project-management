@@ -3,6 +3,7 @@
 // of the dashboard with every step and its state.
 import type { JSX } from 'preact';
 import { guideProgress } from '../../../application/guide/context';
+import { progressPercent } from '../../../domain/guide/model';
 import { Button } from '../../kit/Button';
 import { ProgressBar } from '../../kit/Pill';
 import { useApp, useDataVersion } from '../../shell/app-context';
@@ -33,7 +34,7 @@ export function GuideWidget(): JSX.Element {
   if (!progress) return <p class="widget__empty">{t('guide.none')}</p>;
   return (
     <div class="guide-widget" data-testid="guide-widget">
-      <ProgressBar value={progress.total === 0 ? 1 : progress.done / progress.total} label={t('guide.widget.progress', { done: progress.done, total: progress.total })} />
+      <ProgressBar value={progressPercent(progress)} label={t('guide.widget.progress', { done: progress.done, total: progress.total })} />
       <ul class="guide-widget__steps">
         {progress.steps.map((step) => (
           <li key={step.id} class={`guide-widget__step guide-widget__step--${step.state}`}>

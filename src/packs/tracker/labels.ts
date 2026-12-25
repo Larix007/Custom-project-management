@@ -80,6 +80,22 @@ export const labels: Record<string, string> = {
   // The exact wording of the Tracker for the refusals of the work engine (docs/tracker-v2/inventaire/04).
   'refusal.WORK_LINE_MISSING': "Validation failed: The selected {level} '{line}' does not exist.",
   'refusal.WORK_LINE_DETACHED': 'Part no longer in its project (PN Level removed): {line}',
+  // R-SCH-83, R-SCH-109 (Dat_Deleted.TakenRefusal, Dom_Deleted.TakenMessage): a deleted element keeps its place and says how it comes back.
+  // R-SCH-109 (Sch_Transitions.NewTransition): a PN Level needs its project and its part.
+  'refusal.REQUIRED.transition.project': 'Please select a Project.',
+  'refusal.REQUIRED.transition.part': 'Please select a Part.',
+  'refusal.WORK_LINE_EXISTS': 'The PN Level {line} already exists.',
+  'refusal.WORK_LINE_DELETED_TWIN': 'The PN Level {line} was {phrase}: restore it with Setup > Restore Deleted...',
+  'refusal.WORK_ITEM_DELETED_TWIN': 'The activity {label} was {phrase}: restore it with Setup > Restore Deleted...',
+  'refusal.TAKEN_BY_DELETED': "{label} '{stored}' belongs to a {item} {phrase}: restore it with Setup > Restore Deleted...",
+  'refusal.TAKEN_BY_DELETED.project': "Project Number '{stored}' belongs to a project {phrase}: restore it with Setup > Restore Deleted...",
+  'refusal.TAKEN_BY_DELETED.part': "Part Number '{stored}' belongs to a part {phrase}: restore it with Setup > Restore Deleted...",
+  // R-SCH-126 (Sch_Batch.DateProblem): a date of a batch that does not read.
+  'refusal.WORK_DATE_UNREADABLE': '{field} is not a valid date.',
+  // R-SCH-94 (Sch_ActivityForm.CheckFields): a currency that is not one of the list.
+  'refusal.REF_MISSING.currency': '{label}: choose one of the list ({choices}).',
+  'refusal.REF_DELETED.project': "Project Number '{key}' belongs to a project {phrase}: restore it with Setup > Restore Deleted...",
+  'refusal.REF_DELETED.part': "Part Number '{key}' belongs to a part {phrase}: restore it with Setup > Restore Deleted...",
   'refusal.WORK_TYPE_UNKNOWN': 'Activity type not in the catalogue: {type}',
   'refusal.WORK_TYPE_INACTIVE': "The activity catalogue has no active type '{type}'.",
   'refusal.WORK_TYPE_LEVEL.PROJECT': "Validation failed: '{type}' is a project step. Create it on the Project Schedule, on the row of its project (without a part).",
@@ -96,6 +112,19 @@ export const labels: Record<string, string> = {
   'refusal.WORK_MASS_LINE_GONE': 'A PN Level of the list no longer exists.',
   'refusal.WORK_MASS_SUBSET': "Unknown Substantiation Type: '{value}'. Nothing was changed.",
   'refusal.WORK_STATUS_UNKNOWN': "Unknown status '{status}'.",
+  // R-SCH-60 (Dom_LevelChange.OffLevelNote): the report of Import Archive.
+  // R-SCH-76 (Dom_ProjectEvent.NO_MONTH_TEXT...): the first item of each list of the form of a project event.
+  'work.events.noMonth': '(no budget month)',
+  'work.events.everyMonth': '(every budget month)',
+  'work.events.rootLevel': '(project level)',
+  'work.events.noCategory': '(no category)',
+  'work.offLevel.head': 'WARNING: {count} activity(ies) of this project are on a level their activity type does not have in this tracker (level in the archive -> level of the type now):',
+  'work.offLevel.line': '- {type}: {from} -> {to}, {count} activity(ies) on {where}',
+  'work.offLevel.on.TRANSITION': 'PN Level(s) {lines}',
+  'work.offLevel.on.PROJECT': 'the project row',
+  'work.offLevel.tail': "They came back as archived: none was converted, moved or deleted. The Schedule does not show them; their costs count as in the archive.\nTo convert them: Home > Data > Activity Types > All Activity Types..., choose the type, Edit, then Save without changing it. The Change of level window lists every project with such activities and offers 'Convert the activities (recommended)'; it says why when a project cannot be converted.",
+  // R-SCH-59 (Dom_LevelChange.StayDeletedNote).
+  'restore.stayed': '{count} activity(ies) deleted with it stay deleted, with their tasks: their activity type is now on the other level ({labels}). Setting the level of the type back (Activity Types) would delete its activities of the other level in the whole workbook: re-create them on the right row instead, if needed.',
   'refusal.WORK_LEVEL_RESTORE.PROJECT': '{label} cannot come back: its activity type is now a project step, and this activity is on PN Levels. Set the level of the type back first (Home > Data > Activity Types > Edit).',
   'refusal.WORK_LEVEL_RESTORE.TRANSITION': '{label} cannot come back: its activity type is now a PN Level step, and this activity is on the project rows. Set the level of the type back first (Home > Data > Activity Types > Edit).',
   'refusal.WORK_TEMPLATE_NAME': 'A Phase Template needs a name.',
@@ -105,6 +134,8 @@ export const labels: Record<string, string> = {
   'work.levelChange.convert': 'Convert the activities (recommended)',
   'work.levelChange.delete': 'Delete the activities',
   'work.levelChange.leave': 'Leave them as they are',
+  // Ref_Manager (frm_entity_manager, Activate / Deactivate over a selection): the exact sentence of the original.
+  'records.changedPartly': '{done} of {total} selected row(s) changed. Not changed:',
   // The Schedule (matrix views): the exact sentences of the original.
   ...TRACKER_MATRIX_LABELS,
 };

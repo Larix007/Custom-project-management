@@ -7,12 +7,14 @@ import {
   buildPlan, ENGINE_MESSAGES, finishPlan, findHeaders, initialChoices, mappedRows, missingColumns, pickSheet, plannedWrites, suggestMapping, unpivot,
   type ColumnMapping, type HeaderMatch, type ImportChoices, type ImportColumnSpec, type ImportPlan, type ImportProfileSpec, type SourceRow, type SourceSheet,
 } from '../../domain/imports';
-import { ok, type Result } from '../../domain/model/records';
+import type { ImportTargetSpec } from '../../domain/imports/profile';
+import { ok, type Rec, type Result } from '../../domain/model/records';
 import { today } from '../../domain/util/dates';
 import { fillTemplate } from '../../domain/util/text';
 import { refusalText } from '../i18n/i18n';
 import type { FileGateway } from '../ports/files';
 import type { KernelServices } from '../ports/services';
+import type { Writer } from '../ports/store';
 import { worldOf } from './world';
 
 export interface PreparedImport {
@@ -105,9 +107,18 @@ export function commitImport(services: Services, prepared: PreparedImport, choic
     for (const [unit, changes] of writes.changes) {
       const first = changes[0]!;
       const patch = Object.assign({}, ...changes.map((change) => ({ ...change.also, [change.field]: change.value }))) as Record<string, unknown>;
-      const written = services.store.tryTx(gesture, (w) => void w.update(first.entity, first.id, patch));
-      if (written.ok) changed += 1;
-      else refusedUnits.set(unit, refusalText(services.i18n, written.refusal));
+      // R-IMP-16: a target that admits one record per key loses the others when one is written.
+      const sole = prepared.profile.targets.find((target) => target.sole && target.entity === first.entity);
+      const written = services.store.tryTx(gesture, (w) => { if (!sole || !keepSole(w, sole, first.id, patch)) w.update(first.entity, first.id, patch); });
+      if (!written.ok) { refusedUnits.set(unit, refusalText(services.i18n, written.refusal)); continue; }
+      changed += 1;
+      // R-IMP-20: a value the record did not take, a rule of the store deciding its field, is said.
+      const after = services.store.table(first.entity).get(first.id);
+      for (const change of changes) {
+        const spec = prepared.profile.targets.find((target) => target.key === change.target)?.fields.find((field) => field.field === change.field);
+        if (!spec?.notTaken || !after || after[change.field] === change.value) continue;
+        built.result.addWarning(`${change.location}: ${fillTemplate(spec.notTaken, { field: change.fieldLabel, value: change.after, label: change.label })}`);
+      }
     }
   };
   if (writes.creations.length > 0 || writes.changes.size > 0) services.store.group(gesture, run);
@@ -116,6 +127,22 @@ export function commitImport(services: Services, prepared: PreparedImport, choic
     plan: built, title: built.result.title(), status: built.result.statusLine(), report: built.result.buildReport(),
     created: ids.size, changed, refused: refusedUnits.size,
   });
+}
+
+/**
+ * The record about to be written stays alone under its key: the others leave. When one of them already says what the
+ * file says, that one stays as it was and the record leaves instead (`true`: nothing more to write).
+ */
+function keepSole(w: Writer, target: ImportTargetSpec, id: string, patch: Readonly<Record<string, unknown>>): boolean {
+  const table = w.table(target.entity);
+  const record = table.get(id);
+  if (!record) return false;
+  const keys = target.match.map((part) => part.field);
+  const others = table.all().filter((other: Rec) => other.id !== id && keys.every((field) => (other[field] ?? null) === (record[field] ?? null)));
+  const twin = others.find((other) => Object.entries(patch).every(([field, value]) => (other[field] ?? null) === (value ?? null)));
+  for (const other of others) if (other !== twin) w.remove(target.entity, other.id);
+  if (twin) w.remove(target.entity, id);
+  return twin !== undefined;
 }
 
 /** The report as a text file: its title, how the import went, then the log. */

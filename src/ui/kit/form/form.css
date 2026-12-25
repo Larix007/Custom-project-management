@@ -21,3 +21,18 @@
 .form__value--empty { color: var(--muted); }
 .form__actions { display: flex; align-items: center; gap: 8px; }
 .form__actions-hint { margin-left: auto; color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+/* A window described by the pack: views of the form, lines computed from the entries, buttons, a legend. */
+.form__views { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.form__view {
+  border: 0; background: none; padding: 6px 10px; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+}
+.form__view--on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.form__note { margin: 0; font-size: 12px; color: var(--muted); }
+.form__info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 0; }
+.form--narrow .form__info { grid-template-columns: minmax(0, 1fr); }
+.form__info > div { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
+.form__info dt { color: var(--text-2); }
+.form__info dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.form__info-note { grid-column: 1 / -1; color: var(--text-2); }
+.form__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.form__group[hidden] { display: none; }

@@ -2,7 +2,7 @@
 // A default driven by the pack (features.lifecycle.stepEntity); a pack with a
 // richer lifecycle plugs its own component into the slot.
 import type { JSX } from 'preact';
-import { containerField, orderBySort, recordTitle, sortFieldOf } from '../../domain/records';
+import { containerField, orderBySort, recordTitle, sortFieldOf, nounOf } from '../../domain/records';
 import { Icon } from '../kit/icons';
 import { useApp, useDataVersion } from './app-context';
 
@@ -22,7 +22,7 @@ export function LifecycleStrip({ projectId }: { projectId: string }): JSX.Elemen
   const ids = steps.map((step) => step.id);
   return (
     <nav class="lifecycle" aria-label={t('shell.lifecycle')} data-testid="lifecycle">
-      {steps.length === 0 ? <span class="lifecycle__empty">{t('shell.lifecycleEmpty', { items: def.labelPlural.toLowerCase() })}</span> : null}
+      {steps.length === 0 ? <span class="lifecycle__empty">{t('shell.lifecycleEmpty', { items: nounOf(def.labelPlural) })}</span> : null}
       <ol class="lifecycle__steps">
         {steps.map((step, index) => {
           const status = statusField ? step[statusField.key] : undefined;

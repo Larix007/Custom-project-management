@@ -55,7 +55,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
     if (refusals.length > 0) {
       out.push(t('matrix.mass.leftAsIs'));
       for (const refusal of refusals.slice(0, MAX_LISTED)) {
-        out.push(refusal.code === 'TOO_LONG' ? t('matrix.mass.tooLong', { label: refusal.label, field: refusal.reason }) : t('matrix.mass.notCreated', { label: refusal.label, reason: refusal.reason }));
+        out.push(refusal.code === 'TOO_LONG' ? t('matrix.mass.tooLong', { label: refusal.label, field: refusal.reason, max: model.ctx.options.massMaxText ?? '' }) : t('matrix.mass.notCreated', { label: refusal.label, reason: refusal.reason }));
       }
       if (refusals.length > MAX_LISTED) out.push(t('matrix.mass.more', { count: refusals.length - MAX_LISTED }));
     }
@@ -71,7 +71,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
     for (const field of ticked) {
       const line = lines[field.code]!;
       const append = field.kind === 'comment' && line.append;
-      const read = checkMassField(model, family, field, line.text, append, { monthFirst: app.formats().monthFirst });
+      const read = checkMassField(model, family, field, line.text, append, { monthFirst: app.formats().monthFirst, noText: t('matrix.words.noText') });
       if (!read.ok) return setProblem(app.say(read.refusal));
       entries.push({ field, value: read.value, append });
     }

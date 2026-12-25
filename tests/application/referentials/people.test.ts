@@ -77,4 +77,28 @@ describe('the predecessors of a type (R-CFG-18)', () => {
     expect(!loop.ok && loop.refusal.code).toBe('WORK_PREDECESSOR_LOOP');
     expect(!loop.ok && loop.refusal.message).toContain(`${a!.id} -> ${b!.id} -> ${c!.id} -> ${a!.id}`);
   });
+
+  it('R-CFG-13 (Ref_Roles.AssignmentProblem) the PN Level of an assignment is one of its project: form, grid, paste and import take the same refusal', async () => {
+    const { refusalText } = await import('../../../src/application/i18n/i18n');
+    const role = make('role', { code: 'BUY', name: 'Buyer', scope: 'BOTH' });
+    const ana = make('employee', { number: 'E1', firstName: 'Ana', lastName: 'Diaz' });
+    const other = make('project', { number: 'P-200', name: 'Beta' });
+    const part = f.ws.store.table('part').get(String(f.x1.part))!;
+    const elsewhere = make('transition', { project: other, part: part.id });
+    // A PN Level of another project: refused with the sentence of the Tracker, on the PN Level.
+    const refused = createRecord(f.ws.store, 'assignment', { project: f.project.id, transition: elsewhere, role, employee: ana });
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.refusal).toMatchObject({ code: 'WORK_ASSIGNMENT_OTHER_LINE', field: 'transition' });
+    expect(refusalText(f.ws.i18n, refused.refusal)).toBe(`The PN Level P-200|${String(part.number)} is not one of project ${String(f.project.number)}.`);
+    expect(f.ws.store.table('assignment').count()).toBe(0);
+    // Its own PN Level is taken; moving it afterwards to the other project alone is refused the same way (a cell typed in the grid).
+    const own = make('assignment', { project: f.project.id, transition: f.x1.id, role, employee: ana });
+    const moved = updateRecord(f.ws.store, 'assignment', own, { project: other });
+    expect(!moved.ok && moved.refusal.code).toBe('WORK_ASSIGNMENT_OTHER_LINE');
+    expect(f.get('assignment', own).project).toBe(f.project.id);
+    // Both moved together agree again; another field of an assignment is edited freely.
+    expect(updateRecord(f.ws.store, 'assignment', own, { project: other, transition: elsewhere }).ok).toBe(true);
+    expect(updateRecord(f.ws.store, 'assignment', own, { comments: 'Lead buyer' }).ok).toBe(true);
+  });
 });

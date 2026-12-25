@@ -8,6 +8,8 @@ export interface ImportUiState {
   /** The wizard is open, on this profile when one is given. */
   wizard?: { profileId?: string };
   profiles?: true;
+  /** A structured import is open: its spec, and whether a folder imported earlier is opened again. */
+  estimate?: { specId: string; edit?: boolean };
 }
 
 let state: ImportUiState = {};

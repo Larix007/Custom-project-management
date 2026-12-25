@@ -8,13 +8,16 @@ import { peopleRule } from './people-rules';
 import { facadeDerivations, sourcingRule } from './sourcing-rules';
 import { startDerivation, typeFollowRule, workItemRule } from './store-rules';
 import { eventRule } from './events';
+import { installUpdateHandler } from '../config/updates';
 import { levelRestoreRule } from './level-change';
+import { LEVEL_MOVE_HANDLER, levelMoveHandler } from './level-update';
+import { lineRule } from './line-rules';
 import { templateRule } from './templates';
 
 export function workRules(services: WorkServices): StoreRule[] {
   return [
     workItemRule(services), typeFollowRule(services), typeCatalogueRule(services), ownPredecessorRule(services), milestoneRule(services),
-    stageRule(services), peopleRule(services), sourcingRule(services), templateRule(services), levelRestoreRule(services), eventRule(services),
+    stageRule(services), peopleRule(services), sourcingRule(services), templateRule(services), levelRestoreRule(services), eventRule(services), lineRule(services),
   ];
 }
 
@@ -28,4 +31,6 @@ export function installWork(services: WorkServices): void {
   const derived = start ? store.entityDef(options.item.entity)?.fields.find((field) => field.key === start)?.derived : undefined;
   if (derived) store.registerDerivation(derived, startDerivation(services));
   for (const [name, derivation] of facadeDerivations(services)) store.registerDerivation(name, derivation);
+  // F-CFG-41: the data update a pack names when types of its catalogue change level.
+  installUpdateHandler(store, LEVEL_MOVE_HANDLER, levelMoveHandler(services));
 }

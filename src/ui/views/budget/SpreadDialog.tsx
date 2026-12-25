@@ -3,11 +3,10 @@
 // What the window shows is what the budget counts for the same values.
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { budgetContext } from '../../../application/budget/context';
+import { budgetContext, monthText } from '../../../application/budget/context';
 import { convertedLines, evenLines, saveSpread, spreadOf, spreadTotals } from '../../../application/budget/spread-tool';
 import type { ManualLine } from '../../../domain/budget/forecast';
 import { amountWithCode, linesOfEntries, percentText, typedEntry } from '../../../domain/budget/manual';
-import { monthLabel } from '../../../domain/budget/periods';
 import type { MonthKey } from '../../../domain/util/dates';
 import { formatCents } from '../../../domain/util/money';
 import { itemLabel } from '../../../domain/work/model';
@@ -74,7 +73,7 @@ export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total
           <tbody>
             {months.map(({ month, outside }) => (
               <tr key={month}>
-                <td>{monthLabel(month)}{outside ? <span class="muted"> ({app.t('budget.spread.outside')})</span> : null}</td>
+                <td>{monthText(app.ws, month)}{outside ? <span class="muted"> ({app.t('budget.spread.outside')})</span> : null}</td>
                 <td><input class="input input--numeric" value={texts[month] ?? ''} readOnly={locked !== undefined} onInput={(event) => setTexts({ ...texts, [month]: (event.target as HTMLInputElement).value })} data-testid={`budget-spread-${month}`} /></td>
               </tr>
             ))}

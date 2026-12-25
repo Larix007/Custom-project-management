@@ -10,6 +10,7 @@ import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { useApp } from '../../shell/app-context';
 import { workDialogs } from './state';
+import { SubsetDialog } from './SubsetDialog';
 
 function LevelChangeDialog({ typeId, onClose }: { typeId: string; onClose(): void }): JSX.Element | null {
   const app = useApp();
@@ -66,6 +67,7 @@ function LevelChangeDialog({ typeId, onClose }: { typeId: string; onClose(): voi
 export function WorkDialogs(): JSX.Element | null {
   const [, refresh] = useState(0);
   useEffect(() => workDialogs.subscribe(() => refresh((n) => n + 1)), []);
-  const { levelChange } = workDialogs.get();
+  const { levelChange, subset } = workDialogs.get();
+  if (subset) return <SubsetDialog ids={subset.ids} onClose={() => workDialogs.set({})} />;
   return levelChange ? <LevelChangeDialog typeId={levelChange.typeId} onClose={() => workDialogs.set({})} /> : null;
 }

@@ -5,6 +5,7 @@
 // it is used (R-IMP-58); a quote says something, expires after its receipt,
 // and is not deleted while a line designates it (R-IMP-64, R-IMP-67).
 import type { DocumentOptions, HolderDef, TypeCatalogue } from '../../domain/documents/options';
+import { quoteProblems } from '../../domain/documents/quotes';
 import { approvedOnDefault, approvedOnOnSave, normalizeTypeCode, referenceProblem, referenceTypeProblem, typeDefinitionProblem, type Problem } from '../../domain/documents/references';
 import type { Rec, Refusal } from '../../domain/model/records';
 import type { Reader } from '../../domain/model/reading';
@@ -12,7 +13,6 @@ import type { RecordContext, StoreRule, WriteContext } from '../../domain/model/
 import type { EntityDef } from '../../domain/model/schema';
 import { today } from '../../domain/util/dates';
 import { fromCents } from '../../domain/util/money';
-import { numberText } from '../../domain/util/numbers';
 import { clean, isBlank } from '../../domain/util/text';
 import { documentOptions, refusalOf, type DocumentServices } from './context';
 
@@ -106,18 +106,24 @@ function quoteRule(services: DocumentServices, entity: string): StoreRule {
           return fail({ code: 'QUOTE_SUPPLIER_INACTIVE', params: { supplier: [clean(supplier[suppliers.numberField]), clean(suppliers.nameField ? supplier[suppliers.nameField] : '')].filter(Boolean).join(' - ') } }, supplierField);
         }
       }
-      const received = after[rules.receivedOnField];
-      const expires = after[rules.expiresOnField];
-      if (typeof received === 'string' && typeof expires === 'string' && received.length > 0 && expires.length > 0 && expires < received) {
-        return fail({ code: 'QUOTE_EXPIRES_BEFORE', params: { expires, received } }, rules.expiresOnField);
-      }
-      for (const field of [rules.unitField, rules.nreField]) {
-        const amount = after[field];
-        if (typeof amount === 'number' && amount < 0) {
-          return fail({ code: 'QUOTE_AMOUNT_NEGATIVE', params: { field: labelOf(ctx.def, field), amount: numberText(fromCents(amount)) } }, field);
-        }
-      }
-      return undefined;
+      // R-GAP-07 (Doc_Rules.QuoteProblem): what is wrong with the quote itself is said together, one line per reason.
+      const amount = (field: string): unknown => (typeof after[field] === 'number' ? fromCents(after[field] as number) : after[field]);
+      const currencyField = rules.currencyField ?? '';
+      const accepted = currencyField ? currencyCodes(ctx, currencyField) : undefined;
+      const checked = quoteProblems({
+        supplier: supplierId, number: after[rules.numberField], receivedOn: after[rules.receivedOnField], expiresOn: after[rules.expiresOnField],
+        unit: amount(rules.unitField), nre: amount(rules.nreField), currency: accepted ? accepted.code : '', comments: 'x',
+      }, accepted ? accepted.codes : [rules.defaultCurrency ?? ''], { unit: labelOf(ctx.def, rules.unitField), nre: labelOf(ctx.def, rules.nreField) }, rules.defaultCurrency);
+      const fieldOf = (problem: Problem): string | undefined => {
+        if (problem.code === 'QUOTE_RECEIVED_NOT_DATE') return rules.receivedOnField;
+        if (problem.code.startsWith('QUOTE_EXPIRES')) return rules.expiresOnField;
+        if (problem.code === 'QUOTE_CURRENCY_UNKNOWN') return currencyField;
+        if (problem.code.startsWith('QUOTE_AMOUNT')) return problem.params?.field === labelOf(ctx.def, rules.nreField) ? rules.nreField : rules.unitField;
+        return undefined;
+      };
+      const reasons = checked.problems.map((problem) => fail(problem, fieldOf(problem)));
+      if (reasons.length === 0) return undefined;
+      return reasons.length === 1 ? reasons[0] : { ...reasons[0]!, message: reasons.map((reason) => reason.message).join('\n'), reasons };
     },
     onRemove(ctx: RecordContext) {
       const designation = rulesNow()?.designation;
@@ -127,6 +133,17 @@ function quoteRule(services: DocumentServices, entity: string): StoreRule {
       return refusalOf(services.i18n, { code: 'QUOTE_DESIGNATED', params: { line: lineLabel(services, ctx.reader, designation.entity, lines[0]!) } }, { entity, id: ctx.rec.id });
     },
   };
+}
+
+/** The currency a quote names and those of the workspace, by their code: a reference is read through the record it names. */
+function currencyCodes(ctx: WriteContext, field: string): { code: string; codes: string[] } {
+  const def = ctx.def.fields.find((candidate) => candidate.key === field);
+  const held = clean(ctx.after[field]);
+  const target = def?.ref ? ctx.reader.entityDef(def.ref) : undefined;
+  if (!def?.ref || !target) return { code: held, codes: held === '' ? [] : [held.toUpperCase()] };
+  const codeOf = (rec: Rec): string => clean(rec[target.titleField ?? 'id']).toUpperCase();
+  const named = held === '' ? undefined : ctx.reader.table(def.ref).get(held);
+  return { code: named ? codeOf(named) : held, codes: ctx.reader.table(def.ref).all().filter((rec) => !ctx.reader.isHidden(def.ref!, rec.id)).map(codeOf) };
 }
 
 /** R-IMP-67: "ROLE (number - name)", or the role alone for a line without supplier. */

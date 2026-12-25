@@ -18,6 +18,7 @@ import type { WorkbookContent } from '../ports/attachments';
 import type { IdGenerator } from '../ports/system';
 import { archiveContext, say, type ArchiveContext, type ArchiveServices } from './context';
 import { readTables, resolveLinks, type ReadTable } from './reading';
+import { applyUpgrades } from './upgrades';
 
 const MAX_LISTED = 12;
 
@@ -106,6 +107,8 @@ export function planWorkbook(services: ArchiveServices, content: WorkbookContent
   }
   const links = resolveLinks(services, context, reading, services.store, true);
   for (const [table, count] of links.lost) lines.push(say(services.i18n, 'archive.note.lost', { count, table }));
+  // R-IMP-94: the initial costs and the Start Dates of the former workbook, as for an archive of its version.
+  lines.push(...applyUpgrades(services, context, reading.tables, schemaOf(workbook.schema, tables)));
   if (links.aliased > 0) lines.push(say(services.i18n, 'archive.note.aliases', { count: links.aliased }));
   lines.push(say(services.i18n, 'workbook.total', { count: rowCount }));
   const read = new Set(reading.tables.map((table) => table.def.key));

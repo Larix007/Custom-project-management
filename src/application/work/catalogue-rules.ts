@@ -12,6 +12,7 @@ import { normalizeChecklist } from '../../domain/work/items';
 import { workRefusal } from '../../domain/work/messages';
 import { isTypeActive, levelByKey, lineOf, lineRecord, lineChain, typeLevel, typeOfItem, type WorkContext } from '../../domain/work/model';
 import { contextOf, type WorkServices } from './context';
+import { nounOf } from '../../domain/records';
 
 const changed = (write: WriteContext, field: string): boolean => !write.before || !sameValue(write.before[field], write.after[field]);
 
@@ -117,7 +118,7 @@ export function milestoneRule(services: WorkServices): StoreRule {
       const milestone = requiringMilestone(ctx, deletion.rec);
       if (!milestone) return;
       return workRefusal('WORK_REQUIRED_BY_MILESTONE', {
-        item: (deletion.def.label ?? 'item').toLowerCase(), milestone: clean(milestone[ctx.options.milestones.fields.name]),
+        item: nounOf(deletion.def.label ?? 'item'), milestone: clean(milestone[ctx.options.milestones.fields.name]),
       });
     },
   };
@@ -132,7 +133,7 @@ export function stageRule(services: WorkServices): StoreRule {
       const options = ctx?.options.stages;
       if (!ctx || !options || write.entity !== options.entity) return;
       const color = options.fields.color;
-      const refusal = stageProblem(write.after[options.fields.name], color ? write.after[color] : '');
+      const refusal = stageProblem(write.after[options.fields.name], color ? write.after[color] : '', write.def.fields.find((field) => field.key === color)?.required === true);
       if (refusal) return { ...refusal, field: refusal.code === 'WORK_COLOR' ? color : options.fields.name };
       const normalized = color ? normalizeColor(write.after[color]) : null;
       if (color && normalized !== null && normalized !== write.after[color]) write.set(color, normalized);

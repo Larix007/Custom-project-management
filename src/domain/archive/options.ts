@@ -26,6 +26,25 @@ export interface UpgradeDef {
   floor?: number;
 }
 
+/**
+ * A duration an older file (schema < `below`) did not need: its rows held a start typed by hand, which the
+ * application now derives from their end and this duration. An open row that holds both dates and no duration
+ * receives the days between them, so that it keeps its start; one whose duration disagrees keeps it, and is counted.
+ */
+export interface SpanUpgradeDef {
+  below: number;
+  entity: string;
+  field: string;
+  start: string;
+  end: string;
+  /** The duration of a row that has none: this field of the record its `via` names. */
+  fallback?: { via: string; field: string };
+  /** The rows left as they are: those whose status has this role. */
+  closed?: { field: string; role: string };
+  /** The longest duration written. */
+  max?: number;
+}
+
 /** The workbook of the former application, read table by table (F-IMP-24). */
 export interface WorkbookDef {
   /** Tables one of which a former-version workbook must hold. */
@@ -64,6 +83,7 @@ export interface ArchiveFeature {
   keys?: Record<string, string[]>;
   relink?: RelinkDef[];
   upgrades?: UpgradeDef[];
+  spans?: SpanUpgradeDef[];
   /** Former values of a field read as their current one, per entity (a type renamed since the file was written). */
   aliases?: Record<string, Record<string, string>>;
   /** Text fields that keep a natural key whose last segment is such a value: `entity.field` → the entity of the value. */
@@ -81,6 +101,7 @@ export interface ArchiveOptions extends Required<Pick<ArchiveFeature, 'numberFie
   keys: Record<string, string[]>;
   relink: RelinkDef[];
   upgrades: UpgradeDef[];
+  spans: SpanUpgradeDef[];
   aliases: Record<string, Record<string, string>>;
   aliasKeys: Record<string, string>;
   workbook?: WorkbookDef;
@@ -111,6 +132,7 @@ export function readArchiveOptions(raw: unknown, project: EntityDef | undefined,
     keys: feature.keys ?? {},
     relink: feature.relink ?? [],
     upgrades: feature.upgrades ?? [],
+    spans: feature.spans ?? [],
     aliases: feature.aliases ?? {},
     aliasKeys: feature.aliasKeys ?? {},
     workbook: feature.workbook,

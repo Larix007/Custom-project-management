@@ -4,7 +4,8 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { guideOf } from '../../../application/guide/context';
-import { projectDates, setLeadTimes, setStartDate, type DateOptions } from '../../../application/guide/dates';
+import { projectDates, setLeadTimes, type DateOptions } from '../../../application/guide/dates';
+import { applyAnchorDate, previewAnchorDate } from '../../../application/planning/anchor-date';
 import { createLines, freeSubjects, type LineOptions } from '../../../application/guide/lines';
 import { ROLE_ROWS, setSuppliers, supplierTargets, type RolePick, type SupplierTargets } from '../../../application/guide/suppliers';
 import { leadInput, commonLead } from '../../../domain/guide/leads';
@@ -87,18 +88,26 @@ function DatesDialog({ options, projectId }: { options: DateOptions; projectId?:
   const saveLead = (): void => {
     const days = leadInput(lead);
     if (!project || days === undefined) { app.notifier.note(t('guide.dates.leadProblem'), { level: 'warning' }); return; }
-    const done = setLeadTimes(ws, project, chosen.map((row) => row.code), days);
+    // C-SCH-52: the gesture is named in the history as the pack words it ("Change Lead Time").
+    const done = setLeadTimes(ws, project, chosen.map((row) => row.code), days, t('guide.dates.leadGesture'));
     if (!done.ok) { app.notifier.note(app.say(done.refusal), { level: 'warning' }); return; }
     app.notifier.note(t('guide.dates.leadSaved', { count: done.value.written }));
     setLead('');
   };
-  const start = (): void => {
-    const target = anchor ?? dates?.anchor ?? '';
+  // R-SCH-108: the anchors and the dates calculated are shown with the question; No leaves everything as it was.
+  const start = async (): Promise<void> => {
+    const target = anchor ?? dates?.anchor ?? options.anchor ?? '';
     if (!project || target === '') return;
-    const done = setStartDate(ws, { projectId: project, anchorId: target, date }, t('guide.dates.startGesture'));
+    const preview = previewAnchorDate(ws, { projectId: project, anchorId: target, date });
+    if (!preview.ok) { void app.notifier.inform(app.say(preview.refusal), { level: 'warning' }); return; }
+    const details = [preview.value.heading, preview.value.skipped].filter((part) => part !== '').join('\n');
+    if (!(await app.notifier.confirm(`${preview.value.question}\n\n${details}`, { title: t('guide.dates.startGesture') }))) return;
+    const done = applyAnchorDate(ws, preview.value, t('guide.dates.startGesture'));
     if (!done.ok) { app.notifier.note(app.say(done.refusal), { level: 'warning' }); return; }
-    app.notifier.note(t('guide.dates.started', { dated: done.value.dated, count: done.value.calculated }));
+    app.notifier.note(done.value.text, { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
   };
+  // A project whose anchor step is completed has no open row of it: the anchor of the pack stays offered (its date is kept).
+  const anchorChoices = dates?.anchors ?? [];
   return (
     <Dialog title={t('guide.dates.title')} onClose={close} wide testId="guide-dates" footer={<Button variant="primary" onClick={close}>{t('kit.close')}</Button>}>
       <Field id="guide-dates-project" label={ws.store.entityDef(app.projectEntity)?.label ?? ''} required>
@@ -126,12 +135,12 @@ function DatesDialog({ options, projectId }: { options: DateOptions; projectId?:
           </div>
           <div class="guide__row">
             <Field id="guide-anchor" label={t('guide.dates.anchor')}>
-              <Select id="guide-anchor" label={t('guide.dates.anchor')} choices={rows.map((row) => ({ value: row.code, label: row.name }))} value={anchor ?? dates?.anchor ?? null} onChange={setAnchor} />
+              <Select id="guide-anchor" label={t('guide.dates.anchor')} choices={anchorChoices} value={anchor ?? (dates?.anchor || options.anchor) ?? null} onChange={setAnchor} />
             </Field>
             <Field id="guide-start" label={t('guide.dates.date')}>
               <DateInput id="guide-start" value={date} onInput={setDate} label={t('guide.dates.date')} />
             </Field>
-            <Button variant="primary" disabled={!/^\d{4}-\d{2}-\d{2}$/.test(date)} onClick={start} data-testid="guide-start-run">{t('guide.dates.calculate')}</Button>
+            <Button variant="primary" disabled={!/^\d{4}-\d{2}-\d{2}$/.test(date)} onClick={() => void start()} data-testid="guide-start-run">{t('guide.dates.calculate')}</Button>
           </div>
         </>
       )}

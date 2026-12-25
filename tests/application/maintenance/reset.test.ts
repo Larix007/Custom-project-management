@@ -108,6 +108,34 @@ describe('reset of the workspace data (Set_Maintenance.ResetWorkbookData)', () =
     expect(checkWorkspace(ws, { engineSchema: ENGINE_SCHEMA }).result.problems).toEqual([]);
   });
 
+  it('R-APP-51 (Set_Rules.REFERENCE_TABLES tb_value_lists) RESTORE gives the value lists their delivered values back; KEEP leaves them as the team made them', async () => {
+    const tampered = async () => {
+      const ws = await workspaceOf(trackerPack);
+      const list = trackerPack.lists.find((def) => def.values.length > 2)!;
+      const delivered = ws.lists.values(list.id).map((value) => [value.value, value.label ?? null, value.active]);
+      const [first] = list.values;
+      expect(ws.lists.addValue(list.id, 'ADDED BY THE TEAM').ok).toBe(true);
+      expect(ws.lists.setActive(list.id, first!.value, false).ok).toBe(true);
+      expect(ws.lists.values(list.id).map((value) => [value.value, value.label ?? null, value.active])).not.toEqual(delivered);
+      return { ws, list, delivered, now: () => ws.lists.values(list.id).map((value) => [value.value, value.label ?? null, value.active]) };
+    };
+    const kept = await tampered();
+    const keep = resetWorkspace({ services: kept.ws, restore: false, options: trackerReset, gesture: { label: 'Reset Workbook Data' } });
+    expect(keep.ok && keep.value.listValues).toBe(0);
+    expect(kept.now().some(([value]) => value === 'ADDED BY THE TEAM')).toBe(true);
+    const back = await tampered();
+    const depth = undoDepth(back.ws);
+    const restore = resetWorkspace({ services: back.ws, restore: true, options: trackerReset, gesture: { label: 'Reset Workbook Data' } });
+    expect(restore.ok, JSON.stringify(restore)).toBe(true);
+    expect(restore.ok && restore.value.listValues).toBeGreaterThan(0);
+    expect(back.now()).toEqual(back.delivered);
+    expect(checkWorkspace(back.ws, { engineSchema: ENGINE_SCHEMA }).result.problems).toEqual([]);
+    // One gesture: one undo gives the lists of the team back.
+    expect(undoDepth(back.ws)).toBe(depth + 1);
+    expect(back.ws.store.undo().ok).toBe(true);
+    expect(back.now().some(([value]) => value === 'ADDED BY THE TEAM')).toBe(true);
+  });
+
   it('F-APP-20 R-APP-51 the generic pack: tasks, phases and projects are erased, the people and the templates stay', async () => {
     const ws = await workspaceOf(GENERIC_PACK);
     loadDemo(ws.store, demoRecords, TODAY, { label: 'Demo' });

@@ -174,9 +174,6 @@ export interface TreeOptions {
   lastRole?: string;
 }
 
-export const dimensionByKey = (options: BudgetOptions, key: string): LedgerDimension | undefined =>
-  options.ledger.dimensions.find((dimension) => dimension.key === key);
-
 /** The way of spreading a list value stands for: by its role; blank or unknown spreads evenly (R-BUD-31). */
 export function spreadKindOf(lists: ListLookup, forecast: ForecastOptions | undefined, value: unknown): SpreadKind {
   const list = forecast?.modeList;

@@ -4,7 +4,7 @@
 import type { ConfigPack, WorkspaceOverrides } from '../../domain/model/pack';
 import type { ListLookup, SettingReader } from '../../domain/model/reading';
 import type { GestureInfo, Refusal, Result } from '../../domain/model/records';
-import type { EntityDef, FieldDef, SettingDef } from '../../domain/model/schema';
+import type { EntityDef, FieldDef, ListDef, SettingDef } from '../../domain/model/schema';
 import type { Store } from './store';
 import type { Clock, UserProvider } from './system';
 
@@ -52,6 +52,10 @@ export interface ConfigService {
   editCustomField(entity: string, key: string, patch: Partial<Omit<FieldDef, 'key'>>): Result<FieldDef>;
   /** `purge`: the values held by the records are erased too. */
   removeCustomField(entity: string, key: string, opts?: { purge?: boolean }): Result<void>;
+  /** A value list created in the application, empty: its values are added like those of any list. */
+  addCustomList(label: string): Result<ListDef>;
+  /** Removes a list the user created; refused while a field takes its values from it. */
+  removeCustomList(id: string): Result<void>;
   subscribe(fn: () => void): () => void;
 }
 

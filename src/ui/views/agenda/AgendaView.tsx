@@ -4,8 +4,10 @@
 // sort, filter, saved views and export come with it; it follows the data.
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { agendaOptions, readAgenda, saveComments, type AgendaLine, type CommentEdit } from '../../../application/agenda/agenda';
+import { agendaOptions, closeLineItem, lineRecordOf, readAgenda, saveComments, type AgendaLine, type CommentEdit } from '../../../application/agenda/agenda';
 import { contextOf } from '../../../application/work/context';
+import { csvOptionsFor } from '../../../application/tables/csv';
+import { exportTable } from '../../../application/tables/export';
 import { horizonDaysForWeeks, tryWeeksField } from '../../../domain/agenda/agenda';
 import { bandLabel, displayLabel, flagText, infoLine } from '../../../domain/agenda/wording';
 import { firstWeekday } from '../../../domain/personal/formats';
@@ -15,6 +17,7 @@ import { DataGrid, type CellFormat, type GridColumn } from '../../kit/grid';
 import { NumberInput } from '../../kit/inputs';
 import { Segmented, Toggle } from '../../kit/Segmented';
 import { useApp, useDataVersion } from '../../shell/app-context';
+import { GRID_MENU_IDS } from '../../shell/grid-commands';
 import type { ViewProps } from '../../shell/plugins';
 import { useGridViews } from '../records/GridViews';
 import { agendaUi, meOf, servicesOf } from './state';
@@ -29,6 +32,9 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
   const options = agendaOptions(ws);
   const packMenu: string[] = Array.isArray(view.options?.menu) ? (view.options.menu as string[]) : [];
   const subItems = contextOf(ws)?.options.subItems;
+  // F-SCH-07: a command of the pack acts on the item of the line, named by its id (Tasks... of an activity).
+  const itemEntity = contextOf(ws)?.options.item.entity;
+  const packScope = (line: { projectId: string; itemId: string }) => ({ project: line.projectId, ...(itemEntity ? { args: { entity: itemEntity, ids: [line.itemId] } } : {}) });
   const [scope, setScope] = useState<'project' | 'all'>('project');
   const [mine, setMine] = useState(false);
   const [weeksText, setWeeksText] = useState<string | null>(null);
@@ -117,6 +123,8 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
           agendaUi.set({ ...agendaUi.get(), selected: line ? targetOf(line) : undefined });
         }}
         onOpenRow={(line) => app.openRecord(line.entity, line.id, agenda.lines.filter((other) => other.entity === line.entity).map((other) => other.id))}
+        // GRID-FEATURES-MISSING-IN-SOME-VIEWS: the agenda is a table like another - it is exported, and its menu ends with the gestures of the grid.
+        onExport={(table, kind) => app.notifier.note(t('records.exported', { file: exportTable(app.env, table, kind, { csv: csvOptionsFor(ws.config.pack().locale) }) }))}
         menuItems={(target) => {
           // F-PLN-57: the entries of a line; what writes is greyed while the workspace is read-only.
           const line = target.rowIds[0] ? byId.get(target.rowIds[0]) : undefined;
@@ -125,22 +133,38 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
             { kind: 'command', id: 'open', label: t('agenda.open'), enabled: line !== undefined },
             { kind: 'command', id: 'postpone', label: t('agenda.postpone'), enabled: line !== undefined && writable },
             ...(subItems ? [{ kind: 'command' as const, id: 'addSub', label: t('agenda.addSub'), enabled: line !== undefined && writable }] : []),
+            { kind: 'command', id: 'close', label: t('agenda.close'), enabled: line !== undefined && writable },
             { kind: 'separator' },
             ...(options.scheduleView ? [{ kind: 'command' as const, id: 'schedule', label: t('agenda.showInSchedule'), enabled: line !== undefined }] : []),
+            // F-PLN-57: the line of the item (its PN Level), greyed for an item of the project itself.
+            { kind: 'command', id: 'line', label: t('agenda.openLine'), enabled: line !== undefined && lineRecordOf(services, line.itemId) !== undefined },
             { kind: 'command', id: 'project', label: t('agenda.openProject'), enabled: line !== undefined && line.projectId !== '' },
             // F-PLN-57: the commands the pack adds to this menu (Open Budget), on the project of the line.
-            ...(line && line.projectId !== '' ? app.menu(packMenu, { project: line.projectId }) : []),
+            ...(line && line.projectId !== '' ? app.menu(packMenu, packScope(line)) : []),
+            { kind: 'separator' },
+            ...app.menu(GRID_MENU_IDS),
           ];
         }}
         onMenuRun={(id, target) => {
+          if (id.startsWith('grid.')) return void app.run(id);
           const line = target.rowIds[0] ? byId.get(target.rowIds[0]) : undefined;
           if (!line) return;
           if (id === 'postpone') agendaUi.set({ ...agendaUi.get(), postpone: targetOf(line) });
           else if (id === 'open') app.openRecord(line.entity, line.id);
           else if (id === 'project') app.openRecord(app.projectEntity, line.projectId);
+          else if (id === 'line') { const record = lineRecordOf(services, line.itemId); if (record) app.openRecord(record.entity, record.id); }
+          else if (id === 'close') {
+            const closed = closeLineItem(services, line.itemId, t('agenda.gesture.close', { item: line.label }));
+            if (closed.ok) app.notifier.note(t('agenda.closed')); else void app.notifier.inform(app.say(closed.refusal), { level: 'warning' });
+          }
           else if (id === 'addSub' && subItems) app.openCreate(subItems.entity, { [subItems.fields.parent]: subItems.maxDepth === 1 ? line.itemId : line.id }, [subItems.fields.parent]);
-          else if (id === 'schedule' && options.scheduleView) app.navigate({ page: 'project', projectId: line.projectId, viewId: options.scheduleView });
-          else if (packMenu.includes(id)) void app.run(id, { project: line.projectId });
+          else if (id === 'schedule' && options.scheduleView) {
+            // F-PLN-56: the schedule of the item is shown with its cell selected (the sub-item's in the mode that shows them); without a matrix, the view named.
+            const shown = { args: { item: line.itemId, ...(line.indent > 0 ? { sub: line.id } : {}) } };
+            if (app.state('matrix.show', shown).enabled) void app.run('matrix.show', shown);
+            else app.navigate({ page: 'project', projectId: line.projectId, viewId: options.scheduleView });
+          }
+          else if (packMenu.includes(id)) void app.run(id, packScope(line));
         }}
         onEdit={(batch) => {
           // R-PLN-76: the comment is the only cell of the agenda that is written; one gesture for the whole batch.

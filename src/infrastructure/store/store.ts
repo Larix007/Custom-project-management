@@ -5,7 +5,7 @@
 import {
   RefusalError, isRefusalError, type ChangeKind, type ChangeSet, type DeleteReport, type GestureInfo,
   type History, type ImpactReport, type MetaChange, type Rec, type RecChange, type Refusal, type RestoreCandidate,
-  type RestoreReport, type Result, type UndoResult,
+  type RestoreReport, type Result, type StayingRecord, type UndoResult,
 } from '../../domain/model/records';
 import type { Derivation, StoreRule } from '../../domain/model/rules';
 import type { Store, StoreOptions, Writer } from '../../application/ports/store';
@@ -166,8 +166,8 @@ class StoreImpl implements Store {
     return this.journal.redo.map((entry) => entry.gesture);
   }
 
-  setUndoLimit(size: number): void {
-    if (this.journal.setLimit(size)) this.historyChanged('History limit');
+  setUndoLimit(size: number, maxChanges?: number): void {
+    if (this.journal.setLimit(size, maxChanges)) this.historyChanged('History limit');
   }
 
   setCoalesceWindow(milliseconds: number): void {
@@ -243,9 +243,11 @@ class StoreImpl implements Store {
     }
     // Everything is checked before anything is written: a refusal changes nothing.
     const restoring = new Map<string, Rec[]>();
+    const stayed: StayingRecord[] = [];
     for (const root of roots) {
       const plan = planRestore(this.core, root.entity, root.id);
       if (plan.refusal) return refusedWith(plan.refusal);
+      stayed.push(...(plan.staying ?? []));
       for (const [entity, recs] of plan.restoring) {
         const list = restoring.get(entity) ?? [];
         for (const rec of recs) if (!list.includes(rec)) list.push(rec);
@@ -287,7 +289,7 @@ class StoreImpl implements Store {
     }
     const historyId = this.journal.record(outcome.gesture, outcome.changes, [], true);
     this.emit('restore', outcome.gesture, outcome.changes, undefined, historyId);
-    return { ok: true, restored, counts };
+    return { ok: true, restored, counts, ...(stayed.length > 0 ? { stayed } : {}) };
   }
 
   // ---- subscriptions, rules, metadata ---------------------------------------

@@ -54,9 +54,6 @@ export function compareFrac(a: Frac, b: Frac): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export const isOne = (value: Frac): boolean => value.n === value.d;
-export const isZero = (value: Frac): boolean => value.n === 0n;
-
 /** The value as a number: for a display, a sort or an export only. */
 export const fracNumber = (value: Frac): number => Number(value.n) / Number(value.d);
 

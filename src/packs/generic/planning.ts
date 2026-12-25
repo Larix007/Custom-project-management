@@ -67,5 +67,14 @@ export const PLANNING_FEATURE: Partial<PlanningOptions> = {
     projectStatus: { field: 'status', list: 'PROJECT_STATUS' },
     projectName: ['code', 'name'],
   },
+  // The versions of the plan of the budget: a draft, the version in force, those it replaced.
+  revisions: {
+    entity: 'budgetVersion',
+    fields: { project: 'project', version: 'version', status: 'status', approvedBy: 'approvedBy', appliedOn: 'appliedOn', comments: 'comments', reference: 'reference', createdOn: 'createdOn' },
+    statusList: 'BUDGET_VERSION_STATUS',
+    roles: { draft: 'draft', current: 'current', superseded: 'superseded' },
+    // Only the amounts of the draft are rewritten; they leave with a draft that is discarded.
+    lines: { entity: 'budgetEntry', fields: { project: 'project', version: 'version' }, where: { scenario: 'PLAN' } },
+  },
   gantt: { nearDays: 14, baselineSetting: 'ganttBaseline', criticalSetting: 'ganttCritical', criticalHidden: 'HIDDEN' },
 };

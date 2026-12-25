@@ -1,7 +1,7 @@
 // The value lists as stored in the workspace: read with the pack's values as
 // a fallback, seeded once, edited by deactivation only (R-DAT-98, R-CFG-15).
 import { LIST_VALUE_ENTITY } from '../../domain/model/kernel';
-import { ok, refused, type GestureInfo, type Rec, type Refusal, type Result } from '../../domain/model/records';
+import { refused, type GestureInfo, type Rec, type Refusal, type Result } from '../../domain/model/records';
 import type { ListDef, ListValueDef, SemanticRole } from '../../domain/model/schema';
 import { plainGestureNames, type GestureNamer, type ListService } from '../ports/services';
 import type { ListValue, Reader } from '../../domain/model/reading';

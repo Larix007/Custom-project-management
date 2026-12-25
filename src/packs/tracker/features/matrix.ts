@@ -30,6 +30,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
     },
   ],
   columns: fixedColumns,
+  // R-SCH-126: Add Parts Activities offers one Forecasted Cost for every new activity, in the Budget Currency of the project.
+  batch: { amount: { field: 'forecastedTotalCost', caption: 'Forecasted Cost', currencyField: 'budgetCurrency' } },
   // R-SMX-37, C-SMX-22..27: the families, their caption in the chooser and the colour of their headers (one blue until a family is recoloured: Change Color…).
   families: [
     { key: 'PROJECT', label: 'Project', color: '#305496', rank: 1 },
@@ -63,6 +65,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
     default: { color: '#595959', italic: true },
     total: { background: '#D9D9D9', bold: true },
   },
+  // R-SMX-73 (Smx_MassPlan.MAX_CELL_TEXT): a comment Mass Update would make longer than a cell holds is left as is.
+  massMaxText: 32767,
   // C-SMX-67: the fields of Mass Update, by family of selected cells.
   mass: {
     line: [
@@ -95,6 +99,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
   // Dates > Update Line / Update All from the selected, first or last date, and the baselines of the schedule.
   menu: [
     'work.predecessors', '-',
+    // F-SCH-08, F-SCH-16, F-SCH-30, F-SCH-40: a step of the project, the tasks of the activity of the cell, the suppliers and the type of the PN Level of the row.
+    'work.addRootItem', 'window.tasks', 'window.suppliers', 'work.subset', '-',
     'planning.line.selected', 'planning.line.first', 'planning.line.last', '-',
     'planning.all.selected', 'planning.all.first', 'planning.all.last', '-',
     'planning.baseline.take', 'planning.baseline.list', '-',

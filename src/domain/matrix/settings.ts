@@ -45,12 +45,6 @@ export interface MatrixSettingKeys {
 /** Reads the STORED value of a setting: undefined when the setting follows its default. */
 export type StoredSetting = (key: string) => unknown;
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-export function readSettingKeys(raw: unknown): MatrixSettingKeys | undefined {
-  return isObject(raw) ? (raw as MatrixSettingKeys) : undefined;
-}
-
 const isOn = (value: unknown): boolean => value === true || (typeof value === 'string' && /^(true|yes|1)$/i.test(value.trim()));
 
 /** A list kept as text ("PN|PART", "S04;S05") or as an array: its entries, blanks left out. */

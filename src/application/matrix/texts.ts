@@ -2,6 +2,9 @@
 // message (domain/matrix/messages.ts): only French translates them, under
 // "refusal.<CODE>". A pack overrides any of them with its own wording (the
 // Tracker keeps the exact sentences of the original). `{name}` marks a parameter.
+import { BATCH_TEXTS_EN, BATCH_TEXTS_FR } from './texts-batch';
+import { CLEAR_TEXTS_EN, CLEAR_TEXTS_FR } from './texts-clear';
+
 const en: Record<string, string> = {
   'matrix.words.done': 'Completed',
   'matrix.words.cancelled': 'Cancelled',
@@ -88,6 +91,7 @@ const en: Record<string, string> = {
   'matrix.cell.delete': 'Delete',
   'matrix.cell.massUpdate': 'Mass Update…',
   'matrix.reason.readOnly': 'The workspace is read-only.',
+  'matrix.reason.subCell': 'This cell is not the cell of its item: select the cell of the item first.',
   'matrix.reason.selectRow': 'Select a cell on a row first, then open the menu of the header again.',
   'matrix.reason.rowHasItem': 'This row already has it: open its cell.',
   'matrix.reason.rowLacksItem': 'Select a cell on a row that holds it first, then open the menu of the header again.',
@@ -186,7 +190,7 @@ const en: Record<string, string> = {
   'matrix.mass.parents': 'Reopened by their sub-items: {count}',
   'matrix.mass.leftAsIs': 'Left as is:',
   'matrix.mass.notCreated': '{label}: not created: {reason}',
-  'matrix.mass.tooLong': '{label}: {field} would be too long: left as is',
+  'matrix.mass.tooLong': '{label}: {field} would exceed {max} characters: left as is',
   'matrix.mass.more': '… and {count} more',
   'matrix.mass.atOnce': 'Everything is saved at once.',
   'matrix.mass.nothing': 'Nothing to change: the selected items already hold these values.',
@@ -282,6 +286,7 @@ const fr: Record<string, string> = {
   'matrix.cell.delete': 'Supprimer',
   'matrix.cell.massUpdate': 'Mise à jour en masse…',
   'matrix.reason.readOnly': "L'espace de travail est en lecture seule.",
+  'matrix.reason.subCell': "Cette cellule n'est pas celle de son élément : sélectionnez d'abord la cellule de l'élément.",
   'matrix.reason.selectRow': "Sélectionnez d'abord une cellule d'une ligne, puis rouvrez le menu de l'en-tête.",
   'matrix.reason.rowHasItem': "Cette ligne l'a déjà : ouvrez sa cellule.",
   'matrix.reason.rowLacksItem': "Sélectionnez d'abord une cellule d'une ligne qui le porte, puis rouvrez le menu de l'en-tête.",
@@ -380,7 +385,7 @@ const fr: Record<string, string> = {
   'matrix.mass.parents': 'Rouverts par leurs sous-éléments : {count}',
   'matrix.mass.leftAsIs': 'Laissés tels quels :',
   'matrix.mass.notCreated': '{label} : non créé : {reason}',
-  'matrix.mass.tooLong': '{label} : {field} serait trop long : laissé tel quel',
+  'matrix.mass.tooLong': '{label} : {field} dépasserait {max} caractères : laissé tel quel',
   'matrix.mass.more': '… et {count} de plus',
   'matrix.mass.atOnce': "Tout est enregistré d'un coup.",
   'matrix.mass.nothing': 'Rien à changer : les éléments sélectionnés ont déjà ces valeurs.',
@@ -391,6 +396,7 @@ const fr: Record<string, string> = {
   'refusal.MX_NO_OWNER': "Cette ligne n'a pas d'enregistrement qui porte {column} : rien n'a été changé.",
   'refusal.MX_NO_ROLE_RECORD': "Cette ligne n'a pas encore cet enregistrement, {column} ne peut donc pas être saisi : rien n'a été changé.",
   'refusal.MX_ROLE_NOT_EMPTIED': '{column} ne se vide pas ici.',
+  'refusal.MX_ROLE_NEEDS_PICK': "Cette ligne n'a pas encore d'enregistrement « {role} » : choisissez-le d'abord, puis saisissez {column}. Rien n'a été changé.",
   'refusal.MX_PICK_UNKNOWN': "{column} : rien n'est enregistré sous « {value} ». Rien n'a été changé.",
   'refusal.MX_PICK_AMBIGUOUS': '« {value} » désigne plusieurs enregistrements ({matches}) : saisissez plutôt leur numéro dans {other}.',
   'refusal.MX_CONFLICT': "Le même enregistrement {record} reçoit plusieurs valeurs pour {column} dans un même geste ({values}) : il garde sa valeur. Rien n'a été changé.",
@@ -402,6 +408,7 @@ const fr: Record<string, string> = {
   'refusal.MX_SUB_NO_AMOUNT': "Un sous-élément n'a pas de montant : ses cellules restent vides dans ce mode. Rien n'a été changé.",
   'refusal.MX_SUB_NO_ITEM': "Cette ligne n'a pas d'élément « {type} », son sous-élément « {title} » ne peut donc pas être créé : rien n'a été changé.",
   'refusal.MX_SUB_CLOSED': "Le sous-élément montré dans cette cellule est clos : rien n'a été changé.",
+  'refusal.MX_SUB_DEADLINE_INVALID': "Cette cellule montre l'échéance d'un sous-élément : saisissez une date (aaaa-mm-jj ou jj-mm-aaaa), ou un statut. Rien n'a été changé.",
   'refusal.MX_TOTAL': "Le total est la somme de la ligne : saisissez les montants des éléments. Rien n'a été changé.",
   'refusal.MX_AMOUNT_APART': "Dans ce mode, saisissez les montants à part des autres colonnes : rien n'a été changé.",
   'refusal.MX_AMOUNT_DATE': "Une date n'est pas un montant. Rien n'a été changé.",
@@ -426,4 +433,4 @@ const fr: Record<string, string> = {
   'refusal.MX_DATE_ORDER': "{record} : {startLabel} ({start}) ne peut pas être après {endLabel} ({end}). Rien n'a été changé.",
 };
 
-export const MATRIX_TEXTS: { en: Record<string, string>; fr: Record<string, string> } = { en, fr };
+export const MATRIX_TEXTS: { en: Record<string, string>; fr: Record<string, string> } = { en: { ...en, ...BATCH_TEXTS_EN, ...CLEAR_TEXTS_EN }, fr: { ...fr, ...BATCH_TEXTS_FR, ...CLEAR_TEXTS_FR } };

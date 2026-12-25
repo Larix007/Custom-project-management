@@ -8,7 +8,7 @@ import { defaultLeadOf, itemsOfLine, linesUnder, statusContext, typeName, type L
 import { isClosed } from '../../domain/work/status';
 import { clean, isBlank, textOf } from '../../domain/util/text';
 import type { PlanningServices } from '../planning/context';
-import { runPlan } from '../planning/plan';
+import { applyAnchorDate, previewAnchorDate } from '../planning/anchor-date';
 import { contextOf } from '../work/context';
 import { massLeadTime, type MassLeadOutcome } from '../work/mass';
 import { predecessorsOf } from '../work/queries';
@@ -54,49 +54,46 @@ export function leadRows(services: DateServices, projectId: string): LeadRow[] {
   return groupLeadTimes(entries);
 }
 
-export interface ProjectDates { id: string; activities: string; start: string; rows: LeadRow[]; anchor: string }
+export interface ProjectDates {
+  id: string; activities: string; start: string; rows: LeadRow[]; anchor: string;
+  /** The types a start date can be set on: those of the open items, and the anchor of the pack even when its step is completed (R-SCH-108: its date is kept). */
+  anchors: { value: string; label: string }[];
+}
 
 /** The line of a project on the page: its open items, its start date, the anchor proposed. */
 export function projectDates(services: DateServices, projectId: string, options: DateOptions = {}): ProjectDates {
   const rows = leadRows(services, projectId);
   const count = rows.reduce((sum, row) => sum + row.count, 0);
   const dated = rows.reduce((sum, row) => sum + row.dated, 0);
-  return { id: projectId, activities: activitiesCell(count, dated), start: startCell(rows, options.anchor), rows, anchor: proposedAnchor(rows, options.anchor) };
+  const anchors = rows.map((row) => ({ value: row.code, label: row.name }));
+  const ctx = contextOf(services);
+  const packAnchor = options.anchor && ctx?.options.types ? ctx.reader.table(ctx.options.types.entity).get(options.anchor) : undefined;
+  if (ctx && packAnchor && !anchors.some((choice) => choice.value === packAnchor.id)) anchors.push({ value: packAnchor.id, label: typeName(ctx, packAnchor) });
+  return { id: projectId, activities: activitiesCell(count, dated), start: startCell(rows, options.anchor), rows, anchor: proposedAnchor(rows, options.anchor), anchors };
 }
 
 /** "Edit lead time…": the open items of these types, in this project only; blank = back to the default of the type. */
-export function setLeadTimes(services: DateServices, projectId: string, typeIds: readonly string[], leadTime: number | null): Result<MassLeadOutcome> {
-  return massLeadTime(services, { projectId, typeIds, leadTime });
+export function setLeadTimes(services: DateServices, projectId: string, typeIds: readonly string[], leadTime: number | null, label?: string): Result<MassLeadOutcome> {
+  return massLeadTime(services, { projectId, typeIds, leadTime, label });
 }
 
 export interface StartOutcome { dated: number; calculated: number }
 
 /**
- * "Set a start date…": the open items of the anchor type receive the date,
- * then the project is calculated from it — ONE gesture, undone as one.
+ * "Set a start date…" run at once, for a caller that asked its own question (R-SCH-108): the open
+ * items of the anchor type receive the date — or the project starts from its completed step, whose
+ * date is kept — then the project is calculated from it: ONE gesture, undone as one.
  */
 export function setStartDate(services: DateServices, input: { projectId: string; anchorId: string; date: string }, label = 'Set a start date'): Result<StartOutcome> {
   const ctx = contextOf(services);
   const fields = ctx?.options.item.fields;
   if (!ctx || !fields?.type) return refused({ code: 'GUIDE_NO_DATES', message: 'This workspace has no dated items.' });
   const anchor = clean(input.anchorId).toUpperCase();
-  const targets = openItems(ctx, input.projectId).filter(({ item }) => clean(item[fields.type!]).toUpperCase() === anchor);
-  if (targets.length === 0) return refused({ code: 'GUIDE_NO_ANCHOR', message: 'The project has no open item of this type.' });
+  const known = ctx.options.types ? ctx.reader.table(ctx.options.types.entity).all().some((type) => type.id.toUpperCase() === anchor) : false;
+  if (!known) return refused({ code: 'GUIDE_NO_ANCHOR', message: 'The project has no open item of this type.' });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return refused({ code: 'GUIDE_BAD_DATE', message: 'Type a date.' });
-  const gesture = { label, command: 'guide.startDate' };
-  return services.store.group(gesture, () => {
-    const written = services.store.tryTx(gesture, (w) => {
-      let count = 0;
-      for (const { item } of targets) {
-        if (textOf(item[fields.end]) === input.date) continue;
-        w.update(ctx.options.item.entity, item.id, { [fields.end]: input.date });
-        count += 1;
-      }
-      return count;
-    });
-    if (!written.ok) return written;
-    const planned = runPlan(services, { scope: 'project', mode: 'selected', projectId: input.projectId, anchorId: targets[0]!.item[fields.type!] as string });
-    // A project with nothing to calculate keeps the date it was given: the calculation refusing is not a failure of the gesture.
-    return ok({ dated: written.value, calculated: planned.ok ? planned.value.written : 0 });
-  });
+  const preview = previewAnchorDate(services, input);
+  if (!preview.ok) return preview;
+  const applied = applyAnchorDate(services, preview.value, label);
+  return applied.ok ? ok({ dated: applied.value.dated, calculated: applied.value.calculated }) : applied;
 }

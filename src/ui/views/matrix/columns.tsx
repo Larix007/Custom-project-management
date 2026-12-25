@@ -8,7 +8,7 @@ import type { MatrixModel, MatrixRow, TypeColumn } from '../../../application/ma
 import type { Shown } from '../../../domain/matrix/cells';
 import { cellState, lookOf } from '../../../domain/matrix/formats';
 import { matrixRefusal } from '../../../domain/matrix/messages';
-import type { FixedColumn, MatrixWords, StateKey } from '../../../domain/matrix/options';
+import type { MatrixWords, StateKey } from '../../../domain/matrix/options';
 import type { FieldDef, FieldKind } from '../../../domain/model/schema';
 import { editText, formatValue, readField } from '../../../domain/records';
 import { listChoices, refChoices } from '../../kit/form';
@@ -70,12 +70,14 @@ export function matrixColumns(app: App, model: MatrixModel, words: MatrixWords):
     // The field the column shows: of the owning entity, or of the sourcing line of its role.
     const field = column.entity ? fieldOf(column.entity, column.field) : column.role ? fieldOf(work.options.sourcing?.entity, column.role.field) : undefined;
     const pick = column.role?.pick === true;
+    // R-SMX-31: a field looked up on the first line of a role reads as that field does (an amount as an amount, never its cents).
+    const derivedField = column.derived?.name === 'roleField' ? fieldOf(work.options.sourcing?.entity, String(column.derived.field ?? '')) : undefined;
     const kind: FieldKind = column.derived || pick ? 'text' : field?.kind ?? 'text';
     targets.set(id, (rowId) => ({ kind: 'fixed', rowId, code: column.code }));
     const grid: GridColumn<MatrixRow> = {
       id, title: column.header, kind, width: column.width ?? 130, band: family?.caption ?? family?.label, bandColor: family?.color ?? options.defaultColor,
       value: (row) => fixedValue(model, column, row, words),
-      text: (row) => show(column.derived ? undefined : field, fixedValue(model, column, row, words)),
+      text: (row) => show(column.derived ? derivedField : field, fixedValue(model, column, row, words)),
       editText: (row) => {
         const value = fixedValue(model, column, row, words);
         return !field || column.derived || pick || field.kind === 'list' || field.kind === 'ref' ? show(field, value) : editText(field, value, { kinds });

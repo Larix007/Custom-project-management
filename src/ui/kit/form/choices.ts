@@ -22,6 +22,13 @@ export function listChoices(lists: Pick<ListService, 'offered' | 'label'>, listI
   return choices;
 }
 
+/** C-SCH-60: what is said of a record held that is no longer offered; a pack words it per entity (`kit.heldNote.<entity>`: "(not in the parts list)"). */
+export function heldNoteOf(t: (key: string) => string, entity: string | undefined): string {
+  const key = `kit.heldNote.${entity ?? ''}`;
+  const worded = entity ? t(key) : key;
+  return worded === key ? t('kit.heldNote') : worded;
+}
+
 /** The records a reference may hold, plus the one held when it is no longer among them. */
 export function refChoices(options: readonly RefOption[], held: unknown, heldLabel: (id: string) => string, heldNote?: string): Choice[] {
   const choices: Choice[] = options.map((option) => ({ value: option.id, label: option.label, note: option.keys?.[0] }));

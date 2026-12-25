@@ -3,7 +3,6 @@
 // part, what closes what. The engine names no entity, no field and no status:
 // everything below comes from the pack and can be changed in the application
 // (the options are merged with the overrides of the workspace).
-import type { ConfigPack } from '../model/pack';
 import type { LevelDef } from '../model/schema';
 import type { EventOptions, MilestoneOptions, PeopleOptions, SourcingOptions, StageOptions, TemplateOptions } from './options-parts';
 
@@ -92,6 +91,8 @@ export interface WorkOptions {
   cascades: CascadeOptions;
   /** Ceiling of a lead time in the calculations, in days (C-SCH-09). */
   maxLeadTime: number;
+  /** R-SCH-87: a new item takes the default lead time of its type, COPIED; false (the default): it stays empty and follows its type, live. */
+  newItemCopiesLead: boolean;
   /** An item whose end is at most this many days away is "soon". */
   soonDays: number;
   /** Key of the setting that replaces today's date when it holds one (tests, demonstrations). */
@@ -129,6 +130,7 @@ export function readWorkOptions(raw: unknown): WorkOptions | undefined {
     onePerTypePerLine: given.onePerTypePerLine === true,
     cascades: { ...CASCADES, ...(given.cascades ?? {}) },
     maxLeadTime: typeof given.maxLeadTime === 'number' && given.maxLeadTime >= 0 ? given.maxLeadTime : MAX_LEAD_TIME_DAYS,
+    newItemCopiesLead: given.newItemCopiesLead === true,
     soonDays: typeof given.soonDays === 'number' && given.soonDays >= 0 ? given.soonDays : 7,
     todaySetting: given.todaySetting || undefined,
     maxComments: typeof given.maxComments === 'number' && given.maxComments > 0 ? given.maxComments : 30000,
@@ -144,11 +146,6 @@ export function readWorkOptions(raw: unknown): WorkOptions | undefined {
     stages: given.stages,
     events: given.events ? { ...given.events, maxDescription: given.events.maxDescription ?? 30000 } : undefined,
   };
-}
-
-/** The work options of a pack, if it has work items. */
-export function workOptionsOf(pack: Pick<ConfigPack, 'features'>): WorkOptions | undefined {
-  return readWorkOptions(pack.features[WORK_FEATURE]);
 }
 
 /** True when sub-items live in the entity of the items themselves (recursive breakdown). */

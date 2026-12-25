@@ -73,6 +73,15 @@ try {
   await page.click(testId('guide-back'));
   await page.click(testId('guide-choice-MANUAL'));
   await page.waitForFunction((id) => document.querySelector(id)?.checked === true, testId('guide-choice-MANUAL'));
+  // Two answers given one after the other: one note with "Undo", not a pile of them, and it stands beside the guide.
+  await page.waitForSelector(`${testId('toast')} .toast__action`);
+  const notes = await page.evaluate(([note, guide]) => {
+    const panel = document.querySelector(guide).getBoundingClientRect();
+    const all = [...document.querySelectorAll(note)].map((node) => node.getBoundingClientRect());
+    return { count: all.length, over: all.some((box) => box.left < panel.right && panel.left < box.right && box.top < panel.bottom && panel.top < box.bottom) };
+  }, [testId('toast'), testId('guide-window')]);
+  if (notes.count !== 1) throw new Error(`answering the guide twice shows ${notes.count} notes, not one`);
+  if (notes.over) throw new Error('the note of an answer covers the guide');
 
   step = 'tracker: Step 1, a project added from the guide';
   await next('Step 1 — Projects');
@@ -148,6 +157,12 @@ try {
   await go('#/referentials/stage');
   await page.click(`${testId('referential-list')} ${testId('records-add')}`);
   await page.fill('#form-stage-name', 'Ramp-up');
+  // R-CFG-27: a stage without a colour is refused (Ref_Stages.StagesProblems: "the colour must read #RRGGBB"): the form stays open and says so.
+  await page.click(testId('form-submit'));
+  await page.waitForSelector(`${testId('drawer')} [aria-invalid="true"], ${testId('drawer')} .field__error`);
+  const colour = page.locator('#form-stage-color');
+  if ((await colour.getAttribute('type')) === 'color') await colour.evaluate((input) => { input.value = '#445566'; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); });
+  else await colour.fill('#445566');
   await page.click(testId('form-submit'));
   await page.waitForSelector(testId('drawer'), { state: 'detached' });
   await expectText(testId('referential-list'), 'Ramp-up');
@@ -213,6 +228,22 @@ try {
   await go('#/referentials');
   await page.waitForSelector(testId('referentials-page'));
   await page.waitForSelector(testId('ref-nav-person'));
+
+  step = 'generic: CONFIGURATION-GAPS a value list is created in Configuration > Lists, takes a value, is undone with Ctrl+Z';
+  await go('#/configuration/lists');
+  await page.waitForSelector(testId('config-lists'));
+  await page.fill(testId('list-create-name'), 'Niveau de risque');
+  await page.click(testId('list-create'));
+  await page.waitForSelector(`${testId('list-values')}[data-list="CL_NIVEAU_DE_RISQUE"]`);
+  await page.waitForSelector(testId('list-custom'));
+  await page.fill(testId('list-new'), 'Faible');
+  await page.click(testId('list-add'));
+  await page.waitForSelector(`${testId('list-value')}[data-value="Faible"]`);
+  await page.click(testId('list-remove'));
+  await page.waitForSelector(`${testId('list-values')}[data-list="CL_NIVEAU_DE_RISQUE"]`, { state: 'detached' });
+  await page.click(testId('undo'));
+  await go('#/configuration/lists/CL_NIVEAU_DE_RISQUE');
+  await page.waitForSelector(`${testId('list-value')}[data-value="Faible"]`);
   await context.close();
 
   if (problems.length > 0) throw new Error(problems.join('\n'));

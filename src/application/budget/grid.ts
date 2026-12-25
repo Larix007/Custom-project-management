@@ -7,7 +7,7 @@ import { needsReason } from '../../domain/budget/actuals';
 import { buildColumns, columnHeader, outsideColumns, rowAmounts, tooManyColumns, type ColumnWords, type PeriodColumn, type RowAmounts } from '../../domain/budget/columns';
 import { conflictProblem, type LedgerEntry } from '../../domain/budget/entries';
 import { ADJUSTMENT_LEAF, ADJUSTMENTS_LINE } from '../../domain/budget/options';
-import { monthLabel, monthState } from '../../domain/budget/periods';
+import { monthState } from '../../domain/budget/periods';
 import { buildRows, scenarioTotals, type TreeEntry, type TreeRow } from '../../domain/budget/tree';
 import type { MonthKey } from '../../domain/util/dates';
 import { convertCents } from '../../domain/util/decimal';
@@ -15,9 +15,9 @@ import type { Cents } from '../../domain/util/money';
 import { textOf } from '../../domain/util/text';
 import { lineOf } from '../../domain/work/model';
 import { adjustmentEntries, placedEntry } from './adjustments';
-import { budgetContext, periodContext, type BudgetContext, type BudgetServices } from './context';
+import { budgetContext, monthText, periodContext, type BudgetContext, type BudgetServices } from './context';
 import { displayCurrency } from './currencies';
-import { projectForecast } from './forecast';
+import { forecastEntries, projectForecast } from './forecast';
 import { dimensionEntity, dimensionLabel, natureOf, projectEntries } from './ledger';
 
 export interface GridQuery {
@@ -143,7 +143,10 @@ export function budgetGrid(services: BudgetServices, query: GridQuery): BudgetGr
   }
   const shown = new Set(query.scenarios);
   // R-BUD-47, R-BUD-53: the totals typed count: their adjustments are entries of the grid, each on its own line.
-  const all: LedgerEntry[] = [...projectEntries(ctx, query.project).map((entry) => placedEntry(ctx, entry)), ...(forecast?.entries ?? []), ...adjustmentEntries(ctx, query.project)];
+  // Those of the computed scenario come with the forecast of the project (one reading for every reader).
+  const all: LedgerEntry[] = [
+    ...projectEntries(ctx, query.project).map((entry) => placedEntry(ctx, entry)), ...forecastEntries(forecast), ...adjustmentEntries(ctx, query.project, { except: 'computed' }),
+  ];
   const entries: GridEntry[] = [];
   for (const entry of all) {
     if (!shown.has(entry.scenario)) continue;
@@ -201,7 +204,7 @@ export function budgetGrid(services: BudgetServices, query: GridQuery): BudgetGr
   const several = query.scenarios.length > 1;
   grid.rows = rows.map((row) => ({ ...row, label: rowLabel(services, ctx, row, several), amounts: row.role === 'total' ? shownAsZero(rowAmounts(row.entries, columns)) : rowAmounts(row.entries, columns), totals: scenarioTotals(row.entries, query.scenarios) }));
   grid.columns = [...columns, ...outsideColumns(grid.rows.map((row) => row.amounts))];
-  grid.headers = grid.columns.map((column) => columnHeader(column, (month) => monthLabel(month), words));
+  grid.headers = grid.columns.map((column) => columnHeader(column, (month) => monthText(services, month), words));
   return grid;
 }
 

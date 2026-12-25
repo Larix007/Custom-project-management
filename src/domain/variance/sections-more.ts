@@ -4,7 +4,6 @@
 import { formatDecimal } from '../util/decimal';
 import { flaggedCount, legendRule } from './alerts';
 import { costIndex, costVariance, scheduleIndex, scheduleVariance, toCompleteIndex, type EarnedLevel } from './earned';
-import { noTotals } from './entries';
 import type { SectionId, VarianceOptions } from './options';
 import { isOverInvoiced, orderStatus, orderTotals, remaining, type Commitment } from './orders';
 import type { Report, ReportCell, ReportRow, ReportSection } from './report';
@@ -137,12 +136,5 @@ export function buildReport(data: ReportData, options: VarianceOptions, words: W
   }
   return { title: data.title, info: infoParts(data, options, words), sections };
 }
-
-/** A report with nothing in it: the frame every reader gets before a project holds an amount. */
-export const emptyData = (title: string, project: { id: string; label: string }, currency: string, currentMonth: ReportData['currentMonth']): ReportData => ({
-  title, project, currency, hasVersions: false, version: 0, showTotal: false, totals: noTotals(), lines: [], indicators: [], cancelledActuals: 0,
-  hasOrders: false, commitments: null, changes: { originalVersion: 0, originalBudget: null, referenceVersion: 0, referenceApplied: false, revisions: 0 },
-  earned: null, enteredProgress: false, months: [], undated: null, limits: { amount: 0, percent: 0n }, currentMonth, events: new Map(), noRate: '',
-});
 
 export { hasBaseline };

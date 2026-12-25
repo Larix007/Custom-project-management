@@ -9,7 +9,7 @@ import { clean } from '../util/text';
 import type { AdjNode, OffTarget } from './group';
 import type { Say } from './messages';
 import { isAdjustmentCategory, isAllScope, isTotalLine, same, type AdjEntry, type AdjustRules } from './model';
-import { allScopeRecord, baseTotal, difference, isOffTarget, monthRecords, offTargets, pushedOff, recordOf, removes, scopeTotal, type AdjRecord } from './total';
+import { baseTotal, difference, isOffTarget, monthRecords, offTargets, pushedOff, recordOf, removes, scopeTotal, type AdjRecord } from './total';
 
 export interface TextKit {
   say: Say;
@@ -123,9 +123,6 @@ export function totalNotes(kit: TextKit, rules: AdjustRules, entries: readonly A
   }
   return notes;
 }
-
-/** True when the month holds an adjustment typed under every type. */
-export const hasAllScope = (rules: AdjustRules, records: readonly AdjRecord[], month: MonthKey): boolean => allScopeRecord(rules, records, month) !== undefined;
 
 // ---- Tiers 2 and 3 -------------------------------------------------------
 

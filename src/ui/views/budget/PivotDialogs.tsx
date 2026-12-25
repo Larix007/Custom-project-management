@@ -3,7 +3,7 @@
 // adds up (R-BUD-46: each line opens its source record).
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import type { CellList } from '../../../application/budget/pivot-cell';
+import type { CellLine, CellList } from '../../../application/budget/pivot-cell';
 import { formatCents } from '../../../domain/util/money';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
@@ -35,18 +35,25 @@ export function ReasonDialog({ prompt, onAnswer }: { prompt: string; onAnswer(re
   );
 }
 
-/** `onDetails` makes the list read-only (R-BUD-92): its button shows the details of the line instead of opening a record. */
-export function CellListDialog({ list, title, onOpen, onDetails, onClose }: { list: CellList; title: string; onOpen(target: { entity: string; id: string }): void; onDetails?: (entry: string) => void; onClose(): void }): JSX.Element {
+/**
+ * `onDetails` makes the list read-only (R-BUD-92): its button shows the details of the line instead of opening a record.
+ * `onOwned` opens the line of an adjustment in the window of the feature that owns it (R-BUD-46); it answers false when nothing opened.
+ */
+export function CellListDialog({ list, title, onOpen, onOwned, onDetails, onClose }: {
+  list: CellList; title: string; onOpen(target: { entity: string; id: string }): void; onOwned?: (line: CellLine) => boolean; onDetails?: (entry: string) => void; onClose(): void;
+}): JSX.Element {
   const app = useApp();
   const formats = app.formats();
   const [selected, setSelected] = useState(list.lines.length > 0 ? 0 : -1);
   const line = list.lines[selected];
-  const open = (): void => {
-    if (!line) return void app.notifier.note(app.t(onDetails ? 'budget.pivot.entries.selectOne' : 'budget.pivot.list.selectOne'), { level: 'warning' });
-    if (onDetails) return onDetails(line.entry);
-    if (!line.open) return void app.notifier.note(app.t('budget.pivot.list.noRecord'), { level: 'warning' });
-    onOpen(line.open);
+  const openLine = (held: CellLine | undefined): void => {
+    if (!held) return void app.notifier.note(app.t(onDetails ? 'budget.pivot.entries.selectOne' : 'budget.pivot.list.selectOne'), { level: 'warning' });
+    if (onDetails) return onDetails(held.entry);
+    if (held.owned && onOwned?.(held)) return;
+    if (!held.open) return void app.notifier.note(app.t('budget.pivot.list.noRecord'), { level: 'warning' });
+    onOpen(held.open);
   };
+  const open = (): void => openLine(line);
   return (
     <Dialog
       title={title} onClose={onClose} wide testId="pivot-list"
@@ -64,8 +71,9 @@ export function CellListDialog({ list, title, onOpen, onDetails, onClose }: { li
               {list.lines.map((held, index) => (
                 <tr
                   key={index} class={index === selected ? 'pivot-list__row pivot-list__row--on' : 'pivot-list__row'} aria-selected={index === selected} tabIndex={0} data-testid="pivot-list-line"
-                  onClick={() => setSelected(index)} onDblClick={() => { setSelected(index); if (onDetails) onDetails(held.entry); else if (held.open) onOpen(held.open); }}
-                  onKeyDown={(event) => { if (event.key !== 'Enter') return; if (onDetails) onDetails(held.entry); else if (held.open) onOpen(held.open); }}
+                  onClick={() => setSelected(index)} onDblClick={() => { setSelected(index); openLine(held); }}
+                  data-owned={held.owned ? 'true' : undefined}
+                  onKeyDown={(event) => { if (event.key === 'Enter') openLine(held); }}
                 >
                   {held.values.map((value, at) => <td key={at}>{value}</td>)}
                   <td>{held.month}</td>

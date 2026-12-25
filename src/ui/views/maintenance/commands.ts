@@ -4,6 +4,7 @@
 // a view or of all (F-APP-08, F-APP-17), put delivered records back, forget a
 // setting, open the log, "About", the developer tools and the keyboard sheet.
 import type { Command, Ctx } from '../../../application/commands';
+import { plural } from '../../../application/i18n/i18n';
 import { checkWorkspace, recomputeDerived, rebuildWorkspace, restoreDelivered } from '../../../application/maintenance';
 import { noticeFor } from '../../../domain/maintenance';
 import type { App } from '../../shell/app-model';
@@ -12,6 +13,9 @@ import { upkeepOf } from '../../shell/upkeep';
 import { panelOf } from './panel-state';
 import { rebuildTexts, verifyTexts } from './texts';
 
+/** "1 problem", "3 notes": a line of the log, kept in English as the log is. */
+const counted = (count: number, noun: string): string => `${count} ${plural(count, noun, `${noun}s`)}`;
+
 /** Runs the verification and returns what the window shows. */
 export function verifyNow(app: App): ReturnType<typeof checkWorkspace> {
   const upkeep = upkeepOf(app);
@@ -19,7 +23,7 @@ export function verifyNow(app: App): ReturnType<typeof checkWorkspace> {
   const bounds = (upkeep.feature as { verify?: Parameters<typeof checkWorkspace>[1]['bounds'] } | undefined)?.verify;
   const outcome = checkWorkspace(app.ws, { engineSchema: upkeep.engineSchema, texts: verifyTexts(app.t), bounds });
   end();
-  upkeep.log.write(`Verify: ${outcome.result.problems.length} problem(s), ${outcome.result.notes.length} note(s)`, outcome.result.problems.length > 0 ? 'WARN' : 'INFO', 'verify');
+  upkeep.log.write(`Verify: ${counted(outcome.result.problems.length, 'problem')}, ${counted(outcome.result.notes.length, 'note')}`, outcome.result.problems.length > 0 ? 'WARN' : 'INFO', 'verify');
   return outcome;
 }
 

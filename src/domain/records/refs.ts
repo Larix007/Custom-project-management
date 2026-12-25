@@ -88,6 +88,32 @@ export function pickerLabel(reader: Reader, def: EntityDef, rec: Rec): string {
   return label === '' ? recordTitle(def, rec, reader) : label;
 }
 
+/** How far the name of a deleted record follows the records it names (a task, its activity). */
+const DELETED_LABEL_DEPTH = 2;
+
+/**
+ * R-DAT-39, R-APP-56: how a deleted record is named in the list of what can come back and in the sentence of its
+ * return. The pack gives the form with `options.deletedLabel` of the entity: "{projectNumber} / {partNumber}" (a PN
+ * Level: "P1 / 123"), "'{title}' of {activity}" (a task: the record a token points to is named the same way).
+ * Without it, as the lists of choices name it. A part left empty leaves no dangling separator; never a technical
+ * identifier while the record holds something readable.
+ */
+export function deletedLabel(reader: Reader, def: EntityDef, rec: Rec, depth = 0): string {
+  const form = def.options?.deletedLabel;
+  if (typeof form !== 'string' || form === '') return pickerLabel(reader, def, rec);
+  const text = form.replace(/\{(\w+)\}/g, (_all, token: string) => {
+    const field = def.fields.find((candidate) => candidate.key === token);
+    const value = effective(reader, undefined, def.key, rec, token);
+    const target = field?.kind === 'ref' && field.ref !== undefined ? reader.entityDef(field.ref) : undefined;
+    const pointed = target && typeof value === 'string' && value !== '' ? reader.table(target.key).get(value) : undefined;
+    if (target && pointed) return depth < DELETED_LABEL_DEPTH ? deletedLabel(reader, target, pointed, depth + 1) : recordTitle(target, pointed, reader);
+    return target ? '' : textOf(value);
+  });
+  // "P1 /  - Gate A" reads "P1 - Gate A"; "'X' of " reads "'X'".
+  const label = text.replace(/\s+\/\s+(?=-\s|$)/g, ' ').replace(/^\s*[-/]\s+|\s+(-|\/|of)\s*$/g, '').replace(/\s{2,}/g, ' ').trim();
+  return label === '' ? pickerLabel(reader, def, rec) : label;
+}
+
 function optionOf(reader: Reader, def: EntityDef, rec: Rec): RefOption {
   const keys = [rec.id, ...(def.businessKey ?? []).map((key) => textOf(rec[key]))].filter((key) => key.length > 0);
   return { id: rec.id, label: pickerLabel(reader, def, rec), keys };

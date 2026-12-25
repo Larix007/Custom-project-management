@@ -91,6 +91,7 @@ export const BUDGET_MESSAGES = {
   BUD_PO_NUMBER_TAKEN: "The purchase order '{number}' already exists.",
   BUD_PO_PROJECT_LOCKED: 'The project of an order with lines cannot change: its lines cover {lines} of project {project}. Delete the lines first.',
   BUD_PO_LINE_REQUIRED: 'Choose the {line} the line covers.',
+  BUD_PO_LINE_NO_AMOUNT: 'Enter the amount of the line (0 when it is not known yet).',
   BUD_PO_LINE_NEGATIVE: 'The amount of a purchase order line cannot be negative ({label}).',
   BUD_PO_LINE_TWICE: '{label} is already in this purchase order: edit its line instead.',
   BUD_PO_LINE_OTHER_PROJECT: "'{label}' is not in project {project}: a purchase order only covers {lines} of its own project.",

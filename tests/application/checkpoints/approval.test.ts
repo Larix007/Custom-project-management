@@ -90,4 +90,37 @@ describe('approval gates (generic checkpoints, kind "approval")', () => {
     expect(decideGate(f.ws, { gateId: gate.id, decision: 'conditions', comment: 'ok' }, 'Décider').ok).toBe(true);
     expect(start().ok).toBe(true);
   });
+
+  it('GATE-APPROVAL-BYPASS the status written from a grid, a paste or an import takes the same rule as the decision: no approval while a criterion or an approver is open', async () => {
+    const { writeCells } = await import('../../../src/application/records/cell-edits');
+    const { updateRecord } = await import('../../../src/application/records/actions');
+    const { createI18n, refusalText } = await import('../../../src/application/i18n/i18n');
+    const { CHECKPOINT_TEXTS } = await import('../../../src/application/checkpoints/texts');
+    const french = createI18n({ locale: 'fr', extra: CHECKPOINT_TEXTS });
+    // A pasted cell (the use case of the grid), the form, a raw write: all refused, nothing written.
+    const pasted = writeCells(f.ws.store, 'gate', [{ id: gate.id, field: 'status', value: 'APPROVED' }], { label: 'Coller' });
+    expect(pasted.ok && pasted.value.written).toBe(0);
+    expect(pasted.ok && pasted.value.refusals.map((refused) => refused.refusal.code)).toEqual(['GATE_CRITERIA_OPEN']);
+    const form = updateRecord(f.ws.store, 'gate', gate.id, { status: 'APPROVED' });
+    expect(!form.ok && form.refusal).toMatchObject({ code: 'GATE_CRITERIA_OPEN', field: 'status', params: { count: 2 } });
+    expect(!form.ok && refusalText(french, form.refusal)).toBe('2 critère(s) ne sont pas atteints : atteignez-les, ou approuvez sous conditions.');
+    expect(get('gate', gate.id).status).not.toBe('APPROVED');
+    // The criteria met, the approver still pending: refused for the approver.
+    tx((w) => criteria.forEach((criterion) => w.update('gateCriterion', criterion.id, { met: true })));
+    const waiting = f.ws.store.tryTx({ label: 'Import' }, (w) => void w.update('gate', gate.id, { status: 'APPROVED' }));
+    expect(!waiting.ok && waiting.refusal.code).toBe('GATE_APPROVERS_OPEN');
+    // A status that asks nothing is written as before; everything met, the approval typed in the grid goes through, and is undone.
+    expect(updateRecord(f.ws.store, 'gate', gate.id, { status: 'IN_REVIEW' }).ok).toBe(true);
+    tx((w) => w.update('gateApprover', approver.id, { decision: 'APPROVED' }));
+    const done = writeCells(f.ws.store, 'gate', [{ id: gate.id, field: 'status', value: 'APPROVED' }], { label: 'Coller' });
+    expect(done.ok && done.value.written).toBe(1);
+    expect(get('gate', gate.id).status).toBe('APPROVED');
+    // Approved already: another field of the gate is edited freely, even once a criterion is reopened.
+    tx((w) => w.update('gateCriterion', criteria[0]!.id, { met: false }));
+    expect(updateRecord(f.ws.store, 'gate', gate.id, { name: 'Gate 1 bis' }).ok).toBe(true);
+    // A new gate created approved without its criteria met is refused too; an archive brings one back as stored.
+    const fresh = f.ws.store.tryTx({ label: 'Coller' }, (w) => { const made = w.insert('gate', { project: f.project.id, name: 'Gate 2', status: 'APPROVED' }); w.insert('gateCriterion', { gate: made.id, label: 'Ouvert' }); });
+    expect(!fresh.ok && fresh.refusal.code).toBe('GATE_CRITERIA_OPEN');
+    expect(f.ws.store.tryTx({ label: 'Archive', asStored: true }, (w) => { const made = w.insert('gate', { project: f.project.id, name: 'Gate 3', status: 'APPROVED' }); w.insert('gateCriterion', { gate: made.id, label: 'Ouvert' }); }).ok).toBe(true);
+  });
 });

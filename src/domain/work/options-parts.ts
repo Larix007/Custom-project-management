@@ -11,6 +11,8 @@ export interface PeopleOptions {
     fields: { code?: string; scope?: string };
     /** The scope value that accepts every level (also what an empty scope reads). */
     anyScope: string;
+    /** R-SCH-47: what the refusal of a scope adds when a place named is deleted; `{line}` is the level lost. Default: "must first be restored". */
+    restoreHint?: string;
   };
   assignments?: {
     entity: string;
@@ -37,7 +39,8 @@ export interface SourcingOptions {
   suppliers?: { entity: string; fields: { number: string; name?: string; status?: string }; inactive?: string };
   quotes?: {
     entity: string;
-    fields: { supplier?: string; number?: string; receivedOn?: string; expiresOn?: string; currency?: string };
+    /** `line`: the line of the project the quote was given for: a sourcing line designates a quote of ITS line only. */
+    fields: { supplier?: string; line?: string; number?: string; receivedOn?: string; expiresOn?: string; currency?: string };
     /** The amounts of a line compared with those of its quote. */
     compare: { line: string; quote: string }[];
   };

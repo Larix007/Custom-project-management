@@ -7,10 +7,10 @@
 // that takes nothing says why (R-BUD-69).
 import type { JSX } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { budgetContext } from '../../../application/budget/context';
+import { monthText } from '../../../application/budget/context';
 import { corrections, correctionText } from '../../../application/budget/corrections';
 import { deleteLine, lineEntries, type EntryAnswers } from '../../../application/budget/entries';
-import { cellExtension, openedInExtension, typedInExtensions } from '../../../application/budget/extensions';
+import { cellExtension, entryOpenedInExtension, openedInExtension, typedInExtensions } from '../../../application/budget/extensions';
 import { cellList, cellOpening, rowRecord, type CellList } from '../../../application/budget/pivot-cell';
 import { entryDetails, entryList } from '../../../application/budget/pivot-entries';
 import { editReport, gestureLabel, planCellEdits, reasonPrompt, writeCellEdits, type EditAnswers, type EditPlan, type EditResult } from '../../../application/budget/pivot-edit';
@@ -18,7 +18,6 @@ import { buildPivot, cellName, lockText, pivotDefaults, type PivotModel, type Pi
 import { filterLines, pivotNotice } from '../../../application/budget/pivot-summary';
 import { csvOptionsFor } from '../../../application/tables/csv';
 import { exportTable } from '../../../application/tables/export';
-import { monthLabel } from '../../../domain/budget/periods';
 import { barRows, type PivotAction } from '../../../domain/budget/pivot-menu';
 import { shiftPeriod, toggled, writePivotState, type PivotOptions, type PivotState } from '../../../domain/budget/pivot-state';
 import { cutSummary } from '../../../domain/budget/pivot-text';
@@ -146,9 +145,9 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
   const removeLine = async (row: PivotRow): Promise<void> => {
     if (!row.dims || !row.scenario) return;
     const probe = { scenario: row.scenario, dims: row.dims };
-    const title = t('budget.entry.deleteLine');
+    const title = t('budget.pivot.deleteLine.title');
     const count = lineEntries(ctx, projectId, probe).length;
-    if (!(await notifier.confirm(t('budget.pivot.deleteLine.question', { line: cellName(model, row, null), count }), { title, destructive: true, yes: title, no: t('kit.cancel') }))) return;
+    if (!(await notifier.confirm(t('budget.pivot.deleteLine.question', { line: cellName(model, row, null), count }), { title, destructive: true, yes: t('budget.entry.deleteLine'), no: t('kit.cancel') }))) return;
     const answers: EntryAnswers = {};
     for (;;) {
       const outcome = deleteLine(services, projectId, probe, { label: title, command: 'budget.deleteLine' }, answers);
@@ -228,7 +227,7 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
         ) : null}
         <span class="pivot__period">
           <Button size="sm" onClick={() => slide(-12)} aria-label={t('budget.pivot.period.back')} title={t('budget.pivot.period.back')} data-testid="pivot-period-back">‹</Button>
-          <Button size="sm" onClick={() => setState({ ...state, from: null, to: null })} title={t('budget.pivot.period.reset')} data-testid="pivot-period">{t('budget.pivot.summary.periodValue', { from: monthLabel(period.from), to: monthLabel(period.to) })}</Button>
+          <Button size="sm" onClick={() => setState({ ...state, from: null, to: null })} title={t('budget.pivot.period.reset')} data-testid="pivot-period">{t('budget.pivot.summary.periodValue', { from: monthText(app.ws, period.from), to: monthText(app.ws, period.to) })}</Button>
           <Button size="sm" onClick={() => slide(12)} aria-label={t('budget.pivot.period.forward')} title={t('budget.pivot.period.forward')} data-testid="pivot-period-forward">›</Button>
         </span>
         <Button size="sm" onClick={() => setOpen({ kind: 'filters' })} data-testid="pivot-filters-open">{t('budget.pivot.menu.filters')}</Button>
@@ -285,6 +284,7 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
       {open?.kind === 'list' ? (
         <CellListDialog
           list={open.list} title={t(open.entries ? 'budget.pivot.entries.title' : 'budget.pivot.list.title')} onClose={() => setOpen(null)} onOpen={(target) => { setOpen(null); openRecord(target); }}
+          onOwned={(line) => { const opened = !!line.owned && entryOpenedInExtension(services, model, line.owned); if (opened) setOpen(null); return opened; }}
           onDetails={open.entries ? (entry) => void notifier.report(t('budget.pivot.entries.detailsTitle'), entryDetails(services, model, entry)) : undefined}
         />
       ) : null}

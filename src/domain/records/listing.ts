@@ -41,6 +41,48 @@ export function selfParentField(def: EntityDef): string | undefined {
   return links.find((link) => link.entity === def.key)?.field;
 }
 
+/**
+ * R-CFG-31: the order a list shows its rows in. An entity may name a chain of references in
+ * `options.rankBy` (the type of an item, then the stage of that type): its rows are shown by the rank
+ * the record at the end of the chain has in its own list, then in their own order; a row whose chain
+ * ends nowhere comes last. Without the option: the manual order alone.
+ */
+export function displayOrder<T extends Rec>(reader: Reader, def: EntityDef, recs: readonly T[]): T[] {
+  const own = orderBySort(recs, sortFieldOf(def)?.key);
+  const path = Array.isArray(def.options?.rankBy) ? (def.options.rankBy as unknown[]).filter((key): key is string => typeof key === 'string') : [];
+  if (path.length === 0) return own;
+  const ranks = new Map<string, Map<string, number>>();
+  const ranksOf = (entity: string): Map<string, number> => {
+    let found = ranks.get(entity);
+    if (!found) {
+      const target = reader.entityDef(entity);
+      const listed = target ? orderBySort(reader.table(entity).all().filter((rec) => !reader.isHidden(entity, rec.id)), sortFieldOf(target)?.key) : [];
+      found = new Map(listed.map((rec, index) => [rec.id, index + 1]));
+      ranks.set(entity, found);
+    }
+    return found;
+  };
+  const rankOf = (rec: Rec): number => {
+    let current: Rec | undefined = rec;
+    let currentDef: EntityDef | undefined = def;
+    let entity = def.key;
+    for (const key of path) {
+      const field: FieldDef | undefined = currentDef?.fields.find((candidate) => candidate.key === key);
+      const id: unknown = current?.[key];
+      if (!field?.ref || typeof id !== 'string' || id === '') return Number.POSITIVE_INFINITY;
+      entity = field.ref;
+      currentDef = reader.entityDef(entity);
+      current = reader.table(entity).get(id);
+      if (!current) return Number.POSITIVE_INFINITY;
+    }
+    return ranksOf(entity).get(current!.id) ?? Number.POSITIVE_INFINITY;
+  };
+  const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
+  return own.map((rec, index) => ({ rec, index, rank: rankOf(rec) }))
+    .sort((a, b) => compare(a.rank, b.rank) || a.index - b.index)
+    .map((item) => item.rec);
+}
+
 /** Stable numeric order, records without an order last (R-CFG-21). */
 export function orderBySort<T extends Rec>(recs: readonly T[], sortField: string | undefined): T[] {
   if (!sortField) return recs.slice();

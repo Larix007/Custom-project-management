@@ -5,7 +5,8 @@ import type { Extra } from '../fields';
 import { levelFieldsLayout } from '../features/level-fields';
 import { CUSTOM, LEGACY, PROJECT_ARCHIVE, table } from './shared';
 
-const ECE: Extra = { ...CUSTOM, group: 'ece', help: 'Written by the ECE import; empty = nothing imported.' };
+// R-SCH-115: the ECE information of a PN Level is written by the ECE import alone; the form and the grid show it read only.
+const ECE: Extra = { ...CUSTOM, readOnly: true, group: 'ece', help: 'Written by the ECE import; empty = nothing imported.' };
 
 /**
  * R-DAT-97: the supplier facade. Fourteen read-only columns copied from the
@@ -28,7 +29,8 @@ const base: EntityDef = {
   key: 'transition',
   label: 'PN Level',
   labelPlural: 'PN Levels',
-  ...table('tb_transition', 'Transitions', 'uuid', 'Transition ID', { naturalKey: 'PROJECT|PART' }),
+  // R-DAT-39, R-APP-56 (Dom_Deleted.NamingLevel): a deleted PN Level is named "P1 / 123", never by its identifier.
+  ...table('tb_transition', 'Transitions', 'uuid', 'Transition ID', { naturalKey: 'PROJECT|PART', deletedLabel: '{projectNumber} / {partNumber}' }),
   uniques: [{ name: 'project and part', fields: ['project', 'part'], scope: 'live' }],
   parent: { entity: 'project', field: 'project' },
   titleField: 'partNumber',

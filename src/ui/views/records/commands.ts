@@ -3,11 +3,14 @@
 // toolbar, the context menu, the row actions and the palette all run these.
 import type { Command, Ctx } from '../../../application/commands';
 import type { Rec, Refusal } from '../../../domain/model/records';
+import type { ListWindowSpec } from '../../../domain/config/form-windows';
 import type { EntityDef } from '../../../domain/model/schema';
-import { cascadeText, childPreset, containerField, deleteQuestion, editTargetProblem, nounOf, isActiveRecord, listPolicy, recordTitle, selfParentField, type MassReport } from '../../../domain/records';
+import { cascadeText, childPreset, containerField, wordedDeleteQuestion, editTargetProblem, nounOf, isActiveRecord, listPolicy, selfParentField, type MassReport } from '../../../domain/records';
 import { deletionWarningsFor } from '../../../application/plugins/plugins';
 import { deleteRecords, moveRecord, setRecordsActive } from '../../../application/records/actions';
 import type { App } from '../../shell/app-model';
+import { formsFeature, recordName } from './window';
+import { drawerTabs, windowTab } from './window-state';
 
 interface Target {
   def: EntityDef;
@@ -42,12 +45,45 @@ export function recordCommands(app: App): Command[] {
   const reason = (refusal: Refusal): string => app.say(refusal);
   const none = (): string => t('records.noList');
   const some = (target: Target | undefined): true | string =>
-    !target ? none() : target.ids.length > 0 ? true : t('records.selectSome', { item: target.def.label.toLowerCase() });
+    !target ? none() : target.ids.length > 0 ? true : t('records.selectSome', { item: nounOf(target.def.label) });
   const one = (target: Target | undefined): true | string => {
     if (!target) return none();
     const problem = editTargetProblem(target.def, target.ids);
-    return problem ? t('records.selectOne', { item: target.def.label.toLowerCase() }) : true;
+    return problem ? t('records.selectOne', { item: nounOf(target.def.label) }) : true;
   };
+
+  /** The record a list window is opened on: named by the caller, selected, the parent of the row selected, or the project shown. */
+  const windowParent = (spec: ListWindowSpec, ctx: Ctx): { entity: string; id?: string } | undefined => {
+    const entity = store.entityDef(spec.entity)?.fields.find((field) => field.key === spec.parentField)?.ref;
+    if (!entity) return undefined;
+    const line = ctx.args?.line as { entity?: string; id?: string } | undefined;
+    const picked = ctx.args?.entity === entity && Array.isArray(ctx.args.ids) ? (ctx.args.ids as string[]) : ctx.selection?.entity === entity ? ctx.selection.ids : undefined;
+    if (picked) return { entity, id: picked.length === 1 ? picked[0] : undefined };
+    if (ctx.selection?.entity === spec.entity && ctx.selection.ids.length === 1) {
+      const parent = store.table(spec.entity).get(ctx.selection.ids[0]!)?.[spec.parentField];
+      return { entity, id: typeof parent === 'string' ? parent : undefined };
+    }
+    if (line?.entity === entity && typeof line.id === 'string') return { entity, id: line.id };
+    return { entity, id: entity === app.projectEntity ? ctx.project ?? app.currentProject() : undefined };
+  };
+  // F-SCH-16, F-SCH-26, F-SCH-30: one command per list window of the pack, opened on the record it lists the content of.
+  const windowCommands = (formsFeature(app).windows ?? []).map((spec): Command => ({
+    id: `window.${spec.id}`, label: () => spec.command ?? t('records.window.open', { title: spec.label ?? spec.id }), writes: false, group: 'records',
+    enabled: (ctx) => {
+      const parent = windowParent(spec, ctx);
+      return parent?.id ? true : spec.messages?.needsParent ?? t('records.window.needsParent', { item: nounOf(parent ? store.entityDef(parent.entity)?.label ?? '' : '') });
+    },
+    run(ctx) {
+      const parent = windowParent(spec, ctx);
+      if (!parent?.id) return;
+      if (!store.table(parent.entity).get(parent.id) || store.isHidden(parent.entity, parent.id)) {
+        notifier.note(spec.messages?.parentGone ?? t('records.window.gone'), { level: 'warning' });
+        return;
+      }
+      drawerTabs.want({ entity: parent.entity, id: parent.id, tab: windowTab(spec.id) });
+      app.openRecord(parent.entity, parent.id);
+    },
+  }));
 
   /** A mass gesture that went through partly says what was left as it was (R-CFG-22). */
   const report = (result: MassReport, verb: 'changed' | 'deleted'): void => {
@@ -62,6 +98,7 @@ export function recordCommands(app: App): Command[] {
   const undoAction = { label: t('shell.undo'), run: () => void app.run('core.undo') };
 
   return [
+    ...windowCommands,
     {
       id: 'record.add', label: (ctx) => { const def = targetOf(app, ctx)?.def; return def ? app.newLabel(def) : t('common.add'); }, writes: true, group: 'records',
       enabled: (ctx) => (targetOf(app, ctx) ? true : none()),
@@ -118,17 +155,16 @@ export function recordCommands(app: App): Command[] {
         const cascade = cascadeText(impact, def.key, ids.length, store.schema());
         const params = {
           item: nounOf(def.label), items: nounOf(def.labelPlural), count: ids.length, cascade,
-          title: first ? recordTitle(def, first, app.ws.store) : '', key: first ? (def.businessKey ?? []).map((field) => String(first[field] ?? '')).join(' ') : '',
+          title: first ? recordName(app, def, first) : '', key: first ? (def.businessKey ?? []).map((field) => String(first[field] ?? '')).join(' ') : '',
         };
-        const own = (key: string): string | undefined => { const worded = t(`${key}.${def.key}`, params); return worded === `${key}.${def.key}` ? undefined : worded; };
-        const question = deleteQuestion({
-          ask: ids.length === 1 && first ? own('records.deleteOne') ?? t('records.deleteOne', params) : t('records.deleteMany', params),
-          withCascade: own('records.deleteWith') ?? t('records.deleteWith', params),
-          alone: own('records.deleteAlone'),
-          after: own(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood') ?? t(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood'),
-          spaced: own('records.deleteWith') !== undefined,
+        const own = (sentence: string): string | undefined => { const key = `records.${sentence}.${def.key}`; const worded = t(key, params); return worded === key ? undefined : worded; };
+        const one = ids.length === 1 && first !== undefined;
+        const question = wordedDeleteQuestion(own, {
+          ask: one ? t('records.deleteOne', params) : t('records.deleteMany', params),
+          withCascade: t('records.deleteWith', params),
+          after: t(policy.restorable ? 'records.deleteRestorable' : 'records.deleteForGood'),
           // What the features have to say of what these records carry (R-SCH-62: the budget of a work item).
-        }, cascade, deletionWarningsFor(app.plugins, app, def.key, ids));
+        }, { one, restorable: policy.restorable, cascade, warnings: deletionWarningsFor(app.plugins, app, def.key, ids) });
         const yes = await notifier.confirm(question, { title: t('records.delete'), destructive: true, yes: t('records.delete'), no: t('kit.cancel') });
         if (!yes) return;
         const result = deleteRecords(store, def.key, ids, app.gesture('delete', def));

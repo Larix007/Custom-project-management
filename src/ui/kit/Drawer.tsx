@@ -21,6 +21,13 @@ export interface DrawerProps {
   /** Extra buttons in the header, before previous / next. */
   actions?: ComponentChildren;
   wide?: boolean;
+  /**
+   * Docked: on a window wide enough the page narrows beside the drawer instead of going under it
+   * (its tabs and its last columns stay in reach while the drawer is read).
+   */
+  dock?: boolean;
+  /** Opened over a dialog: the drawer stands in front of it. */
+  front?: boolean;
   testId?: string;
 }
 
@@ -30,7 +37,7 @@ export function Drawer(props: DrawerProps): JSX.Element {
   closeRef.current = props.onClose;
   useEffect(() => pushLayer(() => closeRef.current()), []);
   return createPortal(
-    <aside class={`drawer${props.wide ? ' drawer--wide' : ''}`} role="complementary" aria-label={props.title} data-testid={props.testId ?? 'drawer'}>
+    <aside class={`drawer${props.wide ? ' drawer--wide' : ''}${props.dock ? ' drawer--dock' : ''}${props.front ? ' drawer--front' : ''}`} role="complementary" aria-label={props.title} data-testid={props.testId ?? 'drawer'}>
       <header class="drawer__header">
         <div class="drawer__titles">
           {props.eyebrow ? <div class="drawer__eyebrow">{props.eyebrow}</div> : null}

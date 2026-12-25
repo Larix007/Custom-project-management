@@ -9,25 +9,17 @@
 // zoom are measured. Then a Tracker workspace: its chart in its own words.
 // Run after a build: npm run build && node tools/smoke-gantt.mjs.
 // SMOKE_SHOT=<file.png> keeps a screenshot of the page when a step fails.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { trackerGantt } from './smoke-gantt-tracker.mjs';
+import { builtApp, testId } from './smoke-kit.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const file = resolve(root, 'dist/jalons.html');
-if (!existsSync(file)) {
-  console.error('smoke-gantt: dist/jalons.html is missing. Run "npm run build" first.');
-  process.exit(1);
-}
-const url = pathToFileURL(file).href;
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { url, chromium } = builtApp('smoke-gantt');
 
 const VOLUME = 5000;
 // Ceilings of the measures, wide enough for a loaded machine; the usual figures are printed.
 const LIMITS = { show: 6000, frame: 50, zoom: 1500 };
-const testId = (id) => `[data-testid="${id}"]`;
 const VIEW = testId('gantt-view');
 const BODY = testId('gantt-body');
 const TIME = testId('gantt-timeline');
@@ -389,88 +381,7 @@ try {
     + `time axis ${horizontal.median.toFixed(1)} / ${horizontal.p95.toFixed(1)} ms; zoom ${Math.round(zoomTime)} ms`;
   await page.context().close();
 
-  // ------------------------------------------------------------------ Tracker pack
-  step = 'a Tracker workspace: a project, a PN Level and two dated activities typed in the Schedule';
-  page = await open('en-US');
-  await page.click(testId('first-run-tracker'));
-  await page.waitForSelector(testId('projects-page'));
-  await page.click(testId('empty-new-project'));
-  await page.fill('#form-project-number', 'P-100');
-  await page.fill('#form-project-name', 'Alpha');
-  await page.click(testId('form-submit'));
-  await page.waitForSelector(testId('project-page'));
-  const tracker = await page.evaluate(() => location.hash.split('/').slice(0, 3).join('/'));
-  await page.evaluate(() => { location.hash = '#/settings/records/part'; });
-  await page.waitForSelector(testId('records-add'));
-  // What is typed as soon as the form shows stays: the form never starts again from its defaults once it is drawn.
-  const typedAtOnce = await page.evaluate(async (add) => {
-    document.querySelector(add).click();
-    await new Promise((done) => setTimeout(done, 0));
-    const field = document.querySelector('#form-part-number');
-    if (!field) return null;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '0332417130');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((done) => setTimeout(done, 300));
-    return document.querySelector('#form-part-number')?.value ?? null;
-  }, testId('records-add'));
-  if (typedAtOnce === null) await page.fill('#form-part-number', '0332417130');
-  else check(typedAtOnce === '0332417130', `the Part Number typed as the form showed was lost: the field holds "${typedAtOnce}"`);
-  await page.fill('#form-part-description', 'Bracket');
-  await page.click(testId('form-submit'));
-  await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);
-  await page.evaluate((hash) => { location.hash = hash; }, `${tracker}/pnSchedule`);
-  await page.click(testId('matrix-add-line'));
-  await page.waitForSelector(testId('form-transition'));
-  await page.click('#form-transition-part');
-  await page.click('[role="option"]:has-text("0332417130")');
-  await page.click(testId('form-submit'));
-  await page.waitForSelector(testId('form-transition'), { state: 'detached' });
-  const soon = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
-  for (const [column, date] of [['t:LAUNCH_LINK_CR', soon], ['t:LAUNCH_5012_APPROVAL', '2031-03-14']]) {
-    const cell = `${testId('grid-matrix-line')} tbody td[data-r="0"][data-column="${column}"]`;
-    await page.click(cell);
-    await page.keyboard.type(date);
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(([selector, wanted]) => (document.querySelector(selector)?.textContent ?? '').includes(wanted), [cell, date]);
-  }
-  await saved();
-
-  step = 'the Gantt Chart of the Tracker: its rows, its bars and its exact wording';
-  await openGantt('Gantt Chart');
-  await expectText(testId('gantt-info'), 'Scope: P-100 - Alpha | Weekly | Closed activities hidden | 2 activities | As of ');
-  await expectText(testId('gantt-legend'), 'Red overdue, yellow within 14 days, blue completed, grey cancelled,');
-  await expectText(testId('gantt-legend'), 'red line today');
-  await expectText(`${testId('gantt-grid')} thead`, 'Item');
-  check((await count(`${testId('gantt-grid')} tr.gantt__row--root`)) === 1, 'the project has no row');
-  check((await count(`${testId('gantt-grid')} tr.gantt__row--line`)) === 1, 'the part has no row');
-  check((await count(`${testId('gantt-grid')} tr.gantt__row--item`)) === 2, 'the two activities have no row');
-  await expectText(`${testId('gantt-grid')} tr.gantt__row--root`, 'P-100 - Alpha');
-  await expectText(`${testId('gantt-grid')} tr.gantt__row--line`, '0332417130');
-  // The activity due within 14 days is drawn in the "near" yellow of the Tracker.
-  const near = await page.evaluate((body) => [...document.querySelectorAll(`${body} [data-part="bar"]`)].map((bar) => (bar.getAttribute('fill') ?? '').toLowerCase()), BODY);
-  check(near.includes('#ffffcc'), `no bar in the "near" colour of the Tracker (fills: ${near.join(', ')})`);
-
-  step = 'Gantt Settings... of the Tracker: its captions, saved in ONE gesture that Undo takes back';
-  await command('Gantt Settings', 'gantt.settings');
-  await page.waitForSelector(testId('gantt-settings'));
-  await expectText(testId('gantt-settings'), 'Time scale');
-  await expectText(testId('gantt-settings'), 'Task rows');
-  await expectText(testId('gantt-settings'), 'Milestones');
-  await page.check(testId('gantt-settings-closed'));
-  await page.check(testId('gantt-level-markers'));
-  await page.click(testId('gantt-settings-ok'));
-  await page.waitForSelector(testId('gantt-settings'), { state: 'detached' });
-  await expectText(testId('gantt-info'), 'Closed activities shown');
-  await expectText(testId('gantt-legend'), "Milestone (its state's colour; orange border: required missing)");
-  await saved();
-
-  step = 'Baseline... without any version: the message of the Tracker';
-  await command('Baseline...', 'gantt.baseline');
-  await page.waitForSelector(testId('gantt-baseline'));
-  await expectText(testId('gantt-baseline'), 'P-100');
-  await page.keyboard.press('Escape');
-  await page.waitForSelector(testId('gantt-baseline'), { state: 'detached' });
-  await page.context().close();
+  await trackerGantt({ open, saved, expectText, check, command, count, openGantt, step: (name) => { step = name; }, front: (next) => { page = next; } });
 
   if (problems.length > 0) throw new Error(problems.join('\n'));
   console.log(`smoke-gantt: ok (rows, bars, links, gates and today line; zoom, tooltip, keyboard and drag with preview and Undo, link by dragging, drawer, settings, scope, table, SVG, PNG and print; Tracker rows, colours and wording). ${measures}.`);

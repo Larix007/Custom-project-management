@@ -11,8 +11,14 @@ export const MATRIX_MESSAGES = {
   MX_NO_OWNER: 'This row has no record that holds {column}: nothing was changed.',
   MX_NO_ROLE_RECORD: 'This row has no such record yet, so {column} cannot be typed: nothing was changed.',
   MX_ROLE_NOT_EMPTIED: '{column} cannot be emptied here.',
+  MX_ROLE_NEEDS_PICK: 'This row has no {role} record yet: choose it first, then type {column}. Nothing was changed.',
   MX_PICK_UNKNOWN: "{column}: nothing is recorded as '{value}'. Nothing was changed.",
   MX_PICK_AMBIGUOUS: "'{value}' designates several records ({matches}): type their number in {other} instead.",
+  // R-SMX-52: a closed list is never emptied; R-SMX-54: a text that names a record of another list.
+  MX_BLANK_REQUIRED: '{column} cannot be empty (accepted: {accepted}). Nothing was changed.',
+  MX_NAMES_UNKNOWN: "{column}: nothing is recorded under '{value}'. Nothing was changed.",
+  // R-SMX-64: a blank written over a closed state keeps the record and what it holds.
+  MX_BLANK_ON_STATE: 'A blank written on a cell showing a state ({states}) changes nothing. To delete the {record}, select that cell alone and press Delete.',
   MX_CONFLICT: "The same record {record} receives several values for {column} in one gesture ({values}): it keeps its value. Nothing was changed.",
   MX_ENTRY_INVALID: 'Enter either a valid status or a date (yyyy-mm-dd or dd-mm-yyyy). Nothing was changed.',
   MX_NO_ITEM_YET: 'This cell has no item yet: nothing was changed. Type a date or a status to create it.',
@@ -22,6 +28,7 @@ export const MATRIX_MESSAGES = {
   MX_SUB_NO_AMOUNT: 'A sub-item has no amount: its cells stay empty in this mode. Nothing was changed.',
   MX_SUB_NO_ITEM: "This row has no '{type}' item, so its sub-item '{title}' cannot be created: nothing was changed.",
   MX_SUB_CLOSED: 'The sub-item shown in this cell is closed: nothing was changed.',
+  MX_SUB_DEADLINE_INVALID: 'This cell shows the deadline of a sub-item: enter a date (yyyy-mm-dd or dd-mm-yyyy), or a status. Nothing was changed.',
   MX_TOTAL: 'The total is the sum of the row: type the amounts of the items. Nothing was changed.',
   MX_AMOUNT_APART: 'In this mode, type the amounts apart from the other columns: nothing was changed.',
   MX_AMOUNT_DATE: 'A date is not an amount. Nothing was changed.',
@@ -45,6 +52,10 @@ export const MATRIX_MESSAGES = {
   MX_MASS_GONE: '{label}: this record no longer exists. Nothing was changed.',
   MX_COLOR: "The colour must read #RRGGBB, got '{value}'.",
   MX_STAGE_UNKNOWN: 'This stage no longer exists.',
+  // R-SCH-126: the amount the items of a batch share.
+  MX_BATCH_NOT_NUMBER: '{field} must be numeric.',
+  MX_BATCH_NEGATIVE: '{field} cannot be negative.',
+  MX_BATCH_CURRENCIES: 'The selected lines are in {codes}: one amount cannot be in all of them. Leave it blank, or add the items of each currency separately.',
   MX_DATE_ORDER: '{record}: {startLabel} ({start}) cannot be after {endLabel} ({end}). Nothing was changed.',
 } as const;
 

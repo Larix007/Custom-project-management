@@ -63,7 +63,7 @@ export function textCell(closed: Closed, text: unknown, words: MatrixWords): Sho
 }
 
 /** R-SMX-20: the marker typed back is an empty text; a text is trimmed. */
-export function textFromCell(typed: unknown, words: MatrixWords): string {
+export function textFromCell(typed: unknown, words: Pick<MatrixWords, 'noText'>): string {
   const text = clean(typed);
   return text.toLowerCase() === words.noText.toLowerCase() ? '' : text;
 }

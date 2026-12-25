@@ -30,6 +30,11 @@ export interface FormLayoutOptions {
   hidden?: readonly string[];
   /** Fields shown locked whatever the mode. */
   locked?: readonly string[];
+  /**
+   * Fields the engine computes that this form takes all the same (a start date derived from the end and the lead
+   * time, typed in the form to compute the others): shown as entries; the host reads them, the form never writes them.
+   */
+  unlocked?: readonly string[];
   /** Keys of the fields in the order wanted (a layout of the workspace or of the user); the others follow in the order of the entity. */
   order?: readonly string[];
   /** Group of a field, by key ("" for none), over the one the entity gives. */
@@ -42,14 +47,15 @@ export function isLockedOnEdit(field: FieldDef): boolean {
 }
 
 /** True when the form never shows the field. */
-function isLeftOut(field: FieldDef, mode: FormMode, hidden: ReadonlySet<string>): boolean {
+function isLeftOut(field: FieldDef, mode: FormMode, hidden: ReadonlySet<string>, unlocked: ReadonlySet<string> = new Set()): boolean {
   if (hidden.has(field.key) || field.kind === 'json' || field.options?.hidden === true) return true;
-  // A value owned by the engine has nothing to show before the record exists.
-  return mode === 'create' && isSystemManaged(field);
+  // A value owned by the engine has nothing to show before the record exists, unless the form takes it.
+  return mode === 'create' && isSystemManaged(field) && !unlocked.has(field.key);
 }
 
-export function isFieldLocked(field: FieldDef, mode: FormMode, locked: ReadonlySet<string> = new Set()): boolean {
-  if (mode === 'view' || locked.has(field.key) || isSystemManaged(field)) return true;
+export function isFieldLocked(field: FieldDef, mode: FormMode, locked: ReadonlySet<string> = new Set(), unlocked: ReadonlySet<string> = new Set()): boolean {
+  if (mode === 'view' || locked.has(field.key)) return true;
+  if (isSystemManaged(field)) return !unlocked.has(field.key);
   return mode === 'edit' && isLockedOnEdit(field);
 }
 
@@ -57,20 +63,21 @@ export function isFieldLocked(field: FieldDef, mode: FormMode, locked: ReadonlyS
 export function formGroups(def: EntityDef, mode: FormMode, options: FormLayoutOptions = {}): FormGroup[] {
   const hidden = new Set(options.hidden ?? []);
   const locked = new Set(options.locked ?? []);
+  const unlocked = new Set(options.unlocked ?? []);
   const groups: FormGroup[] = [];
   const rank = new Map((options.order ?? []).map((key, index) => [key, index]));
   const after = rank.size;
   const ordered = rank.size === 0 ? def.fields
     : def.fields.map((field, index) => ({ field, at: rank.get(field.key) ?? after + index })).sort((a, b) => a.at - b.at).map((item) => item.field);
   for (const field of ordered) {
-    if (isLeftOut(field, mode, hidden)) continue;
+    if (isLeftOut(field, mode, hidden, unlocked)) continue;
     const key = options.groups?.[field.key] ?? field.group ?? '';
     let group = groups.find((candidate) => candidate.key === key);
     if (!group) {
       group = { key, fields: [] };
       groups.push(group);
     }
-    group.fields.push({ field, locked: isFieldLocked(field, mode, locked) });
+    group.fields.push({ field, locked: isFieldLocked(field, mode, locked, unlocked) });
   }
   return groups;
 }
@@ -78,7 +85,7 @@ export function formGroups(def: EntityDef, mode: FormMode, options: FormLayoutOp
 /** The keys of the fields the user cannot write in this form. */
 export function lockedKeys(def: EntityDef, mode: FormMode, options: FormLayoutOptions = {}): string[] {
   const locked = new Set(options.locked ?? []);
-  return def.fields.filter((field) => isFieldLocked(field, mode, locked)).map((field) => field.key);
+  return def.fields.filter((field) => isFieldLocked(field, mode, locked, new Set(options.unlocked ?? []))).map((field) => field.key);
 }
 
 function entryOf(field: FieldDef, value: unknown, kinds: EntryContext['kinds']): unknown {

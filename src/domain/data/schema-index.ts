@@ -5,7 +5,7 @@ import type {
 } from '../model/schema';
 import type { Rec } from '../model/records';
 import { matches } from '../util/conditions';
-import { normalizeWith } from '../util/text';
+import { normalizeWith, sameNumber } from '../util/text';
 import { isEmptyValue } from './values';
 
 export interface UniqueRule extends UniqueConstraint {
@@ -125,6 +125,14 @@ export function keyOfFields(info: EntityInfo | undefined, fields: readonly strin
   return fields
     .map((name) => normalizeWith(values[name], defaultNormalize(info?.fields.get(name))))
     .join(KEY_SEPARATOR);
+}
+
+/**
+ * True when two records hold the same values under these fields for good: the key of a `number` field brings
+ * together the numbers that MAY be the same, `sameNumber` decides ("007" is not "0007": neither lost its zeros to the other).
+ */
+export function sameKeyValues(info: EntityInfo | undefined, fields: readonly string[], a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return fields.every((name) => defaultNormalize(info?.fields.get(name)) !== 'number' || sameNumber(a[name], b[name]));
 }
 
 /** The key of a record under a uniqueness rule; null when the rule does not apply to it. */

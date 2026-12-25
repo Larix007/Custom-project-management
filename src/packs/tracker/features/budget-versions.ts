@@ -12,6 +12,9 @@ export const versionLabels: Record<string, string> = {
   'versions.VER_REPORT_CANCELLED': 'Actuals of cancelled activities, included: {amount} on {count} activity(ies) (spent: the Variance counts them in the EAC).',
   'versions.VER_REPORT_BLANK': 'Baseline v{version} opened as a blank draft: no line yet.\n\nThe Budget shows the ALL view: type the amounts on the BASELINE rows, month by month (one level per month, as the actuals), or paste them. Apply Revision approves the draft; the versions already approved do not change.',
   'versions.VER_ORIGIN_FORECAST': 'The forecast of today',
+  // F-APP-04 (Set_Demo.CreateDemo): the lines of the report of the Demo Workbook.
+  'versions.VER_DEMO_DRAFTS': 'Baseline drafts taken from the forecast: {count} (Budget > Baseline > Apply Revision approves them).',
+  'versions.VER_DEMO_REFUSED': 'Baseline refused: {reasons}',
   'versions.VER_START_HINT': 'Budget > Baseline > Start Revision opens a draft, blank or a copy of the forecast of today: its amounts are typed in the BASELINE rows of the Budget, then Apply Revision approves it.',
   'versions.VER_ADJUSTMENT_LINE': 'The ADJUSTMENT line of the baseline holds the adjustments of the forecast total taken by Update Draft from Forecast: it is not typed.\n\nType the amounts on the lines of the draft.',
   'versions.VER_MONTHLY': 'A baseline amount is typed month by month, in the cell of its month.\n\nA yearly column, Before, After and Not dated take nothing; paste a row of months to type several at once.',

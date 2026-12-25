@@ -8,7 +8,7 @@
 // month already holds, and whether an entry may leave its item (R-BUD-18).
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { budgetContext } from '../../../application/budget/context';
+import { budgetContext, monthText } from '../../../application/budget/context';
 import type { EntryAnswers, EntryStep, PlanOutcome } from '../../../application/budget/entries';
 import { dimensionEntity, dimensionLabel, natureOf, type StoredEntry } from '../../../application/budget/ledger';
 import { citedOrderWarning } from '../../../application/budget/order-report';
@@ -17,7 +17,6 @@ import { reasonPrompt } from '../../../application/budget/pivot-edit';
 import { entryChoices, entryText } from '../../../domain/budget/actuals';
 import { totalOf } from '../../../domain/budget/entries';
 import { budgetRefusal } from '../../../domain/budget/messages';
-import { monthLabel } from '../../../domain/budget/periods';
 import type { LedgerDimension } from '../../../domain/budget/options';
 import { isMonthKey, type MonthKey } from '../../../domain/util/dates';
 import { formatCents } from '../../../domain/util/money';
@@ -110,7 +109,7 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
     // R-BUD-16: a month that already holds an entry: add another beside it, or replace its amount (never for an entry that moves).
     if (natureOf(ctx, scenario) === 'actual' && amount.trim() !== '' && (!original || moving)) {
       const there = cellEntries(ctx, projectId, { scenario, dims, month: month as MonthKey }).filter((entry) => entry.id !== original?.id);
-      const params = { month: monthLabel(month as MonthKey), count: there.length, total: formatCents(totalOf(there), { group: ',' }), new: entryText(null, order, words).replace('(none) ', `${amount.trim()} `), entry: there[0] ? entryText(there[0].amount, there[0].order, words) : '' };
+      const params = { month: monthText(app.ws, month as MonthKey), count: there.length, total: formatCents(totalOf(there), { group: ',' }), new: entryText(null, order, words).replace('(none) ', `${amount.trim()} `), entry: there[0] ? entryText(there[0].amount, there[0].order, words) : '' };
       if (there.length > 0 && moving) {
         if (!(await app.notifier.confirm(app.t(there.length === 1 ? 'budget.held.movingOne' : 'budget.held.movingMany', params), { title: app.t('budget.held.title'), yes: app.t('kit.ok'), no: app.t('kit.cancel') }))) return;
         beside = true;
@@ -127,7 +126,7 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
   };
   const remove = async (): Promise<void> => {
     if (!original) return;
-    if (!(await app.notifier.confirm(app.t('budget.entry.deleteQuestion', { entry: entryText(original.amount, original.order, words), month: original.month ? monthLabel(original.month) : '' }), { title, destructive: true, yes: app.t('budget.entry.delete'), no: app.t('kit.cancel') }))) return;
+    if (!(await app.notifier.confirm(app.t('budget.entry.deleteQuestion', { entry: entryText(original.amount, original.order, words), month: original.month ? monthText(app.ws, original.month) : '' }), { title, destructive: true, yes: app.t('budget.entry.delete'), no: app.t('kit.cancel') }))) return;
     await run((answers) => deleteEntry(services, projectId, original, { label: app.t('budget.entry.deleteGesture'), command: 'budget.entry' }, answers));
   };
   const pickerChoices = entryChoices(held, held.map((entry) => entryComment(ctx, entry)), words);
@@ -144,7 +143,7 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
       <div class="stack">
         {held.length > 1 ? (
           <>
-            <p class="muted" data-testid="budget-entry-note">{app.t('budget.choice.note', { month: held[0]!.month ? monthLabel(held[0]!.month) : '', count: held.length, total: formatCents(totalOf(held), { group: ',' }) })}</p>
+            <p class="muted" data-testid="budget-entry-note">{app.t('budget.choice.note', { month: held[0]!.month ? monthText(app.ws, held[0]!.month) : '', count: held.length, total: formatCents(totalOf(held), { group: ',' }) })}</p>
             {field(app.t('budget.choice.caption'), (
               <select class="input" value={picked} onChange={(event) => pick(text(event))} data-testid="budget-entry-pick">
                 {held.map((entry, index) => <option key={entry.id} value={entry.id}>{pickerChoices[index]}</option>)}

@@ -82,7 +82,5 @@ export const refusedBanner = (n: number, nouns: BatchNouns = BATCH_NOUNS): strin
   ? `1 ${nouns.item[0]} is refused: fix it with Edit... or remove it, then Create.` : `${n} ${nouns.item[1]} are refused: fix them with Edit... or remove them, then Create.`);
 export const nothingText = (existing: number, rows: number, nouns: BatchNouns = BATCH_NOUNS): string =>
   (rows > 0 && existing === rows ? `Nothing to create: every ${nouns.item[0]} already exists.` : 'Nothing to create.');
-export const editedNote = (n: number, nouns: BatchNouns = BATCH_NOUNS): string => (n <= 0 ? '' : n === 1
-  ? `1 ${nouns.item[0]} edited in Review keeps its values; the values here apply to the others.` : `${n} ${nouns.item[1]} edited in Review keep their values; the values here apply to the others.`);
 
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

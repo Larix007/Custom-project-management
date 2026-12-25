@@ -5,7 +5,7 @@ import type { ReadOptions, Table } from '../../domain/model/reading';
 import type { RemoveOptions, UpdateOptions, Writer } from '../../application/ports/store';
 import type { EntityDef } from '../../domain/model/schema';
 import { nextDerivedId, nextSequenceId, uniqueUuid } from '../../domain/util/ids';
-import { makeUniqueCode, typeCodeFromName } from '../../domain/util/text';
+import { makeUniqueCode, textOf, typeCodeFromName } from '../../domain/util/text';
 import { checkRecord, restrictingReferrers } from '../../domain/data/constraints';
 import { logWrite, type Core, type LogEntry, type TxState } from './core';
 import { itemName, type EntityInfo } from '../../domain/data/schema-index';
@@ -98,6 +98,7 @@ export class TxWriter implements Writer {
       rec[key] = value;
     }
     logWrite(this.core, this.tx, entity, id, true);
+    table.forget(id);
     table.put(rec);
     return table.get(id) as T;
   }
@@ -147,7 +148,7 @@ export class TxWriter implements Writer {
       });
     }
     for (const rule of this.core.rulesFor(entity)) {
-      const refusal = rule.onRemove?.({ entity, def: info.def, rec: current, reader: this.core.reader });
+      const refusal = rule.onRemove?.({ entity, def: info.def, rec: current, reader: this.core.reader, purge: opts.purge === true });
       if (refusal) fail(refusal);
     }
     logWrite(this.core, this.tx, entity, id, true);
@@ -301,10 +302,13 @@ function finishEntries(core: Core, tx: TxState, entries: LogEntry[], finished: M
         draft[field] = value;
         dirty = true;
       };
-      for (const field of info.derivedFields) {
-        const derive = core.derivations.get(field.derived!);
-        if (derive) set(field.key, derive(draft, core.reader, info.def, field));
-      }
+      const derive = (): void => {
+        for (const field of info.derivedFields) {
+          const calculation = core.derivations.get(field.derived!);
+          if (calculation) set(field.key, calculation(draft, core.reader, info.def, field));
+        }
+      };
+      derive();
       for (const rule of core.rulesFor(entry.entity)) {
         const refusal = rule.onWrite?.({
           entity: entry.entity, def: info.def, before: entry.before, after: draft, reader: core.reader,
@@ -312,6 +316,9 @@ function finishEntries(core: Core, tx: TxState, entries: LogEntry[], finished: M
         });
         if (refusal) fail(refusal);
       }
+      // R-SCH-29, R-SCH-90: a rule may have changed what a derived field reads (a date reopened the
+      // record): the derived fields are those of the record as it is stored.
+      derive();
       if (dirty) table.put(draft);
       finished.set(key, table.get(entry.id)!);
       for (const rule of core.rulesFor(entry.entity)) {
@@ -353,8 +360,9 @@ function checkTx(core: Core, tx: TxState): void {
         fail({
           code: 'REFERENCED', entity: entry.entity, id: entry.id,
           message: `This ${itemName(info.def)} is still used by ${users.length} ` +
-            `${userInfo ? itemName(userInfo.def) : first.entity} record(s): it cannot be removed.`,
-          params: { count: users.length, by: first.entity },
+            `${userInfo ? itemName(userInfo.def) : first.entity} ${users.length === 1 ? 'record' : 'records'}: it cannot be removed.`,
+          // `variant`, `title`: a pack words the refusal by entity, naming the record (R-CFG-17: a template projects follow).
+          params: { count: users.length, by: first.entity, item: itemName(info.def), users: userInfo ? itemName(userInfo.def) : first.entity, variant: entry.entity, title: textOf(entry.before[info.def.titleField ?? info.def.businessKey?.[0] ?? 'id']) || entry.id },
         });
       }
     }

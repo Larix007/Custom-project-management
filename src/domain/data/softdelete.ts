@@ -1,11 +1,12 @@
 // Soft deletion: impact report, restore candidates and the ordered refusals
 // of a restoration (R-DAT-35..41, R-APP-53..56).
-import type { ImpactReport, Rec, Refusal, RestoreCandidate } from '../model/records';
+import type { ImpactReport, Rec, Refusal, RestoreCandidate, StayingRecord } from '../model/records';
 import { textOf } from '../util/text';
 import { livingTwin } from './constraints';
 import type { ConstraintHost, RuleHost } from './host';
 import { itemName, type EntityInfo } from './schema-index';
 import { isDeleted } from './deleted';
+import { effective } from './effective';
 import { isEmptyValue } from './values';
 
 /** How a record is named in a message: its title field, else its business key, else its id. */
@@ -58,6 +59,35 @@ function parentStates(host: ConstraintHost, info: EntityInfo, rec: Rec): { entit
   return states;
 }
 
+/**
+ * The deleted records a record NEEDS without being their child: a required reference to a table whose
+ * records are deleted softly (a line needs its part). A living record never names a deleted one, so
+ * the reference comes back first (R-DAT-41, Tracker Dat_Deleted.ParentProblem / CascadePartProblem).
+ */
+function deletedNeeds(host: ConstraintHost, info: EntityInfo, rec: Rec): { entity: string; item: string; title: string }[] {
+  const parentFields = new Set(info.parents.map((link) => link.field));
+  const found: { entity: string; item: string; title: string }[] = [];
+  for (const field of info.refFields) {
+    if (field.kind !== 'ref' || !field.required || !field.ref || parentFields.has(field.key)) continue;
+    const targetInfo = host.schema.info(field.ref);
+    const id = rec[field.key];
+    if (!targetInfo || targetInfo.def.removal !== 'soft' || typeof id !== 'string') continue;
+    const target = host.tableOf(field.ref)?.get(id);
+    if (target && isDeleted(target)) found.push({ entity: field.ref, item: itemName(targetInfo.def), title: titleOf(targetInfo, target) });
+  }
+  return found;
+}
+
+/** The texts and numbers of a record, by field (a value copied from a linked record included): what a message of a pack may name. */
+function plainValues(host: RuleHost, info: EntityInfo, rec: Rec): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const field of info.def.fields) {
+    const value = field.inherit ? effective(host.reader, undefined, info.def.key, rec, field.key) : rec[field.key];
+    if (typeof value === 'string' || typeof value === 'number') values[field.key] = value;
+  }
+  return values;
+}
+
 /** Deleted records whose parents are alive, the most recent deletion first (R-DAT-39, R-APP-53). */
 export function restoreCandidates(host: ConstraintHost): RestoreCandidate[] {
   const candidates: RestoreCandidate[] = [];
@@ -87,8 +117,13 @@ export function restoreCandidates(host: ConstraintHost): RestoreCandidate[] {
 export interface RestorePlan {
   /** Records coming back, by entity, parents first. */
   restoring: Map<string, Rec[]>;
+  /** Records deleted with the root that a rule leaves deleted, with what hangs under them (R-SCH-59). */
+  staying?: StayingRecord[];
   refusal?: Refusal;
 }
+
+/** Says whether a record deleted with its parent stays deleted when the parent comes back: the text that names it. */
+type Stays = (entity: string, rec: Rec) => string | undefined;
 
 function addTo(map: Map<string, Rec[]>, entity: string, rec: Rec): void {
   const list = map.get(entity);
@@ -97,12 +132,15 @@ function addTo(map: Map<string, Rec[]>, entity: string, rec: Rec): void {
 }
 
 /** The record and its descendants deleted under the SAME batch (R-DAT-40); what was deleted before stays deleted. */
-function collect(host: ConstraintHost, entity: string, rec: Rec, batch: unknown, into: Map<string, Rec[]>, seen: Set<string>): void {
+function collect(host: ConstraintHost, entity: string, rec: Rec, batch: unknown, into: Map<string, Rec[]>, seen: Set<string>, stays?: Stays, staying?: StayingRecord[]): void {
   const key = `${entity}\u0000${rec.id}`;
   if (seen.has(key)) return;
   seen.add(key);
   const info = host.schema.info(entity);
   if (!info) return;
+  // Never the record asked for (the first one collected): only what would come back with it.
+  const label = seen.size > 1 ? stays?.(entity, rec) : undefined;
+  if (label !== undefined) { staying?.push({ entity, id: rec.id, label }); return; }
   if (info.def.removal === 'soft') addTo(into, entity, rec);
   for (const link of info.children) {
     if (!link.cascade) continue;
@@ -111,9 +149,9 @@ function collect(host: ConstraintHost, entity: string, rec: Rec, batch: unknown,
     if (!childInfo || !childTable) continue;
     for (const child of childTable.find(link.field, rec.id, { includeDeleted: true })) {
       if (childInfo.def.removal === 'soft') {
-        if (isDeleted(child) && child._deletedBatch === batch) collect(host, link.entity, child, batch, into, seen);
+        if (isDeleted(child) && child._deletedBatch === batch) collect(host, link.entity, child, batch, into, seen, stays, staying);
       } else {
-        collect(host, link.entity, child, batch, into, seen);
+        collect(host, link.entity, child, batch, into, seen, stays, staying);
       }
     }
   }
@@ -141,10 +179,17 @@ function rootProblem(host: ConstraintHost, entity: string, info: EntityInfo, rec
       };
     }
   }
+  for (const need of deletedNeeds(host, info, rec)) {
+    return {
+      code: 'REFERENCE_DELETED', entity, id: rec.id,
+      message: `Its ${need.item} ${need.title} is deleted: restore the ${need.item} ${need.title} first.`,
+      params: { item, parentItem: need.item, parentTitle: need.title, variant: entity },
+    };
+  }
   return null;
 }
 
-function cascadeProblem(host: ConstraintHost, restoring: Map<string, Rec[]>, root: Rec): Refusal | null {
+function cascadeProblem(host: RuleHost, restoring: Map<string, Rec[]>, root: Rec): Refusal | null {
   const coming = new Set<string>();
   for (const [entity, recs] of restoring) for (const rec of recs) coming.add(`${entity}\u0000${rec.id}`);
   for (const [entity, recs] of restoring) {
@@ -163,6 +208,16 @@ function cascadeProblem(host: ConstraintHost, restoring: Map<string, Rec[]>, roo
           message: `The ${itemName(info.def)} ${titleOf(info, rec)} comes back with it, and its ${parentItem} ` +
             `${parentTitle} ${state}: restore the ${parentItem} ${parentTitle} first.`,
           params: { item: itemName(info.def), title: titleOf(info, rec), parentItem, parentTitle },
+        };
+      }
+      // What it needs without being its child (the part of a line) is deleted, and nothing brings it back here.
+      for (const need of deletedNeeds(host, info, rec)) {
+        return {
+          code: 'CASCADE_REFERENCE_DELETED', entity, id: rec.id,
+          message: `The ${itemName(info.def)} ${titleOf(info, rec)} comes back with it, and its ${need.item} ` +
+            `${need.title} is deleted: restore the ${need.item} ${need.title} first.`,
+          // The values of the record too: a pack names it its own way ("P1 / 123", R-DAT-41).
+          params: { ...plainValues(host, info, rec), item: itemName(info.def), title: titleOf(info, rec), parentItem: need.item, parentTitle: need.title, variant: entity },
         };
       }
     }
@@ -184,7 +239,8 @@ function twinProblem(host: ConstraintHost, restoring: Map<string, Rec[]>): Refus
         code: 'LIVE_TWIN', entity, id: rec.id,
         message: `The ${item} ${titleOf(info, rec)} cannot come back: a living ${item} already holds its place. ` +
           'Delete that one first, or keep it.',
-        params: { item, title: titleOf(info, rec), twin: found.twin.id, rule: found.rule.name },
+        // `variant`: a pack words the refusal by entity (R-DAT-41: "its activity already has a living task of that title").
+        params: { item, title: titleOf(info, rec), twin: found.twin.id, rule: found.rule.name, variant: entity },
       };
     }
   }
@@ -210,9 +266,19 @@ export function planRestore(host: RuleHost, entity: string, id: string): Restore
   }
   let refusal = rootProblem(host, entity, info, rec);
   if (refusal) return { restoring, refusal };
-  collect(host, entity, rec, rec._deletedBatch, restoring, new Set());
+  const staying: StayingRecord[] = [];
+  const stays: Stays = (childEntity, child) => {
+    const def = host.schema.info(childEntity)?.def;
+    if (!def) return undefined;
+    for (const rule of host.rulesFor(childEntity)) {
+      const label = rule.staysDeleted?.({ entity: childEntity, def, rec: child, reader: host.reader });
+      if (typeof label === 'string') return label;
+    }
+    return undefined;
+  };
+  collect(host, entity, rec, rec._deletedBatch, restoring, new Set(), stays, staying);
   refusal = cascadeProblem(host, restoring, rec) ?? twinProblem(host, restoring);
-  if (refusal) return { restoring, refusal };
+  if (refusal) return { restoring, staying, refusal };
   for (const [restoredEntity, recs] of restoring) {
     const restoredInfo = host.schema.info(restoredEntity)!;
     for (const restored of recs) {
@@ -220,11 +286,11 @@ export function planRestore(host: RuleHost, entity: string, id: string): Restore
         const problem = rule.onRestore?.({
           entity: restoredEntity, def: restoredInfo.def, rec: restored, reader: host.reader, restoring,
         });
-        if (problem) return { restoring, refusal: problem };
+        if (problem) return { restoring, staying, refusal: problem };
       }
     }
   }
-  return { restoring };
+  return { restoring, staying };
 }
 
 /** The roots of a deletion batch: its records whose parents were not deleted with them. */

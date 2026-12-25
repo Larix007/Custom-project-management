@@ -64,6 +64,3 @@ export function amountsByCurrencyText(amounts: readonly { currency: string; amou
   for (const item of amounts) totals.set(item.currency, (totals.get(item.currency) ?? 0) + item.amount);
   return [...totals].map(([currency, amount]) => `${money(amount)} ${currency}`.trim()).join(' + ');
 }
-
-export const orderGapText = (gap: OrderGap): string =>
-  `Purchase order ${gap.number}: its amount (${money(gap.amount)}) differs from the sum of its ${gap.lines} line(s) (${money(gap.total)}).`;

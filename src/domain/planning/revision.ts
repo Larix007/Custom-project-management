@@ -40,6 +40,39 @@ export function applyProblem(versions: readonly Version[]): PlanMessage | null {
   return draftNumber(versions) === 0 ? msg('RV_ALREADY_APPROVED') : null;
 }
 
+/** Who approves a draft, and under what reference and comments. */
+export interface Approval { approvedBy: string; reference?: string; comments?: string }
+
+/** The fields of a version the approval writes; a field the pack does not keep is not written. */
+export interface ApprovalFields { status: string; approvedBy?: string; appliedOn?: string; comments?: string; reference?: string; createdOn?: string }
+
+const held = (value: unknown): string => String(value ?? '').trim();
+
+/**
+ * F-PLN-20, R-PLN-36, R-BUD-80, R-BUD-83, C-BUD-35: what Apply Revision writes, the one rule of
+ * every reader of the versions. The draft comes in force, approved now by someone, under a
+ * reference and comments. The version in force before it is superseded, and its approval
+ * trace is completed when a migration left it incomplete: approved when it was opened (now
+ * when that is not known either), by `unknownApprover`.
+ */
+export function approvalWrites(fields: ApprovalFields, input: {
+  statuses: { current: string; superseded: string }; approval: Approval; now: string; unknownApprover: string;
+  /** The version in force before the approval, when there is one. */
+  replaced?: Readonly<Record<string, unknown>>;
+}): { approved: Record<string, unknown>; superseded: Record<string, unknown> | null } {
+  const { approval, replaced } = input;
+  const approved: Record<string, unknown> = { [fields.status]: input.statuses.current };
+  if (fields.approvedBy) approved[fields.approvedBy] = held(approval.approvedBy);
+  if (fields.appliedOn) approved[fields.appliedOn] = input.now;
+  if (fields.reference) approved[fields.reference] = held(approval.reference);
+  if (fields.comments) approved[fields.comments] = held(approval.comments);
+  if (!replaced) return { approved, superseded: null };
+  const superseded: Record<string, unknown> = { [fields.status]: input.statuses.superseded };
+  if (fields.appliedOn && held(replaced[fields.appliedOn]) === '') superseded[fields.appliedOn] = (fields.createdOn ? held(replaced[fields.createdOn]) : '') || input.now;
+  if (fields.approvedBy && held(replaced[fields.approvedBy]) === '') superseded[fields.approvedBy] = input.unknownApprover;
+  return { approved, superseded };
+}
+
 /** R-PLN-35: the approver is required. */
 export const approverProblem = (approvedBy: unknown): PlanMessage | null => (String(approvedBy ?? '').trim() === '' ? msg('RV_APPROVER') : null);
 

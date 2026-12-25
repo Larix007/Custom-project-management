@@ -191,6 +191,38 @@ describe('the cap of the history and its checkpoint', () => {
     expect(h.store.exportHistory().checkpoint).toMatchObject({ gestures: 3 });
   });
 
+  it('keeps the history within its size in record changes: the oldest gestures are folded, the last ones are still undone', () => {
+    const h = harness();
+    const p = h.project('P1');
+    for (const name of ['A', 'B', 'C', 'D']) h.task(p, name);
+    expect(labels(h.store.undoStack())).toHaveLength(5);
+    const seen: ChangeSet[] = [];
+    h.store.subscribe((change) => seen.push(change));
+    // A size of 4 changes for 5 kept: folded down to 3 (four fifths of the size), announced once.
+    h.store.setUndoLimit(Infinity, 4);
+    expect(h.store.undoStack()).toHaveLength(3);
+    expect(h.store.exportHistory().checkpoint).toMatchObject({ gestures: 2, records: 2 });
+    expect(seen.map((change) => change.kind)).toEqual(['history']);
+    // New gestures enter; the size is passed again at the fifth change.
+    h.task(p, 'E');
+    expect(h.store.undoStack()).toHaveLength(4);
+    h.task(p, 'F');
+    expect(h.store.undoStack()).toHaveLength(3);
+    expect(h.store.exportHistory().checkpoint).toMatchObject({ gestures: 4, records: 4 });
+    // Within the size every gesture is undone as before; what was folded stays in the data.
+    expect(h.store.undo().ok && h.store.undo().ok && h.store.undo().ok).toBe(true);
+    expect(h.store.undo()).toMatchObject({ ok: false, refusal: { code: 'NOTHING_TO_UNDO' } });
+    expect(h.store.table('task').all().map((task) => task.name)).toEqual(['A', 'B', 'C']);
+    // A gesture heavier than the whole size is kept alone: the gesture just made is always undone.
+    h.store.tx({ label: 'Many' }, (w) => { for (let index = 0; index < 9; index++) w.insert('task', { project: p, name: `M${index}` }); });
+    expect(labels(h.store.undoStack())).toEqual(['Many']);
+    expect(h.store.undo().ok).toBe(true);
+    // 0 lifts the size: nothing is folded any more.
+    h.store.setUndoLimit(Infinity, 0);
+    for (let index = 0; index < 12; index++) h.task(p, `N${index}`);
+    expect(h.store.undoStack()).toHaveLength(12);
+  });
+
   it('counts the merged edits of an entry as the gestures they were', () => {
     const h = harness({ coalesceMs: 60000 });
     const p = h.project('P1');

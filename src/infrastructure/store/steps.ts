@@ -3,7 +3,7 @@
 // gesture alone when no later gesture wrote the same fields. Every step is
 // atomic and refused, with the reason, when the data changed underneath.
 import { blockersOf, metaProblem } from '../../domain/data/history';
-import { blockedRefusal, steppedRecord, undoProblem, undoRefusal, type UndoEntry } from '../../domain/data/undo';
+import { blockedRefusal, stepProblem, steppedRecord, undoProblem, undoRefusal, type StepProblem, type UndoEntry } from '../../domain/data/undo';
 import { isRefusalError, type GestureInfo, type RecChange, type Refusal, type UndoResult } from '../../domain/model/records';
 import { logWrite, type Core, type TxState } from './core';
 import type { Journal } from './journal';
@@ -21,8 +21,8 @@ export interface StepHost {
 
 /** A gesture of the step no longer applies: the whole step is rolled back. */
 class StepRefused extends Error {
-  constructor(readonly entry: UndoEntry, readonly problem: string) {
-    super(problem);
+  constructor(readonly entry: UndoEntry, readonly problem: StepProblem) {
+    super(problem.text);
   }
 }
 
@@ -104,9 +104,9 @@ export class Steps {
         refusal: { code: 'READ_ONLY', message: `Nothing can be ${verb}: ${core.readOnlyReason}`, params: { reason: core.readOnlyReason } },
       };
     }
-    const refuse = (entry: UndoEntry, problem: string): UndoResult => {
+    const refuse = (entry: UndoEntry, problem: string, detail?: StepProblem): UndoResult => {
       if (!kept) from.splice(from.indexOf(entry), 1);
-      const refusal: Refusal = undoRefusal(entry.gesture.label, problem, direction, kept);
+      const refusal: Refusal = undoRefusal(entry.gesture.label, problem, direction, kept, detail);
       return { ok: false, removed: !kept, gesture: entry.gesture, refusal };
     };
     const gesture: GestureInfo = { label: last.gesture.label, undoable: false };
@@ -114,13 +114,13 @@ export class Steps {
     try {
       outcome = this.host.runRaw(gesture, (tx) => {
         for (const entry of entries) {
-          const problem = undoProblem(core, entry, direction) || metaProblem(core.meta, entry, direction);
+          const problem = undoProblem(core, entry, direction) ?? (metaProblem(core.meta, entry, direction) ? stepProblem('config') : undefined);
           if (problem) throw new StepRefused(entry, problem);
           this.write(entry, direction, tx);
         }
       });
     } catch (error) {
-      if (error instanceof StepRefused) return refuse(error.entry, error.problem);
+      if (error instanceof StepRefused) return refuse(error.entry, error.problem.text, error.problem);
       if (isRefusalError(error)) return refuse(last, error.refusal.message.replace(/\.$/, ''));
       throw error;
     }

@@ -4,6 +4,7 @@
 // the dates of a preview the user confirmed in ONE gesture of the history.
 // Where the Tracker asked "This calculation cannot be undone", the gesture
 // here is undone like any other.
+import type { Reader } from '../../domain/model/reading';
 import { refusal, refused, ok, type Refusal, type Result } from '../../domain/model/records';
 import type { PlanMode } from '../../domain/planning/lines';
 import { msg, type PlanCode, type PlanMessage } from '../../domain/planning/messages';
@@ -59,8 +60,8 @@ export interface PlanPreview {
 export const planRefusal = (services: Pick<PlanningServices, 'i18n'>, message: PlanMessage): Refusal =>
   refusal(`PLAN_${message.code}`, sayer(services)(message), { params: message.params as Record<string, unknown> | undefined });
 
-function outcomeOf(services: PlanningServices, request: PlanRequest): Result<{ outcome: PlanOutcome; project: string }> {
-  const book = bookOf(services);
+function outcomeOf(services: PlanningServices, request: PlanRequest, reader?: Reader): Result<{ outcome: PlanOutcome; project: string }> {
+  const book = bookOf(services, reader);
   if (!book) return refused(planRefusal(services, msg('NOTHING_TO_DATE')));
   const today = todaySerial(services, book);
   const anchorId = request.anchorId ?? '';
@@ -86,9 +87,12 @@ export function requestForItem(services: PlanningServices, itemId: string, scope
   return { scope, mode, projectId: rootIdOf(ctx, item), lineKey: line ? lineKey(line) : undefined, anchorId: typeField ? textOf(item[typeField]) : item.id };
 }
 
-/** R-PLN-18..21: the preview of a calculation. Refused when the command as a whole cannot run (R-PLN-13..15). */
-export function previewPlan(services: PlanningServices, request: PlanRequest): Result<PlanPreview> {
-  const read = outcomeOf(services, request);
+/**
+ * R-PLN-18..21: the preview of a calculation. Refused when the command as a whole cannot run (R-PLN-13..15).
+ * `reader`: the writer of an open transaction, for a caller that staged dates first (R-SCH-108).
+ */
+export function previewPlan(services: PlanningServices, request: PlanRequest, reader?: Reader): Result<PlanPreview> {
+  const read = outcomeOf(services, request, reader);
   if (!read.ok) return read;
   const { outcome } = read.value;
   const say = sayer(services);

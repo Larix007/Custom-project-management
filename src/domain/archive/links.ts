@@ -98,6 +98,11 @@ export function linkIndex(world: CodecWorld, aliases: Readonly<Record<string, Re
       const index = recipe.by === 'field' ? indexOf(entity, `f:${recipe.field}`, (rec) => valueAt(world, entity, rec, recipe.field))
         : recipe.by === 'key' ? indexOf(entity, `k:${recipe.recipe}`, (rec) => keyOf(world, entity, rec, recipe.recipe))
           : indexOf(entity, `p:${recipe.path}`, (rec) => valueAt(world, entity, rec, recipe.path));
+      // R-DAT-61: a record that carries a code is named by its code first, by the field of the link next.
+      if (recipe.by === 'field' && targetDef.idSpec?.kind === 'code') {
+        const coded = pick(indexOf(entity, 'id', (rec) => rec.id).get(normalizeCode(text)), targetDef, def, row, field.key);
+        if (coded !== null) return coded;
+      }
       const direct = pick(index.get(normalizeCode(text)), targetDef, def, row, field.key);
       if (direct !== null || recipe.by !== 'field') return direct;
       const current = Object.entries(aliases[entity] ?? {}).find(([former]) => normalizeCode(former) === normalizeCode(text))?.[1];

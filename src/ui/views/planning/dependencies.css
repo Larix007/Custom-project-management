@@ -1,0 +1,7 @@
+/* F-SCH-34: the Dependencies window: two lists whose row selected is marked. */
+.deps__heading { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.deps__row--on, .table tbody tr.deps__row--on:hover { background: var(--accent-soft, var(--fill)); }
+.deps__pick { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.deps__pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.deps__buttons { display: flex; gap: 8px; margin: 8px 0; }
+.deps__help { color: var(--muted); font-size: 12px; }

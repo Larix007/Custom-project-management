@@ -39,11 +39,25 @@
   border: 1px solid var(--line); border-radius: var(--radius-control-lg); background: var(--bg); color: var(--muted); cursor: pointer; text-align: left;
 }
 .topbar__search:hover { border-color: var(--border-strong); }
-.topbar__search-text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__search-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In a narrow window, or beside a docked panel, the search box gives its room first: the buttons at the end stay in reach. */
+.topbar__search { min-width: 40px; overflow: hidden; }
 .topbar__end { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .topbar__save { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .topbar__save--ok { color: var(--green-dark); }
 .topbar__save--warn { color: var(--orange-dark); font-weight: 600; }
+/* NARROW-WIDTH-TOP-BAR: in a narrow window the bar wraps onto more lines instead of pushing the page wider than the
+   screen: the project and the search keep the first line, the buttons follow; what only repeats an icon gives way. */
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; height: auto; min-height: var(--topbar-height); padding: 6px 10px; gap: 6px 8px; }
+  .topbar__project { flex: 1 1 140px; min-width: 0; }
+  .topbar__search { flex: 0 0 40px; padding: 0; justify-content: center; }
+  .topbar__search-text, .topbar__search .keycaps { display: none; }
+  .topbar__end { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; min-width: 0; margin-left: 0; gap: 4px 6px; }
+  .topbar__save { margin-right: auto; }
+  .topbar__save > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .topbar__menu { margin-left: 0; min-width: 0; }
+}
 
 .page { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; padding: 18px 20px 16px; }
 .page--narrow { max-width: 860px; width: 100%; flex: none; }

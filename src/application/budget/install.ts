@@ -5,6 +5,7 @@
 import { codeProblem, normalizedCode, typedRate } from '../../domain/budget/currency';
 import { conflictProblem, entryProblem } from '../../domain/budget/entries';
 import { followsEstimate, holdsAmount, initialCost, isRefusedCost } from '../../domain/budget/forecast';
+import { monthsProblem } from '../../domain/budget/manual';
 import { budgetRefusal } from '../../domain/budget/messages';
 import { effective } from '../../domain/data/effective';
 import { isEmptyValue } from '../../domain/data/values';
@@ -16,16 +17,35 @@ import { clean, textOf } from '../../domain/util/text';
 import { lineLabel, rootIdOf } from '../../domain/work/model';
 import { refusalText } from '../i18n/i18n';
 import { setLevelPastHook } from '../work/level-past';
-import { budgetContext, budgetOptions, type BudgetServices } from './context';
+import { budgetContext, budgetOptions, type BudgetContext, type BudgetServices } from './context';
 import { deletionProblem } from './currencies';
 import { journalFollowRule } from './journal-follow';
 import { levelPastHookOf } from './level-past';
-import { projectCurrency } from './forecast';
+import { defaultCurrency, itemCurrency, kindOfItem, manualLines, projectCurrency } from './forecast';
 import { entryOfRec, isDerivedRec, natureOf, projectEntries } from './ledger';
 import { orderRules } from './orders';
 import { BUDGET_TEXTS } from './texts';
 
 const cents = (value: unknown): Cents | null => (typeof value === 'number' ? value : null);
+
+/**
+ * R-SCH-94: the cost of an item in manual spread, typed below what its months hold (amounts, percentages or both, as
+ * the budget counts them): refused wherever it is typed - the form, a cost cell, a paste. A cost of 0, empty or
+ * negative takes any months; the spread tool writes its months first and raises the cost to them. What an archive
+ * brings back is taken as stored.
+ */
+function costBelowMonths(ctx: BudgetContext, write: Parameters<NonNullable<StoreRule['onWrite']>>[0], label: string): Refusal | null {
+  const forecast = ctx.options.forecast!;
+  const { cost, mode } = forecast.fields;
+  if (!forecast.spread || !mode || write.gesture.asStored || write.gesture.system || !write.before) return null;
+  const changed = write.before[cost] !== write.after[cost] || write.before[mode] !== write.after[mode];
+  const typed = cents(write.after[cost]);
+  if (!changed || typed === null || kindOfItem(ctx, write.after) !== 'manual') return null;
+  const lines = manualLines(ctx, write.after.id).map(({ month, value, percent }) => ({ month, value, percent }));
+  const code = itemCurrency(ctx, write.after, rootIdOf(ctx.work!, write.after));
+  const problem = monthsProblem(lines, typed, label, code);
+  return problem ? { ...problem, field: cost } : null;
+}
 
 export function installBudget(services: BudgetServices): void {
   const { store } = services;
@@ -75,6 +95,9 @@ export function installBudget(services: BudgetServices): void {
       if ((!before || before[cost] !== write.after[cost]) && isRefusedCost(typed, before ? cents(before[cost]) : null)) {
         return worded(budgetRefusal('BUD_COST_NEGATIVE', { label }, { field: cost }));
       }
+      // R-SCH-94 (Dom_ManualSpread.MonthsProblem, V-227): a cost typed is never below the months of a manual spread.
+      const below = costBelowMonths(ctx, write, label);
+      if (below) return worded(below);
       if (estimate) {
         // The cost starts from the estimate and follows it until it is changed by hand.
         const costTouched = !!before && before[cost] !== write.after[cost];
@@ -112,6 +135,12 @@ export function installBudget(services: BudgetServices): void {
       }
       const root = ctx.work?.levels[0];
       const field = currencies.projectField;
+      if (root && field && write.entity === root.entity && !write.before && !write.gesture.asStored && isEmptyValue(write.after[field])) {
+        // R-DAT-56, C-CFG-34: a new project STORES the default currency, whatever creates it (form, grid, import): a
+        // later "Set as Default" only rebases the rates (R-DAT-57) and never relabels its amounts.
+        const code = defaultCurrency(ctx);
+        if (code !== '' && write.reader.table(currencies.entity).get(code)) write.set(field, code);
+      }
       if (root && field && write.entity === root.entity && write.before) {
         // R-DAT-56: the budget currency of a project no longer changes once it has budget entries.
         const was = normalizedCode(effective(write.reader, ctx.settings, root.entity, write.before, field));

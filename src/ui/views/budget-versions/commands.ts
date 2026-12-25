@@ -17,16 +17,18 @@ export function versionCommands(app: App): Command[] {
     extended.add(app.ws.store);
     registerCellExtension(app.ws.store, draftExtension({ inform: (text) => void app.notifier.inform(text, { title: services.i18n.t('versions.manager.title') }) }));
   }
-  const offered = (key: string) => (c: { project?: string }): true | string => (versionContext(services) && (c.project ?? app.currentProject()) ? true : services.i18n.t(key));
+  // Not offered where the pack keeps no version of the budget; greyed with what to do first, never with its own name.
+  const available = (): boolean => versionContext(services) !== undefined;
+  const onProject = (c: { project?: string }): true | string => ((c.project ?? app.currentProject()) ? true : services.i18n.t('versions.command.needsProject'));
   return [
     {
       // F-PLN-18..21: the versions of the project, Start / Update / Apply / Discard, a version consulted.
-      id: 'budget.versions', label: () => services.i18n.t('versions.command.manager'), writes: false, group: 'budget', enabled: offered('versions.command.manager'),
+      id: 'budget.versions', label: () => services.i18n.t('versions.command.manager'), writes: false, group: 'budget', available, enabled: onProject,
       run: (c) => { const projectId = c.project ?? app.currentProject(); if (projectId) versionDialogs.set({ manager: { projectId } }); },
     },
     {
       // F-PLN-22, F-BUD-34: two versions compared.
-      id: 'budget.versions.compare', label: () => services.i18n.t('versions.command.compare'), writes: false, group: 'budget', enabled: offered('versions.command.compare'),
+      id: 'budget.versions.compare', label: () => services.i18n.t('versions.command.compare'), writes: false, group: 'budget', available, enabled: onProject,
       run: (c) => { const projectId = c.project ?? app.currentProject(); if (projectId) versionDialogs.set({ compare: { projectId } }); },
     },
   ];

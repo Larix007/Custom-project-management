@@ -22,6 +22,11 @@ export interface DemoDef {
   /** Text fields marked by the rank of a second load, by entity (business keys must stay unique). */
   suffixed?: Record<string, string[]>;
   records: DemoRecordDef[];
+  /**
+   * What the features do once the records are loaded, in the same gesture, by the name they plugged it
+   * under (F-APP-04: the draft of the baseline taken from the forecast). An unknown name does nothing.
+   */
+  steps?: string[];
 }
 
 export interface BuiltRecord {

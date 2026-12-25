@@ -5,7 +5,7 @@
 // caller gives the definitions and stores what is entered.
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { settingChoices } from '../../domain/model/preferences';
+import { settingChoices, settingParts, settingSeparator } from '../../domain/model/preferences';
 import type { ListLookup } from '../../domain/model/reading';
 import type { FieldDef, SettingDef } from '../../domain/model/schema';
 import { editText, parseEntry } from '../../domain/records/entry';
@@ -14,7 +14,7 @@ import { IconButton } from './Button';
 import { useFormats, useT } from './context';
 import { EmptyState } from './EmptyState';
 import { ColorInput, DateInput, NumberInput, SearchInput, TextInput } from './inputs';
-import { Select } from './Select';
+import { MultiSelect, Select } from './Select';
 import { Toggle } from './Segmented';
 
 export interface SettingsFormProps {
@@ -74,10 +74,14 @@ function SettingRow({ def, value, isStored, onSet, onReset, lists, locked }: Row
     commit();
   };
   const choices = settingChoices(def);
+  const separator = settingSeparator(def);
   const typed = { id, value: text, onInput: setText, onBlur: commit, onKeyDown, invalid: problem.length > 0, readOnly: locked !== undefined, describedBy: def.help ? `${id}-help` : undefined };
   let editor: JSX.Element;
   if (def.kind === 'bool') {
     editor = <Toggle id={id} checked={current === true} onChange={store} label={def.label} hideLabel disabled={locked !== undefined} />;
+  } else if (choices && separator !== undefined) {
+    // Several of the choices, kept as one text (the rows a chart draws): picked, never typed.
+    editor = <MultiSelect id={id} label={def.label} choices={choices} value={settingParts(def, current)} onChange={(next) => store(next.join(separator))} disabled={locked !== undefined} describedBy={def.help ? `${id}-help` : undefined} />;
   } else if (choices) {
     editor = <Select id={id} label={def.label} choices={choices} value={typeof current === 'string' ? current : null} onChange={(next) => next !== null && store(next)} disabled={locked !== undefined} />;
   } else if (def.kind === 'list') {

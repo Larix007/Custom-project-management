@@ -85,9 +85,9 @@ describe('batch creation (R-SCH-126..131)', () => {
     expect(made.map((rec) => rec.comments)).toEqual(['From the batch', 'From the batch', 'From the batch']);
     const edited = made.find((rec) => rec.transition === f.x2.id && rec.type === b!.id)!;
     expect([edited.leadTime, edited.startDate]).toEqual([20, '2027-06-10']);
-    // The lead time of the type is not copied: an empty one follows the type (start = end - 10 days).
+    // R-SCH-87 (Tst_Batch.TestNewDraft, "draft: the type's lead time"): the lead time of the type is copied (start = end - 10 days).
     const follows = made.find((rec) => rec.transition === f.x2.id && rec.type === a!.id)!;
-    expect([follows.leadTime ?? null, follows.startDate]).toEqual([null, '2027-06-20']);
+    expect([follows.leadTime ?? null, follows.startDate]).toEqual([10, '2027-06-20']);
     f.ws.store.undo();
     expect(f.ws.store.table('activity').all().map((rec) => rec.id)).toEqual([existing.id]);
   });

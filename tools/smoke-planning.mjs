@@ -119,8 +119,26 @@ try {
   await expectText(testId('planning-comparison'), 'Ajoutés : 0 | Retirés : 0');
   await saved();
 
+  step = 'F-SCH-34 the Dependencies window: the lines of the projects, a line with its items (float, critical), read only';
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(testId('planning-baselines'), { state: 'detached' }).catch(() => undefined);
+  await command('Dépendances', 'planning.dependencies');
+  await page.waitForSelector(testId('deps'));
+  // A task is selected: the window opens on its line; "< Lignes" shows the lines of every project.
+  await expectText(testId('deps-title'), 'Chantier');
+  await expectText(testId('deps-items'), 'Fondations');
+  await expectText(testId('deps-items'), '2027-01-19');
+  await page.waitForSelector(testId('deps-go'));
+  await page.click(testId('deps-lines-back'));
+  await expectText(testId('deps-title'), 'Choisir une ligne');
+  await expectText(testId('deps-lines'), 'Chantier');
+  await page.click(testId('deps-open'));
+  await page.waitForSelector(testId('deps-items'));
+  await page.click(testId('deps-close'));
+  await page.waitForSelector(testId('deps'), { state: 'detached' });
+
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  console.log('smoke-planning: ok (preview before write, one undoable gesture, options edited in the application, baseline taken, listed and compared).');
+  console.log('smoke-planning: ok (preview before write, one undoable gesture, options edited in the application, baseline taken, listed and compared, Dependencies window).');
 } catch (error) {
   console.error(`smoke-planning: FAILED at "${step}"\n${error instanceof Error ? error.message : String(error)}`);
   if (process.env.SMOKE_SHOT) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: process.env.SMOKE_SHOT }).catch(() => {});

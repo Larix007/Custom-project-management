@@ -3,7 +3,7 @@
 // save a copy, take the backup now, load and remove the demonstration the
 // pack declares (F-APP-04), print the view, open "All commands".
 import type { Command } from '../../application/commands';
-import { demoBuilder, loadDemo, loadedDemo, previewReset, removeDemo, resetWorkspace, type DemoBuilder } from '../../application/maintenance';
+import { demoBuilder, loadDemoWithSteps, loadedDemo, previewReset, removeDemo, resetWorkspace, type DemoBuilder } from '../../application/maintenance';
 import { takeDailyBackup, takeRestorePoint } from '../../application/workspace/restore-points';
 import { exportWorkspace } from '../../application/workspace/session';
 import { copyFileName, joinLimited, type DemoDef, type ResetOptions, type ShellFeature } from '../../domain/maintenance';
@@ -76,21 +76,24 @@ async function reset(app: App): Promise<void> {
 }
 
 /** The commands of a demonstration, declared by the pack or handed by the composition root. */
-export function demoCommands(app: App, build: DemoBuilder, demo?: Pick<DemoDef, 'summary' | 'warning'>): Command[] {
+export function demoCommands(app: App, build: DemoBuilder, demo?: Pick<DemoDef, 'summary' | 'warning' | 'steps'>): Command[] {
   const { t, ws, notifier } = app;
   const today = (): string => ws.clock().slice(0, 10);
   return [
     {
       id: 'workspace.demo', label: () => t('shell.loadDemo'), writes: true, group: 'workspace',
       run() {
-        const loaded = loadDemo(ws.store, build, today(), { label: t('gesture.demo') });
+        // F-APP-04: the records, then what the features do of them (the draft of the baseline), are ONE gesture.
+        const loaded = loadDemoWithSteps(ws.store, build, today(), { label: t('gesture.demo') },
+          (records) => (demo?.steps ?? []).flatMap((name) => app.plugins.demoSteps.get(name)?.(app, records) ?? []));
         if (!loaded.ok) {
           void notifier.inform(app.say(loaded.refusal), { level: 'warning' });
           return;
         }
-        const said = [demo?.summary, demo?.warning].filter((text): text is string => typeof text === 'string' && text.length > 0);
-        if (said.length > 0) void notifier.inform([t('shell.demoLoaded', { count: loaded.value }), ...said].join('\n\n'), { title: t('shell.loadDemo') });
-        else notifier.note(t('shell.demoLoaded', { count: loaded.value }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
+        const count = loaded.value.count;
+        const said = [demo?.summary, ...loaded.value.lines, demo?.warning].filter((text): text is string => typeof text === 'string' && text.length > 0);
+        if (said.length > 0) void notifier.inform([t('shell.demoLoaded', { count }), ...said].join('\n\n'), { title: t('shell.loadDemo') });
+        else notifier.note(t('shell.demoLoaded', { count }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
       },
     },
     {

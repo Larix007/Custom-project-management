@@ -49,7 +49,8 @@ describe('Tracker pack: loaded by the kernel', () => {
       phaseTemplate: 1, phaseTemplateItem: 55,
     });
     expect(Object.keys(ws.seed.lists).sort()).toEqual(pack.lists.map((l) => l.id).sort());
-    expect(ws.updates).toMatchObject({ done: [1], labels: [], kept: [], warnings: [] });
+    // Update 2 (Tracker data update 8, F-CFG-41) has nothing to do either: the delivered catalogue is already right.
+    expect(ws.updates).toMatchObject({ done: [1, 2], labels: [], kept: [], warnings: [] });
     expect(ws.updates.failed).toBeUndefined();
     for (const [key, rows] of Object.entries(pack.seeds)) {
       expect(ws.store.table(key).count(), key).toBe(rows.length);
@@ -86,7 +87,7 @@ describe('Tracker pack: loaded by the kernel', () => {
       const transition = w.insert('transition', { project: project.id, part: part.id, substantiationType: 'CR' });
       const step = w.insert('activity', { project: project.id, type: 'LAUNCH_GATE_A' });
       const activity = w.insert('activity', { project: project.id, transition: transition.id, type: 'DEV_SHD' });
-      const next = w.insert('stage', { name: 'Extra' });
+      const next = w.insert('stage', { name: 'Extra', color: '#445566' });
       return { project, part, transition, step, activity, next };
     });
     // A new project takes the DEFAULT Milestone Template; ids follow the Tracker formats.
@@ -132,7 +133,7 @@ describe('Tracker pack: loaded by the kernel', () => {
       },
     };
     const ws = await openWorkspace({ pack: older, adapter: new MemoryAdapter(), clock, user: () => 'alex', debounceMs: 0 });
-    expect(ws.updates.done).toEqual([1]);
+    expect(ws.updates.done).toEqual([1, 2]);
     expect(ws.store.table('activityType').get('DEV_DVPM')?.['name']).toBe('DVPM Approval');
     expect(ws.store.table('activityType').get('DEV_HPOD')?.['name']).toBe('Our dock promise');
     expect(ws.store.table('stage').get('S06')?.['name']).toBe('Project Take over');

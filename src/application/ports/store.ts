@@ -72,8 +72,12 @@ export interface Store extends Reader {
   /** Gestures that can be undone, the most recent last, with who, when and how many records. */
   undoStack(): GestureInfo[];
   redoStack(): GestureInfo[];
-  /** Number of gestures kept; `Infinity` keeps them all. The oldest beyond it are folded into a checkpoint. */
-  setUndoLimit(size: number): void;
+  /**
+   * Number of gestures kept; `Infinity` keeps them all. The oldest beyond it are folded into a checkpoint.
+   * `maxChanges`: the size of the history in record changes kept (0 or `Infinity`: no size limit; absent: as
+   * it was). Beyond it the oldest gestures are folded too, the most recent one always staying undoable.
+   */
+  setUndoLimit(size: number, maxChanges?: number): void;
   /** Rapid edits of the same cell made within this delay become one entry; 0 keeps them apart. */
   setCoalesceWindow(milliseconds: number): void;
   clearUndo(): void;

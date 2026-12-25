@@ -8,7 +8,7 @@ import { sameValue } from '../../domain/data/values';
 import { clean, isBlank } from '../../domain/util/text';
 import { parseLeadTime, sameLead } from '../../domain/work/dates';
 import { workRefusal } from '../../domain/work/messages';
-import { defaultLeadOf, itemsOfLine, lineLabel, linesUnder, statusContext, typeName, type LineRef, type WorkContext } from '../../domain/work/model';
+import { defaultLeadOf, itemsOfLine, lineLabel, linesUnder, statusContext, typeName, type LineRef } from '../../domain/work/model';
 import { planRoleShares, roleProblem, shareValue, type Share } from '../../domain/work/sourcing';
 import { isClosed } from '../../domain/work/status';
 import { contextOf, type WorkServices } from './context';
@@ -16,7 +16,7 @@ import { sourcingLineProblem, sourcingLines, supplierByNumber, supplierNumber } 
 
 const refused = <T>(refusal: Refusal): Result<T> => ({ ok: false, refusal });
 
-export interface MassLeadInput { projectId: string; typeIds: readonly string[]; /** null or '' = "empty": the items follow their type again. */ leadTime: unknown }
+export interface MassLeadInput { projectId: string; typeIds: readonly string[]; /** null or '' = "empty": the items follow their type again. */ leadTime: unknown; /** The name of the gesture in the history, when the caller has its own (C-SCH-52). */ label?: string }
 export interface MassLeadOutcome { written: number; types: number }
 
 /** R-SCH-107: the lead time of the open items of some types, in one project. */
@@ -45,13 +45,13 @@ export function massLeadTime(services: WorkServices, input: MassLeadInput): Resu
   const toWrite = [...targets.values()].filter((item) => (wanted === null ? !isBlank(item[fields.leadTime!])
     : !sameLead(isBlank(item[fields.leadTime!]) ? defaultLeadOf(ctx, item) : item[fields.leadTime!], wanted)));
   if (toWrite.length === 0) return { ok: true, value: { written: 0, types: typeIds.length } };
-  return services.store.tryTx({ label: `${ctx.reader.entityDef(ctx.options.item.entity)?.fields.find((field) => field.key === fields.leadTime)?.label ?? 'Lead time'} (${toWrite.length})`, command: 'work.mass' }, (w) => {
+  return services.store.tryTx({ label: input.label ?? `${ctx.reader.entityDef(ctx.options.item.entity)?.fields.find((field) => field.key === fields.leadTime)?.label ?? 'Lead time'} (${toWrite.length})`, command: 'work.mass' }, (w) => {
     for (const item of toWrite) w.update(ctx.options.item.entity, item.id, { [fields.leadTime!]: wanted });
     return { written: toWrite.length, types: typeIds.length };
   });
 }
 
-export interface MassSubsetInput { lineIds: readonly string[]; value: unknown }
+export interface MassSubsetInput { lineIds: readonly string[]; value: unknown; /** The name of the gesture in the history (C-SCH-52). */ label?: string }
 export interface MassSubsetOutcome { written: number; skipped: string[] }
 
 /** R-SCH-111: the values of the subset offered: the active ones (all when none is active), plus the line's own value. */
@@ -85,14 +85,14 @@ export function massSubset(services: WorkServices, input: MassSubsetInput): Resu
     if (clean(rec[field]).toLowerCase() !== clean(value).toLowerCase()) toWrite.push(id);
   }
   if (toWrite.length === 0) return { ok: true, value: { written: 0, skipped } };
-  return services.store.tryTx({ label: `${label} (${toWrite.length})`, command: 'work.mass' }, (w) => {
+  return services.store.tryTx({ label: input.label ?? `${label} (${toWrite.length})`, command: 'work.mass' }, (w) => {
     for (const id of toWrite) w.update(level.entity, id, { [field]: value });
     return { written: toWrite.length, skipped };
   });
 }
 
 export interface RoleSupplier { supplier: string; share?: unknown }
-export interface MassSuppliersInput { lineIds: readonly string[]; role: string; suppliers: readonly RoleSupplier[] }
+export interface MassSuppliersInput { lineIds: readonly string[]; role: string; suppliers: readonly RoleSupplier[]; /** The name of the gesture in the history (C-SCH-52). */ label?: string }
 export interface MassSuppliersOutcome { lines: number; created: number; erased: number; updated: number }
 
 /**
@@ -146,7 +146,7 @@ export function massRoleSuppliers(services: WorkServices, input: MassSuppliersIn
   }
   const total = steps.reduce((sum, step) => sum + step.erase.length + step.update.length + step.create.length, 0);
   if (total === 0) return { ok: true, value: { lines: 0, created: 0, erased: 0, updated: 0 } };
-  return services.store.tryTx({ label: `${role} (${input.lineIds.length})`, command: 'work.mass' }, (w) => {
+  return services.store.tryTx({ label: input.label ?? `${role} (${input.lineIds.length})`, command: 'work.mass' }, (w) => {
     const outcome: MassSuppliersOutcome = { lines: 0, created: 0, erased: 0, updated: 0 };
     for (const step of steps) {
       if (step.erase.length + step.update.length + step.create.length > 0) outcome.lines++;

@@ -54,8 +54,10 @@ describe('the plug-ins of an application', () => {
     expect(Object.keys(plugins).sort()).toEqual([
       // Adapted with the project views lot: the tabs features add to the drawer of a record (dependencies, comments, history).
       // Adapted with the shell lot: a warning before a deletion (R-SCH-62) and a report after a save (R-BUD-88) are extension points too.
-      'commands', 'deletionWarnings', 'derivations', 'fieldKinds', 'importReaders', 'overlays', 'pages', 'projectStrips', 'recordPanels', 'saveReports',
-      'updateHandlers', 'views', 'widgets',
+      // Adapted with the final lot: the fields a feature locks in a form, the parts features plug into the window of a record
+      // (F-SCH-14, F-SCH-15, F-SCH-31) and the computed columns of a list window (F-SCH-26) are extension points too.
+      'commands', 'deletionWarnings', 'demoSteps', 'derivations', 'fieldKinds', 'fieldLocks', 'formParts', 'importReaders', 'listParts', 'overlays', 'pages', 'projectStrips',
+      'recordPanels', 'saveReports', 'updateHandlers', 'views', 'widgets',
     ]);
     plugins.views.register('grid', 'a grid');
     expect(createPlugins().views.has('grid')).toBe(false);

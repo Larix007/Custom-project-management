@@ -3,7 +3,8 @@
 // Source: "entity.field" (the record that owns the value: it is edited there,
 // R-SMX-51), "@ROLE.field" (the first sourcing line of the role),
 // "@ROLE>supplier.field" (the supplier of that line), "=name" (computed).
-// Flag E: typed in place; flag P: the entry picks another record for the role. Data only.
+// Flag E: typed in place; flag P: the entry picks another record for the role; flag R: a blank is refused
+// (R-SMX-52: the closed lists of the forms). Data only.
 import type { DerivedSpec, FixedColumn } from '../../../domain/matrix/options';
 
 type Row = [code: string, header: string, family: string, source: string, flags?: string];
@@ -25,6 +26,9 @@ const DERIVED: Record<string, DerivedSpec> = {
   eceLine: { name: 'flatText', entity: 'transition', field: 'eceComments', max: 255 },
   eceProject: { name: 'flatText', entity: 'project', field: 'eceComments', max: 255 },
 };
+
+/** R-SMX-54: the columns whose text names another record: Related Project holds the NUMBER of a project of the tracker. */
+const NAMES: Record<string, { entity: string; field: string }> = { 'P.REL': { entity: 'project', field: 'number' } };
 
 const ROWS: Row[] = [
   ['PN', 'Project number (RSG/PID)', 'PROJECT', 'project.number'],
@@ -88,9 +92,9 @@ const ROWS: Row[] = [
   ['P.REL', 'Project Related Project', 'PROJECT', 'project.relatedProject', 'E'],
   ['P.COM', 'Project Comments', 'PROJECT', 'project.comments', 'E'],
   ['P.DESC', 'Project Description', 'PROJECT', 'project.description', 'E'],
-  ['P.TYPE', 'Project Type', 'PROJECT', 'project.type', 'E'],
-  ['P.STAT', 'Project Status', 'PROJECT', 'project.status', 'E'],
-  ['P.PHASE', 'Project Phase', 'PROJECT', 'project.phase', 'E'],
+  ['P.TYPE', 'Project Type', 'PROJECT', 'project.type', 'ER'],
+  ['P.STAT', 'Project Status', 'PROJECT', 'project.status', 'ER'],
+  ['P.PHASE', 'Project Phase', 'PROJECT', 'project.phase', 'ER'],
   ['P.CAT', 'Project Category', 'PROJECT', 'project.category', 'E'],
   ['P.BU', 'Project Business Unit', 'PROJECT', 'project.businessUnit', 'E'],
   ['P.ENG', 'Project Engine Family', 'PROJECT', 'project.engineFamily', 'E'],
@@ -98,7 +102,7 @@ const ROWS: Row[] = [
   ['P.SPACE', 'Project Space (project)', 'PROJECT', 'project.projectSpace', 'E'],
   ['P.DEPT', 'Project Department Name', 'PROJECT', 'project.departmentName', 'E'],
   ['P.DEPTNO', 'Project Department Number', 'PROJECT', 'project.departmentNumber', 'E'],
-  ['P.GWT', 'Project GWT Gate Status', 'PROJECT', 'project.gwtGateStatus', 'E'],
+  ['P.GWT', 'Project GWT Gate Status', 'PROJECT', 'project.gwtGateStatus', 'ER'],
   ['P.ECE', 'Project ECE Number', 'PROJECT', 'project.eceNumber', 'E'],
   ['P.WBS', 'Project WBS Number', 'PROJECT', 'project.wbsNumber', 'E'],
   ['P.S200', 'Project SAP 200 000000', 'PROJECT', 'project.sap200', 'E'],
@@ -106,12 +110,12 @@ const ROWS: Row[] = [
   ['P.NET', 'Project Network Number', 'PROJECT', 'project.networkNumber', 'E'],
   ['P.EMO', 'Project EMO Number', 'PROJECT', 'project.emoNumber', 'E'],
   ['P.END', 'Project End Date', 'PROJECT', 'project.endDate', 'E'],
-  ['P.CUR', 'Project Budget Currency', 'PROJECT', 'project.budgetCurrency', 'E'],
+  ['P.CUR', 'Project Budget Currency', 'PROJECT', 'project.budgetCurrency', 'ER'],
   ['P.PTPL', 'Phase Template', 'PROJECT', 'project.phaseTemplate', 'E'],
-  ['PT.STAT', 'Part Status', 'PART', 'part.status', 'E'],
+  ['PT.STAT', 'Part Status', 'PART', 'part.status', 'ER'],
   ['PT.COM', 'Part Comments', 'PART', 'part.comments', 'E'],
   ['T.NEWPN', 'PN Level New Part Number', 'TRANSITION', 'transition.newPartNumber', 'E'],
-  ['T.STAT', 'PN Level Status', 'TRANSITION', 'transition.status', 'E'],
+  ['T.STAT', 'PN Level Status', 'TRANSITION', 'transition.status', 'ER'],
   ['T.PC', 'PN Level Project Coordinator', 'TRANSITION', 'transition.projectCoordinator', 'E'],
   ['T.PRIO', 'PN Level Priority', 'TRANSITION', 'transition.priority', 'E'],
   ['T.EQNEW', 'PN Level ECE QTY New HW', 'TRANSITION', 'transition.eceQtyNewHardware'],
@@ -132,7 +136,10 @@ function editedIn(source: string, family: string): string {
 }
 
 function column([code, header, family, source, flags = '']: Row): FixedColumn {
-  const base: FixedColumn = { code, header, family, editable: flags.includes('E'), editedIn: editedIn(source, family) };
+  const base: FixedColumn = {
+    code, header, family, editable: flags.includes('E'), editedIn: editedIn(source, family),
+    ...(flags.includes('R') ? { required: true } : {}), ...(NAMES[code] ? { names: NAMES[code] } : {}),
+  };
   if (source.startsWith('=')) return { ...base, derived: DERIVED[source.slice(1)] };
   if (source.startsWith('@')) {
     // "@ROLE.field": a field of the sourcing line; "@ROLE>ref.field": a field of the record that line points to.

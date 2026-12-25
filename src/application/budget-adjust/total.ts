@@ -3,7 +3,7 @@
 // the computed scenario typed for a month creates, changes or removes the
 // adjustment that holds the difference, with a reason. Each gesture is one
 // entry of the history. The controls run in the order of the original.
-import { ok, refused, type Refusal, type Result } from '../../domain/model/records';
+import { type Refusal } from '../../domain/model/records';
 import type { AdjustCode } from '../../domain/budget-adjust/messages';
 import { isAllScope, same } from '../../domain/budget-adjust/model';
 import { recordText, scopeCaption, stateText, targetText, totalNotes } from '../../domain/budget-adjust/texts';

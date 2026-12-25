@@ -12,7 +12,7 @@ import { isIsoDate, parseDate, toDayNumber, type IsoDate } from '../../domain/ut
 import { clean, textOf } from '../../domain/util/text';
 import { defaultLeadOf, lineLabel, lineOf, rootIdOf, statusContext, typeName, typeOfItem, type WorkContext } from '../../domain/work/model';
 import { personName } from '../../domain/work/people';
-import { isBlocked, isClosed } from '../../domain/work/status';
+import { doneStatus, isBlocked, isClosed } from '../../domain/work/status';
 import type { KernelServices } from '../ports/services';
 import { contextOf, todayOf } from '../work/context';
 
@@ -181,6 +181,28 @@ export function postponeFollowUp(services: AgendaServices, target: AgendaTarget,
     if (!rec || w.isHidden(fields.entity, rec.id)) return w.refuse(GONE.code, GONE.message);
     return w.update(fields.entity, target.id, { [field]: date });
   });
+}
+
+/** F-PLN-57 ("Close Activity"): the item of a line takes the status that says "done"; the rules of the work items do the rest. One gesture. */
+export function closeLineItem(services: AgendaServices, itemId: string, label: string): Result<Rec> {
+  const ctx = contextOf(services);
+  const done = ctx ? doneStatus(statusContext(ctx)) : undefined;
+  if (!ctx || done === undefined) return refused(GONE);
+  const { entity, fields } = ctx.options.item;
+  return services.store.tryTx({ label, command: 'agenda.close' }, (w) => {
+    const rec = w.table(entity).get(itemId);
+    if (!rec || w.isHidden(entity, rec.id)) return w.refuse(GONE.code, GONE.message);
+    return w.update(entity, itemId, { [fields.status]: done });
+  });
+}
+
+/** F-PLN-57 ("Edit PN Level..."): the record of the line an item belongs to, below the project; undefined for an item of the project itself. */
+export function lineRecordOf(services: AgendaServices, itemId: string): { entity: string; id: string } | undefined {
+  const ctx = contextOf(services);
+  const item = ctx?.reader.table(ctx.options.item.entity).get(itemId);
+  const line = ctx && item ? lineOf(ctx, item) : undefined;
+  if (!ctx || !line || line.level === ctx.levels[0] || ctx.reader.isHidden(line.level.entity, line.id)) return undefined;
+  return { entity: line.level.entity, id: line.id };
 }
 
 export interface CommentEdit extends AgendaTarget {

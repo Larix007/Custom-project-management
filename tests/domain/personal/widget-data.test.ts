@@ -32,7 +32,8 @@ describe('data of the delivered widgets, on any pack', () => {
     const { ws, entities } = await fixture();
     const task = entities.find((def) => def.key === 'workItem')!;
     // Adapted with the documents lot: the generic pack delivers the documents of a project, a work entity like the others.
-    expect(workEntities(entities).map((def) => def.key)).toEqual(['project', 'phase', 'workItem', 'gate', 'gateCriterion', 'gateApprover', 'budgetEntry', 'document']);
+    // Adapted with the versions of the plan: the generic pack keeps them in a work entity of its own.
+    expect(workEntities(entities).map((def) => def.key)).toEqual(['project', 'phase', 'workItem', 'gate', 'gateCriterion', 'gateApprover', 'budgetVersion', 'budgetEntry', 'document']);
     expect(statusField(task, ws.lists)?.key).toBe('status');
     expect(deadlineField(task)?.key).toBe('due');
     expect(deadlineField(entities.find((def) => def.key === 'project')!)?.key).toBe('end');

@@ -36,6 +36,7 @@ const en: Dictionary = {
   'form.save': 'Save',
   'form.create': 'Create',
   'form.locked': 'This field cannot be changed.',
+  'form.readOnly': 'Read only',
   'form.required': 'required',
   'form.saveHint': 'to save',
 };
@@ -73,6 +74,7 @@ const fr: Dictionary = {
   'form.save': 'Enregistrer',
   'form.create': 'Créer',
   'form.locked': 'Ce champ ne peut pas être modifié.',
+  'form.readOnly': 'Lecture seule',
   'form.required': 'obligatoire',
   'form.saveHint': 'pour enregistrer',
 };

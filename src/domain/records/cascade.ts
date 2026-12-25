@@ -53,3 +53,26 @@ export function deleteQuestion(sentences: DeleteSentences, cascade: string, warn
   lines.push(sentences.after);
   return lines.join('\n');
 }
+
+/** The sentences a pack may word for one entity (`records.<name>.<entity>`). */
+export type OwnDeleteSentence = 'deleteOne' | 'deleteMany' | 'deleteWith' | 'deleteAlone' | 'deleteRestorable' | 'deleteForGood';
+
+/**
+ * The question of a Delete in the words of the user: the sentences of the screen (`general`), or those the pack
+ * gives for this entity (`own`). A pack that words what follows the question (R-BUD-88: what the budget entries
+ * keep of a purchase order) gets it set apart by an empty line, as the Tracker writes it.
+ */
+export function wordedDeleteQuestion(
+  own: (sentence: OwnDeleteSentence) => string | undefined, general: { ask: string; withCascade: string; after: string },
+  input: { one: boolean; restorable: boolean; cascade: string; warnings?: readonly string[] },
+): string {
+  const ownAfter = own(input.restorable ? 'deleteRestorable' : 'deleteForGood');
+  const ownWith = own('deleteWith');
+  return deleteQuestion({
+    ask: own(input.one ? 'deleteOne' : 'deleteMany') ?? general.ask,
+    withCascade: ownWith ?? general.withCascade,
+    alone: own('deleteAlone'),
+    after: ownAfter ?? general.after,
+    spaced: ownWith !== undefined || ownAfter !== undefined,
+  }, input.cascade, input.warnings ?? []);
+}

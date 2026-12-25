@@ -2,18 +2,21 @@
 // record a selection of cells designates: lines, items or sub-items. The
 // plan is read first (what changes, what is created, closed, reopened), the
 // user confirms, and everything is written in ONE gesture.
+import { textFromCell } from '../../domain/matrix/cells';
 import { buildPlan, resolveSelection, type MassCell, type MassCellKind, type MassEntry, type MassPlan, type MassRecord, type MassSelection } from '../../domain/matrix/mass';
 import { matrixRefusal } from '../../domain/matrix/messages';
-import type { MassFamily, MassField } from '../../domain/matrix/options';
+import { PLAIN_WORDS, type MassFamily, type MassField } from '../../domain/matrix/options';
 import { cellKey } from '../../domain/matrix/rows';
 import { ok, refused, type GestureInfo, type Rec, type Result } from '../../domain/model/records';
 import { readField, type DraftContext } from '../../domain/records';
-import { parseDateEntry } from '../../domain/util/dates';
+import { parseDateEntry, type IsoDate } from '../../domain/util/dates';
 import { clean, isBlank } from '../../domain/util/text';
 import { parseLeadTime } from '../../domain/work/dates';
 import { checkNewItem, checklistTitles } from '../../domain/work/items';
 import { lineLabel, statusContext, subItemsOf, typeName } from '../../domain/work/model';
 import { isClosed, reopenStatus, resolveStatus } from '../../domain/work/status';
+import { FORM_COMMAND } from '../work/context';
+import { typedEnd } from '../work/store-rules';
 import { lineValues } from './edits';
 import type { MatrixModel } from './model';
 
@@ -62,7 +65,7 @@ export function massChoices(model: MatrixModel, family: MassFamily, field: MassF
 }
 
 /** R-SMX-71: the value typed for a ticked field, read by the rule of its kind; a field of a line by the shared rule of its entity. */
-export function checkMassField(model: MatrixModel, family: MassFamily, field: MassField, typed: unknown, append: boolean, entry: DraftContext = {}): Result<unknown> {
+export function checkMassField(model: MatrixModel, family: MassFamily, field: MassField, typed: unknown, append: boolean, entry: DraftContext & { noText?: string } = {}): Result<unknown> {
   const { work } = model.ctx;
   const text = clean(typed);
   const accepted = massChoices(model, family, field).join(', ');
@@ -84,9 +87,12 @@ export function checkMassField(model: MatrixModel, family: MassFamily, field: Ma
       const days = parseLeadTime(text, work.options.maxLeadTime);
       return days === null ? refused(matrixRefusal('MX_LEAD_INVALID')) : ok(days);
     }
-    case 'comment':
-      if (append && text === '') return refused(matrixRefusal('MX_MASS_APPEND_EMPTY', { field: field.caption }));
-      return ok(text === '' ? null : text);
+    case 'comment': {
+      if (append) return text === '' ? refused(matrixRefusal('MX_MASS_APPEND_EMPTY', { field: field.caption })) : ok(text);
+      // The marker of an empty comment typed as a value is no comment (Smx_MassPlan.CheckField, Smx_Logic.CommentFromCell).
+      const comment = textFromCell(text, { noText: entry.noText ?? PLAIN_WORDS.noText });
+      return ok(comment === '' ? null : comment);
+    }
     default: {
       const def = work.reader.entityDef(entityOf(model, family));
       if (!def) return ok(text === '' ? null : text);
@@ -143,7 +149,7 @@ export function planMass(model: MatrixModel, selection: Extract<MassSelection, {
       openSubItems: 0, createProblem: '', parentClosed: parent !== undefined && isClosed(status, parent[fields.status]), parentId: parent?.id,
     };
   });
-  const plan = buildPlan(selection.family, entries, records, createMissing, model.today, { isClosing: (value) => isClosed(status, value), maxText: work.options.maxComments });
+  const plan = buildPlan(selection.family, entries, records, createMissing, model.today, { isClosing: (value) => isClosed(status, value), maxText: model.ctx.options.massMaxText });
   return { family: selection.family, entries: [...entries], plan, targets };
 }
 
@@ -159,7 +165,13 @@ export function applyMass(model: MatrixModel, draft: MassDraft, gesture: Gesture
   const fields = work.options.item.fields;
   const sub = work.options.subItems;
   const order = draft.entries.map((entry, at) => ({ entry, at })).sort((a, b) => (ORDER[a.entry.field.kind] ?? 3) - (ORDER[b.entry.field.kind] ?? 3));
-  return model.ctx.services.store.tryTx(gesture, (w) => {
+  const item = draft.family === 'item';
+  // R-SMX-75 (Smx_MassUpdate.WriteActivity): with a closing status chosen, the date is written alone - the status is the
+  // user's choice, the date neither reopens the item nor clears its justification (Tst_Mass.TestClosingHeldWithDate).
+  const closingChosen = item && draft.entries.some((entry) => entry.field.kind === 'status' && isClosed(status, entry.value));
+  // R-SCH-26: a date without a lead time chosen keeps the start the item showed.
+  const keepsStart = item && !draft.entries.some((entry) => entry.field.kind === 'lead');
+  return model.ctx.services.store.tryTx(closingChosen ? { ...gesture, command: FORM_COMMAND } : gesture, (w) => {
     for (const step of draft.plan.steps) {
       const target = draft.targets[step.record - 1]!;
       const written = order.filter(({ at }) => step.writes[at]);
@@ -180,7 +192,8 @@ export function applyMass(model: MatrixModel, draft: MassDraft, gesture: Gesture
       let opens = false;
       for (const { entry, at } of written) {
         const value = step.values[at];
-        const patch: Record<string, unknown> = { [entry.field.field]: value };
+        const typedDate = keepsStart && entry.field.kind === 'date' && entry.field.field === fields.end && typeof value === 'string' && !isBlank(value);
+        const patch: Record<string, unknown> = typedDate ? typedEnd(work, rec, value as IsoDate) : { [entry.field.field]: value };
         if (entry.field.kind === 'status') closing = isClosed(status, value);
         if (draft.family === 'subItem' && sub) {
           // R-SMX-74: a date reopens a closed sub-item, unless a closing status is written with it.

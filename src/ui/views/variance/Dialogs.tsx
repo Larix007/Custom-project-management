@@ -9,11 +9,13 @@ import { commentPreset, eventOptions, eventsOf } from '../../../application/vari
 import { checkFilters, readFilters, saveFilters, typedFilters, type TypedFilters } from '../../../application/variance/filters';
 import { hasVersions, versionsOf } from '../../../application/variance/reader';
 import { wordsOf } from '../../../application/variance/report';
+import { eventFormChoices } from '../../../application/work/events';
 import type { MonthKey } from '../../../domain/util/dates';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
 import { TextInput } from '../../kit/inputs';
+import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { OptionsDialog } from './OptionsDialog';
 import { servicesOf, varianceUi, warn } from './state';
@@ -100,6 +102,15 @@ function EventsDialog({ ctx, projectId, month, onClose }: { ctx: VarianceContext
         <Button variant="primary" onClick={onClose}><span data-autofocus>{t('variance.events.close')}</span></Button>
       </>}
     >
+      {options.fields.month ? (
+        // R-SCH-76: the filter of the journal: every month first, then the months around today ("Nov 2026").
+        <Field id="variance-events-month" label={title(options.fields.month)}>
+          <Select
+            id="variance-events-month" label={title(options.fields.month)} choices={eventFormChoices(ws, projectId, undefined, month).filterMonths} value={month ?? ''}
+            onChange={(value) => varianceUi.set({ events: value ? { projectId, month: value as MonthKey } : { projectId } })}
+          />
+        </Field>
+      ) : null}
       {events.length === 0 ? <p class="muted" data-testid="variance-events-none">{t('variance.events.none')}</p> : (
         <table class="variance-table" data-testid="variance-events-list">
           <thead><tr><th>{title(options.fields.date)}</th>{options.fields.month ? <th>{title(options.fields.month)}</th> : null}<th>{title(options.fields.description)}</th></tr></thead>

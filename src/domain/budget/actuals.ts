@@ -6,7 +6,7 @@ import type { Refusal } from '../model/records';
 import type { MonthKey } from '../util/dates';
 import { formatCents, type Cents } from '../util/money';
 import { clean, truncate } from '../util/text';
-import { structureKey, totalOf, type LedgerEntry } from './entries';
+import { structureKey, type LedgerEntry } from './entries';
 import { budgetRefusal } from './messages';
 import type { BudgetOptions } from './options';
 import { monthLabel, monthState, type PeriodRules } from './periods';
@@ -108,25 +108,6 @@ export const amountText = (amount: TypedAmount | undefined, none = '(none)'): st
 export function entryText(amount: TypedAmount | undefined, order: string | undefined, words: { order: string; noOrder: string }): string {
   const number = clean(order);
   return `${amountText(amount)} (${number !== '' ? `${words.order} ${number}` : words.noOrder})`;
-}
-
-/** R-BUD-16: what a cell already holds when an amount arrives on it, and what can be done. */
-export interface HeldSituation {
-  count: number;
-  total: Cents;
-  month: MonthKey | null;
-  /** 'add' keeps what the cell holds beside the new entry; 'replace' is offered for a single entry only, never to an entry that moves. */
-  choices: ('add' | 'replace' | 'cancel')[];
-  first?: LedgerEntry;
-}
-
-export function heldSituation(held: readonly LedgerEntry[], moving: boolean): HeldSituation | null {
-  if (held.length === 0) return null;
-  return {
-    count: held.length, total: totalOf(held), month: held[0]!.month,
-    choices: held.length === 1 && !moving ? ['add', 'replace', 'cancel'] : ['add', 'cancel'],
-    first: held[0],
-  };
 }
 
 /** R-BUD-16: the entries of a cell as the picker lists them: "#1: 1,250.00 (PO Number X) - comment". */

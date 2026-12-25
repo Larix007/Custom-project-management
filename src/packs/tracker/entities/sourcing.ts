@@ -73,8 +73,9 @@ export const quote: EntityDef = {
     // Never before Received On.
     date('expiresOn', 'Expires On'),
     // Empty = not quoted.
-    money('unitPrice', 'Unit Price', { min: 0 }),
-    money('nre', 'NRE', { min: 0 }),
+    // R-GAP-07: never negative; the rule of the quotes says so with the other reasons of the quote, in the words of the Tracker.
+    money('unitPrice', 'Unit Price'),
+    money('nre', 'NRE'),
     refBy('currency', 'Currency', 'currency', { by: 'id' }, CURRENCY),
     memo('comments', 'Comments'),
     // Relative to the document root, folder <project>\QUOTE.
@@ -163,7 +164,8 @@ export const role: EntityDef = {
   key: 'role',
   label: 'Role',
   labelPlural: 'Roles',
-  ...table('tb_roles', '_Roles', 'uuid', 'Role ID', { linkKey: 'code', activeField: 'isActive', sortField: 'sortOrder', showUsed: true }),
+  // R-CFG-12 (Ref_Roles.EditRole): a new role goes last, Sort Order = highest + 10.
+  ...table('tb_roles', '_Roles', 'uuid', 'Role ID', { linkKey: 'code', activeField: 'isActive', sortField: 'sortOrder', showUsed: true, autoPlace: { step: 10 } }),
   // R-CFG-21, R-CFG-22: the roles are ordered, activated and deactivated from their list.
   activeField: { field: 'isActive', active: true, inactive: false },
   businessKey: ['code'],
@@ -173,10 +175,11 @@ export const role: EntityDef = {
   class: 'reference',
   fields: [
     sys('id', 'Role ID'),
-    code('code', 'Role Code', { required: true }),
+    // R-CFG-12: stored normalised (upper case, no spaces) and never changed afterwards: the assignments carry it.
+    code('code', 'Role Code', { required: true, options: { lockOnEdit: true, storedAs: 'code' } }),
     text('name', 'Role Name', { required: true }),
     // A role held on a PN Level cannot become PROJECT, nor one held on a project TRANSITION (Dom_Roles).
-    list('scope', 'Role Scope', 'ROLE_SCOPE', { emptyMeans: 'BOTH' }),
+    list('scope', 'Role Scope', 'ROLE_SCOPE', { emptyMeans: 'BOTH', default: 'BOTH' }),
     bool('isActive', 'Is Active', { default: true, emptyMeans: true }),
     int('sortOrder', 'Sort Order'),
   ],

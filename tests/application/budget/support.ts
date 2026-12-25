@@ -58,7 +58,7 @@ export async function budgetFixture(today = '2026-12-10'): Promise<BudgetFixture
   };
 }
 
-export async function genericBudget(): Promise<{ ws: Workspace; services: BudgetServices; ctx(): BudgetContext | undefined }> {
-  const ws = await openWorkspace({ pack: GENERIC_PACK, adapter: new MemoryAdapter(), persist: false, clock: () => '2026-12-10T10:00:00.000Z', user: () => 'Ana' });
+export async function genericBudget(pack: typeof GENERIC_PACK = GENERIC_PACK): Promise<{ ws: Workspace; services: BudgetServices; ctx(): BudgetContext | undefined }> {
+  const ws = await openWorkspace({ pack, adapter: new MemoryAdapter(), persist: false, clock: () => '2026-12-10T10:00:00.000Z', user: () => 'Ana' });
   return { ws, services: ws, ctx: () => budgetContext(ws) };
 }

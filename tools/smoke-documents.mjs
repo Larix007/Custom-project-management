@@ -185,6 +185,17 @@ try {
   await page.click(testId('form-submit'));
   await shows(testId('form-errors'), 'A quote belongs to a PN Level');
   await choose('form-quote-transition', '0332417130');
+  // R-GAP-07: what is wrong with a quote is listed together, one line per reason, in the words of the Tracker.
+  await page.fill('#form-quote-receivedOn', '2026-05-02');
+  await page.fill('#form-quote-expiresOn', '2026-05-01');
+  await page.fill('#form-quote-nre', '-5');
+  await page.click(testId('form-submit'));
+  await shows(testId('form-errors'), 'Expires On (2026-05-01) is before Received On (2026-05-02).');
+  await shows(testId('form-errors'), 'NRE cannot be negative (got -5).');
+  if ((await page.locator(`${testId('form-errors')} li`).count()) !== 2) throw new Error(`the two reasons of the quote should be two lines: ${await page.innerText(testId('form-errors'))}`);
+  await page.fill('#form-quote-receivedOn', '');
+  await page.fill('#form-quote-expiresOn', '');
+  await page.fill('#form-quote-nre', '');
   await page.click(testId('form-submit'));
   await page.waitForSelector(testId('form-quote'), { state: 'detached' });
   await shows(`${testId('grid-quote')} tbody td[data-r="0"][data-column="documents.state"]`, 'No expiry');

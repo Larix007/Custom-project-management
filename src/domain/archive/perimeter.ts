@@ -25,7 +25,9 @@ export function archiveEntities(entities: readonly EntityDef[], projectEntity: s
     for (let grew = true; grew;) {
       grew = false;
       for (const def of entities) {
-        if (!inside.has(def.key) && def.class !== 'system' && parentLinks(def).some((link) => inside.has(link.entity))) {
+        // A table the pack keeps for itself (class `system`: the versions of a baseline, the decisions of a gate)
+        // hangs under the project like the others: left behind, it would hold the project back (R-IMP-84).
+        if (!inside.has(def.key) && !def.key.startsWith('_') && parentLinks(def).some((link) => inside.has(link.entity))) {
           inside.add(def.key);
           grew = true;
         }

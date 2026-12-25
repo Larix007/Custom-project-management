@@ -80,6 +80,7 @@ export const BUDGET_REFUSALS_FR: Record<string, string> = {
   'refusal.BUD_PO_NUMBER_TAKEN': "Le bon de commande '{number}' existe déjà.",
   'refusal.BUD_PO_PROJECT_LOCKED': "Le projet d'un bon qui a des lignes ne peut pas changer : ses lignes couvrent {lines} du projet {project}. Supprimez d'abord les lignes.",
   'refusal.BUD_PO_LINE_REQUIRED': 'Choisissez {line} que la ligne couvre.',
+  'refusal.BUD_PO_LINE_NO_AMOUNT': "Saisissez le montant de la ligne (0 s'il n'est pas encore connu).",
   'refusal.BUD_PO_LINE_NEGATIVE': "Le montant d'une ligne de bon de commande ne peut pas être négatif ({label}).",
   'refusal.BUD_PO_LINE_TWICE': '{label} est déjà dans ce bon de commande : modifiez sa ligne.',
   'refusal.BUD_PO_LINE_OTHER_PROJECT': "'{label}' n'est pas dans le projet {project} : un bon de commande ne couvre que {lines} de son propre projet.",

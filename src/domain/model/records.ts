@@ -40,6 +40,11 @@ export interface GestureInfo {
   coalesce?: boolean;
   /** Command that produced the gesture. */
   command?: string;
+  /**
+   * The gesture brings records back as they were stored (an archive imported): a rule does not ask
+   * of them what it asks of a creation made by hand; what is off its place is told, not refused (R-SCH-60).
+   */
+  asStored?: boolean;
   /** Filled by the store when the gesture enters the history: when, by whom, how many records. */
   at?: string;
   by?: string;
@@ -56,6 +61,11 @@ export interface Refusal {
   id?: string;
   field?: string;
   params?: Record<string, unknown>;
+  /**
+   * Every reason of the refusal, the first included, when a rule judges a record as a whole and says its
+   * reasons together (R-GAP-07): `message` then holds them all, one per line, and a form lists them one by one.
+   */
+  reasons?: { code: string; message: string; field?: string; params?: Record<string, unknown> }[];
 }
 
 /** Carries a Refusal out of a transaction, which is then rolled back entirely. */
@@ -168,10 +178,19 @@ export interface DeleteReport {
   refusal?: Refusal;
 }
 
+/** A record deleted with the one restored that a rule left deleted, as the rule names it (R-SCH-59). */
+export interface StayingRecord {
+  entity: string;
+  id: string;
+  label: string;
+}
+
 export interface RestoreReport {
   ok: boolean;
   restored: number;
   counts: Record<string, number>;
+  /** What was deleted with it and stays deleted, with what hangs under it (R-SCH-59). */
+  stayed?: StayingRecord[];
   refusal?: Refusal;
 }
 

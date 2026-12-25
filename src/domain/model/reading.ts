@@ -21,7 +21,12 @@ export interface Table<T extends Rec = Rec> {
    * a living record wins over a deleted one (R-DAT-09).
    */
   byKey(values: Record<string, unknown>, opts?: ReadOptions): T | undefined;
-  /** Indexed look-up of the records whose `field` holds `value` (references, lists). */
+  /**
+   * Indexed look-up of the records whose `field` holds `value` (references, lists).
+   * The records come in the order of the table, the order of `all()`: the order in which
+   * they entered it. Updating a record never moves it; a caller that shows them sorts them
+   * by its own rule and can rely on this order to break ties.
+   */
   find(field: string, value: unknown, opts?: ReadOptions): T[];
   count(opts?: ReadOptions): number;
 }

@@ -7,7 +7,6 @@ import { isPastedTotal, type AdjNode } from '../../domain/budget-adjust/group';
 import { isAdjustmentCategory } from '../../domain/budget-adjust/model';
 import { ADJUSTMENT_LEAF, ADJUSTMENTS_LINE, TOTAL_LINE } from '../../domain/budget/options';
 import type { MonthKey } from '../../domain/util/dates';
-import type { BudgetServices } from '../budget/context';
 import type { CellExtension } from '../budget/extensions';
 import { cellAmount, type PivotModel, type PivotRow } from '../budget/pivot-model';
 import { adjustContext, textKit, type AdjustContext } from './context';
@@ -130,8 +129,24 @@ export function adjustExtension(host: AdjustHost): CellExtension {
       });
       return reaches ? textKit(services, a, model.projectId).say('GRP_PASTE') : undefined;
     },
+    // R-BUD-75, F-BUD-06 (Bmx_View.m_canType, the total shown aside): a view that shows the computed scenario, in the
+    // currency of the project, open for writing, without a filter by work item.
+    typesTotal: (services, model, shows) => adjustContext(services) !== undefined && shows.computed && !model.display?.converted && !model.readOnly && model.kept === null && model.projectId !== '',
     // R-BUD-51, R-BUD-61: the adjustments off their total typed, among the scenarios shown.
     notice: (services, model, shows) => offTargetNoticeOf(services, model.projectId, (nature) => (nature === 'computed' ? shows.computed : nature === 'actual' ? shows.typed : false), model.kept !== null),
+    // R-BUD-46 (Bmx_CellList.RunGesture -> Bmx_Adjust.EditAdjustment): "Open" on the line of an adjustment, in the list of a cell.
+    opensEntry(services, model, entry) {
+      const a = adjustContext(services);
+      if (!a || !entry.adjustment || !entry.id) return false;
+      // The adjustment of the computed total has its window; a subtotal typed says what its line holds.
+      if (entry.adjustment === 'total') { host.edit(model.projectId, entry.id); return true; }
+      const row = model.rows.find((candidate) => candidate.entries.some((held) => held.id === entry.id) && nodeOfRow(a, model, candidate)?.role === 'adjust');
+      const node = row ? nodeOfRow(a, model, row) : undefined;
+      if (!node) return false;
+      const facts = lineFacts(services, model.projectId, node, entry.month, filterOfModel(a, model));
+      host.inform(facts.title, facts.text);
+      return true;
+    },
     opened(services, model, row, index) {
       const a = adjustContext(services);
       const node = a ? nodeOfRow(a, model, row) : undefined;

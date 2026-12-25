@@ -147,6 +147,8 @@ export interface WorkspaceOverrides {
   entities?: Record<string, EntityOverride>;
   /** Changed list properties (label, strict…), by list id; the values live in the store. */
   lists?: Record<string, Partial<Omit<ListDef, 'id' | 'values'>>>;
+  /** Value lists the user created in the application (CONFIGURATION-GAPS): a custom field takes its values from one. */
+  customLists?: ListDef[];
   /** Changed setting properties (label, default…), by key. */
   settings?: Record<string, Partial<Omit<SettingDef, 'key'>>>;
   /** Views changed or added by the user, by id (whole definition). */

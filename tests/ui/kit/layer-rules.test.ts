@@ -3,7 +3,7 @@
 // outside, a note over the last row of a view).
 import { describe, expect, it } from 'vitest';
 import { createLayerStack, escapeCloses, focusReturns, layerRank, SCRIM_BASE, SCRIM_FRONT, scrimZIndex } from '../../../src/ui/kit/layer-rules';
-import { noteRoom } from '../../../src/ui/kit/notify-rules';
+import { MAX_NOTES, noteRoom, notesAtBottom, queueNote } from '../../../src/ui/kit/notify-rules';
 
 describe('dialogs pile up in the order they open (R-APP-68, R-APP-39)', () => {
   it('R-APP-68 a question asked while a dialog shows stands in front of it: its scrim is above', () => {
@@ -103,5 +103,41 @@ describe('notes never cover the last row of a view (R-APP-39)', () => {
   it('R-APP-39 no note, or notes shown at the top: no room is taken', () => {
     expect(noteRoom('bottom', 0)).toBe(0);
     expect(noteRoom('top', 36)).toBe(0);
+  });
+
+  it('R-APP-39 notes a style moved away from the bottom (a dialog is open, a side panel keeps buttons at its foot) take no room there', () => {
+    // A window 900 px high: the notes end 20 px above its bottom edge, or stand at the top.
+    expect(notesAtBottom(900, 880)).toBe(true);
+    expect(notesAtBottom(900, 879.4)).toBe(true);
+    expect(notesAtBottom(900, 48)).toBe(false);
+    // The window made lower: the same notes are measured again from its new height.
+    expect(notesAtBottom(600, 580)).toBe(true);
+  });
+});
+
+describe('notes never pile up (R-APP-39)', () => {
+  const note = (id: number, text: string, group?: string) => ({ id, text, group });
+
+  it('R-APP-39 a note takes the place of the one that says the same text', () => {
+    expect(queueNote([note(1, 'Saved.')], note(2, 'Saved.')).map((shown) => shown.id)).toEqual([2]);
+  });
+
+  it('R-APP-39 the line of a write replaces the line of the write before it: the answers of a guide do not stack, nor push what stands above the notes', () => {
+    let shown = [note(1, 'Guide: answer', 'write')];
+    shown = queueNote(shown, note(2, 'Guide: Suppliers set aside', 'write'));
+    shown = queueNote(shown, note(3, 'Guide: not now', 'write'));
+    expect(shown.map((item) => item.text)).toEqual(['Guide: not now']);
+    // A note of another kind (a warning of a screen) stays beside it.
+    shown = queueNote(shown, note(4, 'Select a line first.'));
+    shown = queueNote(shown, note(5, 'Undone: Guide: not now.', 'write'));
+    expect(shown.map((item) => item.id)).toEqual([4, 5]);
+  });
+
+  it('R-APP-39 at most three notes show: the oldest leaves when a fourth comes', () => {
+    let shown: ReturnType<typeof note>[] = [];
+    for (let id = 1; id <= 5; id++) shown = queueNote(shown, note(id, `Note ${id}`));
+    expect(MAX_NOTES).toBe(3);
+    expect(shown.map((item) => item.id)).toEqual([3, 4, 5]);
+    expect(queueNote(shown, note(6, 'Note 6'), 1).map((item) => item.id)).toEqual([6]);
   });
 });

@@ -76,6 +76,12 @@ try {
   await page.fill('#form-part-description', 'Bracket');
   await page.click(testId('form-submit'));
   await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);
+  // A label that holds an acronym is never lower-cased: "the PN Levels", not "the pn levels".
+  await go('#/settings/records/transition', testId('records-add'));
+  const asked = await page.$$eval('input[placeholder]', (inputs) => inputs.map((input) => input.placeholder));
+  if (!asked.includes('Filter the PN Levels…')) throw new Error(`the filter of the PN Levels asks: ${asked.join(' | ')}`);
+  await go('#/settings/records/part', testId('grid-part'));
+  if (!(await page.$$eval('input[placeholder]', (inputs) => inputs.map((input) => input.placeholder))).includes('Filter the parts…')) throw new Error('the filter of the parts is not worded as a common noun');
   await go(projectHash, MATRIX);
   await page.click(testId('matrix-add-line'));
   await page.waitForSelector(testId('form-transition'));
@@ -100,23 +106,34 @@ try {
   await page.fill(testId('batch-end'), 'not a date');
   await shows(testId('batch-problem'), 'Forecasted Completion Date is not a valid date.');
   await page.fill(testId('batch-end'), '2027-09-30');
+  // R-SCH-126: one Forecasted Cost for all, a number; R-SCH-128: a row edited in Review keeps its values.
+  await page.fill(testId('batch-amount'), 'abc');
+  await shows(testId('batch-problem'), 'Forecasted Cost must be numeric.');
+  await page.fill(testId('batch-amount'), '');
   await page.click(testId('batch-next'));
   await page.waitForSelector(testId('batch-step-3'));
   await shows(testId('batch-summary'), '1 to create');
+  await page.click(testId('batch-edit'));
+  await page.fill(testId('batch-edit-comments'), 'Edited in Review');
+  await page.click(testId('batch-edit-apply'));
+  await shows(testId('batch-review'), 'New (edited)');
   await page.click(testId('batch-create'));
   await page.waitForSelector(testId('matrix-batch'), { state: 'detached' });
   await mode('Dates');
   await shows(cell(0, 't:DEV_NRE'), '2027-09-30');
   await mode('Forecasted Cost');
 
-  step = 'the Dependencies window of the cell: heading, links before and after (read-only)';
+  step = 'the Dependencies window of the cell: its line with due date and float, the links of the activity, Choose a line (read-only)';
   await page.click(cell(0, TYPE), { button: 'right' });
   await page.click('[role="menuitem"][data-command="work.predecessors"]');
-  await page.waitForSelector(testId('dialog-report'));
-  const dependencies = await page.inputValue(`${testId('dialog-report')} textarea`);
-  for (const wanted of ['due 2027-06-30', 'Before (', 'After (']) if (!dependencies.includes(wanted)) throw new Error(`"${wanted}" is missing in the Dependencies window: ${dependencies}`);
-  await page.click(`${testId('dialog-report')} button:has-text("OK")`);
-  await page.waitForSelector(testId('dialog-report'), { state: 'detached' });
+  await page.waitForSelector(testId('deps'));
+  const dependencies = (await page.innerText(testId('deps'))).replace(/\s+/g, ' ');
+  for (const wanted of ['2027-06-30', 'Activity', 'Float', 'Critical', 'Go to linked activity', 'Show in Schedule']) if (!dependencies.includes(wanted)) throw new Error(`"${wanted}" is missing in the Dependencies window: ${dependencies}`);
+  await page.waitForSelector(`${testId('deps-links')}, ${testId('deps-none')}`);
+  await page.click(testId('deps-lines-back'));
+  await page.waitForSelector(testId('deps-lines'));
+  await page.click(testId('deps-close'));
+  await page.waitForSelector(testId('deps'), { state: 'detached' });
 
   step = 'the Budget section of the activity form: cost, gap, months, not dated; Spread... only in Manual';
   await go('#/settings/records/activity', testId('grid-activity'));
@@ -158,7 +175,46 @@ try {
   await page.waitForSelector(testId('record-detail'));
   await shows(testId('record-detail'), 'PO Lines (0)');
   await page.waitForSelector(`${testId('record-detail')} ${testId('children-poLine')}`);
+  // R-BUD-87: without a line the amount is typed; with a line it is the sum of the lines: locked, the reason said.
+  if (!(await page.$('input#form-purchaseOrder-amount'))) throw new Error('the amount of an order without lines is not typed in its form');
+  await page.click(`${testId('record-detail')} ${testId('records-add')}`);
+  await page.waitForSelector(testId('form-poLine'));
+  if (process.env.SMOKE_FIELDS) console.log('poLine', await page.$$eval(`${testId('form-poLine')} [id^="form-"]`, (nodes) => nodes.map((node) => node.id)));
+  await page.click('#form-poLine-transition');
+  await page.click('[role="option"] >> nth=0');
+  await page.fill('#form-poLine-amount', '600');
+  await page.click(testId('form-submit'));
+  await page.waitForSelector(testId('form-poLine'), { state: 'detached' });
+  await page.hover(`${testId('grid-purchaseOrder')} tbody tr[data-row-id]`);
+  await page.click(`${testId('grid-purchaseOrder')} tbody tr[data-row-id] ${testId('row-open')}`);
+  await shows(testId('record-detail'), 'PO Lines (1)');
+  if (await page.$('input#form-purchaseOrder-amount')) throw new Error('the amount of an order with lines is still typed in its form');
+  await shows('[data-field="form-purchaseOrder-amount"]', '600.00');
+  await shows('[data-field="form-purchaseOrder-amount"]', 'The amount of an order is the sum of its lines: this order has 1 line');
   await page.keyboard.press('Escape');
+
+  step = 'Show in Schedule from the Agenda: the PN Level Schedule is shown with the cell of the activity selected (F-PLN-56)';
+  await go(`${projectHash}/agenda`, testId('agenda-view'));
+  await page.fill('#agenda-weeks', '20');
+  await page.keyboard.press('Enter');
+  await shows(testId('agenda-grid'), '2027-06-30');
+  await page.click(`${testId('agenda-grid')} tbody tr[data-row-id] >> text=2027-06-30`, { button: 'right' });
+  await page.click('[role="menuitem"][data-command="schedule"]');
+  await page.waitForSelector(MATRIX);
+  await page.waitForSelector(`${cell(0, TYPE)}.grid__cell--active`);
+  // Its stage hidden: nothing is selected, the view says why in the words of the Tracker.
+  await page.click(`${GRID} thead [data-column="${TYPE}"]`, { button: 'right' });
+  await page.click('[role="menuitem"]:has-text("Hide Stage")');
+  await page.waitForSelector(`${GRID} thead [data-column="${TYPE}"]`, { state: 'detached' });
+  await go(`${projectHash}/agenda`, testId('agenda-view'));
+  await page.click(`${testId('agenda-grid')} tbody tr[data-row-id] >> text=2027-06-30`, { button: 'right' });
+  await page.click('[role="menuitem"][data-command="schedule"]');
+  await shows(testId('dialog-message'), 'The column of this activity is hidden on the PN Level Schedule (Columns... or a hidden column).');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(testId('dialog-message'), { state: 'detached' });
+  await page.click(`${GRID} thead [data-column="f:PART"]`, { button: 'right' });
+  await page.click('[role="menuitem"]:has-text("Show All Stages")');
+  await page.waitForSelector(`${GRID} thead [data-column="${TYPE}"]`);
 
   step = 'the data exported for reporting: one file, the tables in loading order';
   await go('#/settings', testId('export-data'));
@@ -174,7 +230,7 @@ try {
 
   await page.waitForSelector(`${testId('save-state')}[data-state="saved"]`);
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  console.log('smoke:data: OK - project form in three pages, batch wizard in three steps, Dependencies window, Budget section of the activity form, Open Budget, purchase order with its lines under its form, "NUMBER - Name" choices, data exported for reporting.');
+  console.log('smoke:data: OK - project form in three pages, batch wizard in three steps, Dependencies window, Budget section of the activity form, Open Budget, purchase order with its lines under its form and its amount locked once it has a line, "NUMBER - Name" choices, data exported for reporting.');
 } catch (error) {
   if (process.env.SMOKE_SHOT && page) await page.screenshot({ path: process.env.SMOKE_SHOT }).catch(() => undefined);
   console.error(`smoke:data: FAILED at step "${step}": ${error.message}${problems.length > 0 ? `\n${problems.join('\n')}` : ''}`);

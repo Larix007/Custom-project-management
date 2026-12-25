@@ -9,7 +9,7 @@ const en: Record<string, string> = {
   'help.search': 'Search the help',
   'help.contents': 'Contents',
   'help.back': 'Back',
-  'help.results': '{count} topic(s) found',
+  'help.results': '{count} {count|topic|topics} found',
   'help.noResult': 'No topic answers "{query}".',
   'help.noResultText': 'Try another word, or go back to the contents.',
   'help.empty': 'This application has no help yet.',
@@ -35,6 +35,7 @@ const en: Record<string, string> = {
   'help.gesture.add': 'Add Help Topic: {title}',
   'help.gesture.remove': 'Remove Help Topic: {title}',
   'help.link.unavailable': 'This command is not available here.',
+  'help.link.dialog': 'Finish or close the window open first.',
   'help.readOnly': 'The workspace is read-only: the help cannot be changed.',
 };
 
@@ -46,7 +47,7 @@ const fr: Record<string, string> = {
   'help.search': 'Chercher dans l’aide',
   'help.contents': 'Sommaire',
   'help.back': 'Retour',
-  'help.results': '{count} rubrique(s) trouvée(s)',
+  'help.results': '{count} {count|rubrique trouvée|rubriques trouvées}',
   'help.noResult': 'Aucune rubrique ne répond à « {query} ».',
   'help.noResultText': 'Essayez un autre mot, ou revenez au sommaire.',
   'help.empty': 'Cette application n’a pas encore d’aide.',
@@ -72,6 +73,7 @@ const fr: Record<string, string> = {
   'help.gesture.add': 'Ajouter la rubrique d’aide : {title}',
   'help.gesture.remove': 'Retirer la rubrique d’aide : {title}',
   'help.link.unavailable': 'Cette commande n’est pas disponible ici.',
+  'help.link.dialog': 'Terminez ou fermez d’abord la fenêtre ouverte.',
   'help.readOnly': 'L’espace de travail est en lecture seule : l’aide ne peut pas être modifiée.',
 };
 

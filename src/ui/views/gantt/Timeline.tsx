@@ -5,7 +5,7 @@
 // two bars (drag from the handle); the keyboard does the same on the active
 // row. Nothing is written here: each gesture is handed to the view.
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DragKind } from '../../../application/gantt/edits';
 import type { GanttModel } from '../../../application/gantt/model';
 import { clampZoom, type Scale } from '../../../domain/gantt/axis';

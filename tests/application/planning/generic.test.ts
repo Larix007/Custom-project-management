@@ -10,6 +10,7 @@ import { previewPlan, requestForItem, runPlan } from '../../../src/application/p
 import { PLANNING_TEXTS } from '../../../src/application/planning/texts';
 import { createI18n } from '../../../src/application/i18n/i18n';
 import { genericFixture, trackerFixture } from '../work/support';
+import { fastestRun } from '../../support/timing';
 
 type Fixture = Awaited<ReturnType<typeof genericFixture>>;
 const due = (f: Fixture, id: string): unknown => f.ws.store.table('workItem').get(id)!.due;
@@ -118,11 +119,9 @@ describe('the planning of the generic pack', () => {
 });
 
 describe('performance', () => {
-  const best = (run: () => void): number => {
-    let fastest = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 5; i++) { const start = performance.now(); run(); fastest = Math.min(fastest, performance.now() - start); }
-    return fastest;
-  };
+  // The ceiling is the requirement; `fastestRun` keeps the load of the machine out of the measure.
+  const CEILING_MS = 200;
+  const best = (run: () => void): number => fastestRun(run, { ceiling: CEILING_MS });
 
   it('plans 5,000 linked tasks of the generic pack under 200 ms', async () => {
     const f = await genericFixture();
@@ -140,7 +139,7 @@ describe('performance', () => {
     let rows = 0;
     const elapsed = best(() => { const preview = previewPlan(f.ws, { scope: 'all', mode: 'first' }); rows = preview.ok ? preview.value.rows.length : -1; });
     expect(rows).toBe(50 * 99);
-    expect(elapsed).toBeLessThan(200);
+    expect(elapsed).toBeLessThan(CEILING_MS);
   }, 60_000);
 
   it('plans 5,000 activities of the Tracker (two levels, every project) under 200 ms', async () => {
@@ -163,6 +162,6 @@ describe('performance', () => {
     let rows = 0;
     const elapsed = best(() => { const preview = previewPlan(f.ws, { scope: 'all', mode: 'first' }); rows = preview.ok ? preview.value.rows.length : -1; });
     expect(rows).toBeGreaterThan(4000);
-    expect(elapsed).toBeLessThan(200);
+    expect(elapsed).toBeLessThan(CEILING_MS);
   }, 60_000);
 });

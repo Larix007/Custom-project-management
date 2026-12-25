@@ -52,8 +52,10 @@ describe('what a calculation reads (Dom_CpmGroups)', () => {
 
   it('C-PLN-06 C-PLN-07 C-PLN-10 the lead time of an activity, else the default of its type; never above the maximum', async () => {
     const f = await trackerFixture();
-    const { erf, selected } = steps(f);
+    const { list, erf, selected } = steps(f);
     edit(f, 'activity', erf.id, { leadTime: 7 });
+    // R-SCH-87: a new activity COPIES the default of its type; emptied, its lead time follows the type again.
+    edit(f, 'activity', list.id, { leadTime: null });
     edit(f, 'activityType', 'INIT_PN_LIST', { defaultLeadTime: 5 });
     expect(rowsOf(f, selected)).toEqual([['Part Number List', '2027-02-06'], ['Export Review Form', '2027-02-13']]);
     expect(f.ws.store.tryTx({ label: 'edit' }, (w) => w.update('activity', erf.id, { leadTime: 40000 })).ok).toBe(false);
@@ -90,6 +92,8 @@ describe('what a calculation reads (Dom_CpmGroups)', () => {
     expect(runPlan(f.ws, selected)).toMatchObject({ ok: true, value: { written: 2 } });
     edit(f, 'activity', ssrb.id, { forecastedCompletionDate: '2027-03-01' });
     edit(f, 'activity', list.id, { leadTime: 40 });
+    // R-SCH-87: the lead time copied at creation is emptied, so that this activity reads the default of its type.
+    edit(f, 'activity', erf.id, { leadTime: null });
     edit(f, 'activityType', 'INIT_ERF', { defaultLeadTime: 1 });
     expect([f.get('activity', list.id).forecastedCompletionDate, f.get('activity', erf.id).forecastedCompletionDate]).toEqual(['2027-02-16', '2027-03-03']);
     expect(runPlan(f.ws, selected)).toMatchObject({ ok: true, value: { written: 2 } });

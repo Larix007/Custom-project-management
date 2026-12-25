@@ -3,6 +3,7 @@
 // are those of the form and of the store rules: the same functions.
 import type { Rec, Refusal, Result } from '../../domain/model/records';
 import { parseDate } from '../../domain/util/dates';
+import { readField } from '../../domain/records/validate';
 import { parseNumber } from '../../domain/util/numbers';
 import { clean, isBlank } from '../../domain/util/text';
 import { duplicateProblem, isToCreate, verdictOf, verdictOrder, type Verdict } from '../../domain/work/batch';
@@ -56,11 +57,13 @@ function draftDates(ctx: WorkContext, draft: Draft, defaultLead: unknown, closed
 }
 
 /** R-SCH-129: the verdict of each draft, in the order given; `seen` carries the labels met. */
-export function reviewDrafts(services: WorkServices, drafts: readonly Draft[]): DraftReview[] {
+export function reviewDrafts(services: WorkServices, drafts: readonly Draft[], captions: Readonly<Record<string, string>> = {}): DraftReview[] {
   const ctx = contextOf(services);
   if (!ctx) return [];
   const item = ctx.options.item;
-  const label = (key: string | undefined): string => ctx.reader.entityDef(item.entity)?.fields.find((field) => field.key === key)?.label ?? key ?? '';
+  const def = ctx.reader.entityDef(item.entity);
+  // `captions`: the name a field goes by where the batch is typed, when it is not its label (the Tracker: "Forecasted Cost").
+  const label = (key: string | undefined): string => captions[key ?? ''] ?? def?.fields.find((field) => field.key === key)?.label ?? key ?? '';
   const seen = new Set<string>();
   return drafts.map((draft): DraftReview => {
     const type = ctx.options.types ? ctx.reader.table(ctx.options.types.entity).get(draft.typeId) : undefined;
@@ -77,11 +80,15 @@ export function reviewDrafts(services: WorkServices, drafts: readonly Draft[]): 
       ?? dateProblem(draft.start, label(item.fields.start)) ?? dateProblem(draft.end, label(item.fields.end)) ?? dateProblem(draft.completedOn, label(item.fields.completedOn))
       ?? (!isBlank(draft.leadTime) && parseLeadTime(draft.leadTime, ctx.options.maxLeadTime) === null ? workRefusal('WORK_LEAD_NOT_DAYS', { lead: label(item.fields.leadTime) }, { field: item.fields.leadTime }) : null);
     for (const [key, value] of Object.entries(draft.extra)) {
-      const field = ctx.reader.entityDef(item.entity)?.fields.find((candidate) => candidate.key === key);
-      if (problem || !field || isBlank(value) || !['money', 'number', 'integer'].includes(field.kind)) continue;
+      const field = def?.fields.find((candidate) => candidate.key === key);
+      if (isBlank(value)) delete values[key];
+      if (problem || !def || !field || isBlank(value) || !['money', 'number', 'integer'].includes(field.kind)) continue;
       const amount = parseNumber(value);
-      if (amount === null) problem = { code: 'NOT_A_NUMBER', message: `${field.label} must be numeric.`, field: key };
-      else if (amount < 0) problem = workRefusal('WORK_NOT_NEGATIVE', { field: field.label }, { field: key });
+      // What is written is what the form would write of the same entry (an amount in cents): the same reading.
+      const read = amount === null ? undefined : readField(def, key, value, { lists: ctx.lists });
+      if (amount === null || !read?.ok) problem = { code: 'NOT_A_NUMBER', message: `${label(key)} must be numeric.`, field: key, params: { field: label(key) } };
+      else if (amount < 0) problem = workRefusal('WORK_NOT_NEGATIVE', { field: label(key), variant: key }, { field: key });
+      else values[key] = read.value;
     }
     const closed = resolved !== undefined && isClosed(status, resolved);
     const dates = draftDates(ctx, draft, defaultLead, closed);
@@ -101,6 +108,37 @@ export function reviewDrafts(services: WorkServices, drafts: readonly Draft[]): 
   });
 }
 
+/** R-SCH-128: a draft edited in the review keeps its values through Back and Next; its verdict reads "New (edited)". */
+export function editDraft(draft: Draft, patch: Partial<Pick<Draft, 'status' | 'start' | 'end' | 'leadTime' | 'completedOn' | 'comments' | 'extra'>>): Draft {
+  return { ...draft, ...patch, extra: { ...draft.extra, ...(patch.extra ?? {}) }, edited: true };
+}
+
+export type CommonDate = 'start' | 'end' | 'completedOn';
+
+/**
+ * R-SCH-126 (Sch_Batch.DefaultsProblem): the first of the dates of step 2 that cannot make a draft, on its
+ * field, in order: the start reads; the end reads; both typed give a lead time (a start after the end, or too
+ * far before it, is refused); the completion date reads.
+ */
+export function commonDatesProblem(services: WorkServices, common: Pick<BatchCommon, CommonDate>): { key: CommonDate; refusal: Refusal } | null {
+  const ctx = contextOf(services);
+  if (!ctx) return null;
+  const fields = ctx.options.item.fields;
+  const label = (key: string | undefined): string => ctx.reader.entityDef(ctx.options.item.entity)?.fields.find((field) => field.key === key)?.label ?? key ?? '';
+  const start = dateProblem(common.start, label(fields.start));
+  if (start) return { key: 'start', refusal: start };
+  const end = dateProblem(common.end, label(fields.end));
+  if (end) return { key: 'end', refusal: end };
+  if (!isBlank(common.start) && !isBlank(common.end)) {
+    const dates = resolveEntry({ startGiven: true, endGiven: true, leadGiven: false, start: common.start, end: common.end, lead: null, endAtOpening: null, defaultLead: null, closed: false });
+    if (dates.problem !== '') {
+      return { key: 'end', refusal: workRefusal(dates.problem, { start: label(fields.start), end: label(fields.end), lead: label(fields.leadTime) }, { field: fields.end }) };
+    }
+  }
+  const done = dateProblem(common.completedOn, label(fields.completedOn));
+  return done ? { key: 'completedOn', refusal: done } : null;
+}
+
 /** The review in the order of the wizard: the refused first, what exists last (stable). */
 export const sortedReview = (reviews: readonly DraftReview[]): DraftReview[] => reviews.map((review, index) => ({ review, index }))
   .sort((a, b) => verdictOrder(a.review.verdict) - verdictOrder(b.review.verdict) || a.index - b.index).map(({ review }) => review);
@@ -111,8 +149,8 @@ export interface BatchOutcome { created: string[]; skipped: number; reviews: Dra
  * R-SCH-131: creates the drafts to create, in one gesture (one history entry). The checks are run
  * again on the whole set (safety net): a refused draft stops everything, nothing is written.
  */
-export function createBatch(services: WorkServices, drafts: readonly Draft[]): Result<BatchOutcome> {
-  const reviews = reviewDrafts(services, drafts);
+export function createBatch(services: WorkServices, drafts: readonly Draft[], captions: Readonly<Record<string, string>> = {}): Result<BatchOutcome> {
+  const reviews = reviewDrafts(services, drafts, captions);
   const refused = reviews.find((review) => review.verdict === 'refused');
   if (refused?.problem) return { ok: false, refusal: { ...refused.problem, message: `${refused.label}: ${refused.problem.message}` } };
   const todo = reviews.filter((review) => isToCreate(review.verdict) && review.values);

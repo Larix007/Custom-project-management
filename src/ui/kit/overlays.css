@@ -53,6 +53,18 @@
   border-left: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-float);
 }
 .drawer--wide { width: min(720px, 100vw); }
+/* Over a dialog (the help asked from a window): in front of every dialog (110-119) and of the lists they open (120). */
+.drawer--front { z-index: 125; }
+/*
+ * A docked drawer stands beside the page on a window wide enough: the page keeps its top bar, its tabs and
+ * its last columns in reach. Under a dialog the page is not in reach anyway: the drawer keeps its width.
+ */
+@media (min-width: 900px) {
+  .drawer--dock { width: clamp(380px, 40vw, 720px); }
+  :root:has(.drawer--dock) .shell__main { margin-right: clamp(380px, 40vw, 720px); }
+  /* The drawer of a record stands beside the docked one, not under it: the form the help was asked from stays in sight. */
+  :root:has(.drawer--dock) .drawer:not(.drawer--dock) { right: clamp(380px, 40vw, 720px); }
+}
 .drawer__header { display: flex; align-items: center; gap: 6px; min-height: var(--topbar-height); padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
 .drawer__titles { flex: 1 1 auto; min-width: 0; }
 .drawer__eyebrow { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }

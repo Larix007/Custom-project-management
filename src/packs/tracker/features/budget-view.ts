@@ -74,6 +74,9 @@ export const budgetViewLabels: Record<string, string> = {
   'budget.pivot.notice.cancelled': 'A cancelled activity has no FORECAST: its BASELINE and ACTUAL show.',
   // Bmx_Text.TOTAL_HIDDEN_HINT.
   'budget.pivot.notice.totalHidden': `The project total is hidden: tick Show the project total in ${FILTERS} to show it.`,
+  // Bmx_Text.TOTAL_HIDDEN_TYPED; Dom_BudgetAdjust.NOTICE_HINT (R-BUD-75, F-BUD-06).
+  'budget.pivot.notice.totalHiddenTyped': `The project total is hidden: tick Show the project total in ${FILTERS} to show it (the FORECAST total is typed there).`,
+  'budget.pivot.notice.totalTyped': 'Type a month of the FORECAST total to set it: an ADJUSTMENT line holds the difference; a yellow month is off the total typed.',
   // Bmx_Edit.ROLLUP_MESSAGE, NOT_DATED_MESSAGE; Dom_BudgetFilters.ACTIVITY_REFUSAL, HIDDEN_WRITE_REFUSAL.
   'budget.pivot.lock.consolidation': 'This row is a consolidation: it adds up the rows below it and holds no entry of its own.\n\n'
     + 'Open the ACTUAL row of the activity to change an amount; forecast amounts come from the activities, baseline amounts are typed on the lines of an open revision.',
@@ -123,6 +126,9 @@ export const budgetViewLabels: Record<string, string> = {
   'budget.pivot.menu.openLine': 'Edit PN Level...',
   'budget.pivot.menu.openProject': 'Edit Project...',
   'budget.pivot.menu.entries': 'Budget Entries...',
+  // C-BUD-58 (Bud_EntryForm.DeleteLine, TITLE_DELETE): the question of Delete Line..., word for word.
+  'budget.pivot.deleteLine.title': 'Delete Budget Line',
+  'budget.pivot.deleteLine.question': 'Delete all direct entries on this line?\n\n{line}',
   'budget.pivot.menu.reason.noItem': 'This row holds no activity.',
   'budget.pivot.menu.reason.noLine': 'This row is not under a PN Level.',
   'budget.pivot.menu.reason.noEntryLine': 'Select an ACTUAL line that holds entries.',

@@ -10,17 +10,16 @@ import { countDraft, discardQuestion, updateQuestion, type Origin } from '../../
 import { cancelledActuals, planSnapshot, snapshotKey, snapshotReport, snapshotRow, type SnapshotRow, type SnapshotSource, type SnapshotTotals } from '../../domain/budget-versions/snapshot';
 import type { PlanMessage } from '../../domain/planning/messages';
 import {
-  applyProblem, approverProblem, currentNumber, discardProblem, draftNumber, nextNumber, startProblem, startQuestion, updateProblem,
+  applyProblem, approverProblem, currentNumber, discardProblem, draftNumber, nextNumber, startProblem, startQuestion, updateProblem, type Approval,
 } from '../../domain/planning/revision';
-import type { Rec } from '../../domain/model/records';
-import { clean, textOf } from '../../domain/util/text';
+import { clean } from '../../domain/util/text';
 import { statusContext } from '../../domain/work/model';
 import { isCancelled } from '../../domain/work/status';
-import { adjustmentRows } from '../budget/adjustments';
 import type { BudgetServices } from '../budget/context';
 import { forecastThrough } from '../budget/forecast';
 import { natureOf, projectEntries } from '../budget/ledger';
 import { sayer as planSayer } from '../planning/context';
+import { approveDraft } from '../planning/revisions';
 import type { Writer } from '../ports/store';
 import { isTypedRow, moneyOf, sayer, statusWith, VERSION_COMMAND, versionContext, versionRows, versionsOf, type VersionContext, type VersionInfo } from './context';
 
@@ -59,14 +58,13 @@ export function startQuestionOf(services: BudgetServices, projectId: string): Ve
 interface Snapshot { targets: SnapshotRow[]; totals: SnapshotTotals; noRate: string[] }
 
 /** R-PLN-37, R-BUD-81: the rows a snapshot of today holds, read through the transaction. */
-function snapshotOf(services: BudgetServices, v: VersionContext, projectId: string): Snapshot {
+export function snapshotOf(services: BudgetServices, v: VersionContext, projectId: string): Snapshot {
   const { ctx, rules } = v;
   const forecast = forecastThrough(ctx, projectId);
   const sources: SnapshotSource[] = forecast.entries.map((entry) => ({ nature: 'computed', dims: entry.dims, month: entry.month, amount: entry.amount }));
   // One row per type and month of the adjustments of the computed scenario, their sum (a version holds one line per key).
   const adjusted = new Map<string, SnapshotSource>();
-  for (const row of adjustmentRows(ctx, projectId)) {
-    if (row.nature !== 'computed' || row.month === null) continue;
+  for (const row of forecast.adjustmentRows) {
     const key = `${clean(row.dims[rules.type] ?? '').toUpperCase()}|${row.month}`;
     const held = adjusted.get(key);
     if (held) held.amount += row.amount;
@@ -192,37 +190,23 @@ export function applyQuestionOf(services: BudgetServices, projectId: string): Ve
   return { ok: true, text, version: draft.number, replaced, lines, approver: clean(services.user()) };
 }
 
-export interface Approval { approvedBy: string; reference?: string; comments?: string }
+export type { Approval };
 
 /**
- * R-BUD-83, C-BUD-35: the approval trace of the version superseded, completed
- * when a migration left it incomplete: approved when it was opened (now when
- * that is not known either), by "Unknown".
+ * F-PLN-20, R-PLN-36, R-BUD-80, R-BUD-83, C-BUD-35: Apply Revision: the draft comes in force, approved by
+ * someone; the version in force before it is superseded and its approval trace completed. The writes are
+ * those of the planning (`approveDraft`): one rule for every reader of the versions.
  */
-function approvalTrace(services: BudgetServices, v: VersionContext, rec: Rec): Record<string, unknown> {
-  const f = v.revisions.fields;
-  const patch: Record<string, unknown> = {};
-  if (f.appliedOn && clean(textOf(rec[f.appliedOn])) === '') patch[f.appliedOn] = (f.createdOn ? clean(textOf(rec[f.createdOn])) : '') || services.clock();
-  if (f.approvedBy && clean(textOf(rec[f.approvedBy])) === '') patch[f.approvedBy] = sayer(services, v)('VER_UNKNOWN_APPROVER');
-  return patch;
-}
-
-/** F-PLN-20, R-PLN-36, R-BUD-80: Apply Revision: the draft comes in force, approved by someone; the version in force before it is superseded. */
 export function applyRevision(services: BudgetServices, projectId: string, approval: Approval): VersionOutcome<{ version: number }> {
   const r = ready(services, projectId, (versions) => applyProblem(versions) ?? approverProblem(approval.approvedBy));
   if (!isReady(r)) return r;
   const draft = draftOf(r.versions);
   const current = r.versions.find((version) => version.state === 'current');
-  const { entity, fields: f, roles } = r.v.revisions;
+  const say = sayer(services, r.v);
   const result = services.store.tryTx({ label: services.i18n.t('versions.gesture.apply', { version: draft.number }), command: VERSION_COMMAND }, (w) => {
-    // The version in force first: at no time two versions are in force.
-    if (current) w.update(entity, current.id, { [f.status]: statusWith(r.v, roles.superseded), ...approvalTrace(services, r.v, current.rec) });
-    w.update(entity, draft.id, {
-      [f.status]: statusWith(r.v, roles.current), ...(f.approvedBy ? { [f.approvedBy]: clean(approval.approvedBy) } : {}), ...(f.appliedOn ? { [f.appliedOn]: services.clock() } : {}),
-      ...(f.reference ? { [f.reference]: clean(approval.reference) } : {}), ...(f.comments ? { [f.comments]: clean(approval.comments) } : {}),
-    });
+    approveDraft(w, { lists: r.v.ctx.lists, clock: services.clock }, r.v.revisions, { draftId: draft.id, replaced: current?.rec, approval, unknownApprover: say('VER_UNKNOWN_APPROVER') });
   });
-  return result.ok ? { ok: true, text: sayer(services, r.v)('VER_APPLIED', { version: draft.number }), version: draft.number } : no(result.refusal.message);
+  return result.ok ? { ok: true, text: say('VER_APPLIED', { version: draft.number }), version: draft.number } : no(say('VER_APPLY_FAILED', { reason: result.refusal.message }));
 }
 
 /** R-PLN-39, R-BUD-83: what Discard Revision asks: the lines of the draft, and its amounts typed by hand LOST. */
@@ -244,5 +228,5 @@ export function discardRevision(services: BudgetServices, projectId: string): Ve
     for (const row of rows) w.remove(r.v.ctx.options.ledger.entity, row.id);
     w.remove(r.v.revisions.entity, draft.id);
   });
-  return result.ok ? { ok: true, text: sayer(services, r.v)('VER_DISCARDED'), version: draft.number, lines: rows.length } : no(result.refusal.message);
+  return result.ok ? { ok: true, text: sayer(services, r.v)('VER_DISCARDED'), version: draft.number, lines: rows.length } : no(sayer(services, r.v)('VER_DISCARD_FAILED', { reason: result.refusal.message }));
 }

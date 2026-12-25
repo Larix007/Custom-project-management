@@ -3,7 +3,7 @@
 // A use case over the ports: the store engine, the clock and the storage are
 // handed in by the composition root.
 import { applyOverrides, storeEntities } from '../../domain/config/effective-pack';
-import { DEFAULT_COALESCE_SECONDS, HISTORY_SETTINGS, META, SETTING_ENTITY } from '../../domain/model/kernel';
+import { DEFAULT_COALESCE_SECONDS, DEFAULT_HISTORY_CHANGES, HISTORY_SETTINGS, META, SETTING_ENTITY } from '../../domain/model/kernel';
 import type { ConfigPack } from '../../domain/model/pack';
 import type { Snapshot, Verdict } from '../../domain/model/records';
 import type { Derivation } from '../../domain/model/rules';
@@ -19,6 +19,7 @@ import { createI18n } from '../i18n/i18n';
 import { installPlanning } from '../planning/install';
 import { installInUseGuard } from '../records/in-use';
 import { installPlacement } from '../records/placement';
+import { installStoredForm } from '../records/stored-form';
 import { installWork } from '../work/install';
 import { createListService, listFieldRule, type ListEditor } from '../lists/service';
 import type { ConfigService, GestureNamer, I18n, KernelServices, SettingsService } from '../ports/services';
@@ -99,13 +100,14 @@ function migrate(store: Store, snapshot: Snapshot, engine: number, options: Open
 
 /**
  * The history follows its settings, now and each time they change: how many
- * gestures are kept (all of them unless a number is set, § 8 bis A) and within
+ * gestures are kept (all of them unless a number is set, within the size of the
+ * history in record changes, § 8 bis A) and within
  * which delay two edits of the same cell become one entry.
  */
 function followHistorySettings(store: Store, settings: SettingsService): void {
   const apply = (): void => {
     const limit = settings.getNumber(HISTORY_SETTINGS.limit, 0);
-    store.setUndoLimit(limit >= 1 ? limit : Number.POSITIVE_INFINITY);
+    store.setUndoLimit(limit >= 1 ? limit : Number.POSITIVE_INFINITY, settings.getNumber(HISTORY_SETTINGS.maxChanges, DEFAULT_HISTORY_CHANGES));
     store.setCoalesceWindow(settings.getNumber(HISTORY_SETTINGS.coalesceSeconds, DEFAULT_COALESCE_SECONDS) * MS_PER_SECOND);
   };
   apply();
@@ -171,6 +173,7 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   installDocuments({ store, config, settings, lists, clock, user, i18n });
   // An ordered catalogue that places its new records itself (entity option `autoPlace`).
   installPlacement(store);
+  installStoredForm(store);
   // A record that others still use is not deleted (entity option `keptWhileUsed`).
   installInUseGuard(store);
   followHistorySettings(store, settings);

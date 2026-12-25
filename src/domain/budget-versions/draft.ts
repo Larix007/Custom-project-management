@@ -76,7 +76,6 @@ export function doubleClickText(say: SayVersion, draft: number, draftShown: bool
 
 /** C-PLN-26: where a draft starts from. */
 export type Origin = 'forecast' | 'blank';
-export const ORIGINS: readonly Origin[] = ['forecast', 'blank'];
 
 /** A line of a draft, as counted: its amount and whether it was typed by hand (C-PLN-27). */
 export interface DraftLine { amount: Cents; typed: boolean }

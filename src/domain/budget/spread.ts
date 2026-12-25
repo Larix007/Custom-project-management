@@ -55,13 +55,3 @@ export function weightedShares(total: Cents, start: IsoDate, end: IsoDate, count
 
 /** R-BUD-34: parts brought back to a total, none below zero (the cents of a conversion). */
 export const balancedParts = balanceParts;
-
-/** The amounts of a year of months, summed (the yearly columns). */
-export function yearShares(amounts: ReadonlyMap<MonthKey, Cents>): Map<number, Cents> {
-  const years = new Map<number, Cents>();
-  for (const [month, amount] of amounts) {
-    const year = Number(month.slice(0, 4));
-    years.set(year, (years.get(year) ?? 0) + amount);
-  }
-  return years;
-}

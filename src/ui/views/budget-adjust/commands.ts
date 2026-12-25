@@ -27,7 +27,9 @@ export function adjustCommands(app: App): Command[] {
     {
       // F-BUD-30, F-BUD-31: every total typed of the project, its drift, and "recalculate".
       id: 'budget.adjustments', label, writes: false, group: 'budget',
-      enabled: (c) => (adjustContext(services) && (c.project ?? app.currentProject()) ? true : label()),
+      // Not offered where the pack types no total; greyed with what to do first, never with its own name.
+      available: () => adjustContext(services) !== undefined,
+      enabled: (c) => ((c.project ?? app.currentProject()) ? true : services.i18n.t('adjust.command.needsProject')),
       run: (c) => { const projectId = c.project ?? app.currentProject(); if (projectId) adjustDialogs.set({ list: { projectId } }); },
     },
   ];

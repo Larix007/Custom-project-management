@@ -16,6 +16,8 @@ export const activity: EntityDef = {
   ...table('tb_activities', 'Activities', 'uuid', 'Activity ID', {
     naturalKey: 'PROJECT|PART||TYPE',
     removedColumns: ['Linked activity', 'Linked Activity ID'],
+    // R-DAT-39 (Dat_Deleted.ActivityNaming): "P1 / 123 - Gate A", or "P1 - Gate A" for a project step.
+    deletedLabel: '{projectNumber} / {partNumber} - {type}',
   }),
   uniques: [
     { name: 'type on the PN Level', fields: ['transition', 'type'], scope: 'live' },
@@ -85,7 +87,8 @@ export const task: EntityDef = {
   key: 'task',
   label: 'Task',
   labelPlural: 'Tasks',
-  ...table('tb_tasks', '_Tasks', 'uuid', 'Task ID'),
+  // R-DAT-39 (Dat_Deleted.RowNaming): a deleted task is named "'Title' of P1 / 123 - Gate A".
+  ...table('tb_tasks', '_Tasks', 'uuid', 'Task ID', { deletedLabel: "'{title}' of {activity}" }),
   uniques: [{ name: 'title in the activity', fields: ['activity', 'title'], scope: 'live', deletedTwin: 'allow' }],
   parent: { entity: 'activity', field: 'activity' },
   titleField: 'title',
@@ -151,7 +154,7 @@ export const projectEvent: EntityDef = {
     date('eventDate', 'Event Date', { required: true }),
     month('budgetMonth', 'Budget Month'),
     // The PN Level concerned; empty = the project.
-    refBy('transition', 'Part Number', 'transition', { by: 'path', path: 'part.number' }),
+    refBy('transition', 'Part Number', 'transition', { by: 'path', path: 'part.number' }, { options: { emptyLabel: '(project level)' } }),
     list('expenseCategory', 'Expense Category', 'EXPENSE_CATEGORY'),
     memo('description', 'Description', { required: true, options: { maxLength: 4000 } }),
     sys('createdBy', 'Created By'),

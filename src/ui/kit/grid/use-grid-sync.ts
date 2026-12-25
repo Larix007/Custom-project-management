@@ -37,6 +37,18 @@ export function useGridSync<R>(
     if (index >= 0) rt.setSelection(selectCell({ row: index, col: rt.hasSelection ? selection.anchor.col : 0 }));
   }, [props.activeRowId, display]);
 
+  // The active cell moved from outside (a record shown from another view): once per request.
+  const shownToken = useRef<number | null>(null);
+  useEffect(() => {
+    const wanted = props.activeCell;
+    if (!wanted || shownToken.current === wanted.token) return;
+    shownToken.current = wanted.token;
+    const row = indexOf(wanted.rowId);
+    const col = model.columns.findIndex((column) => column.id === wanted.columnId);
+    if (row < 0 || col < 0) { wanted.onMissing?.(row < 0 ? 'row' : 'column'); return; }
+    rt.setSelection(selectCell({ row, col }));
+  }, [props.activeCell?.token, display, bounds.cols]);
+
   // Tell the caller which rows are selected, only when that changes; at once, so that a key pressed
   // right after a click acts on what the screen shows.
   useLayoutEffect(() => {

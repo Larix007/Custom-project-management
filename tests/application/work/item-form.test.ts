@@ -15,14 +15,15 @@ describe('the activity form (F-SCH-12, F-SCH-13, R-SCH-27)', () => {
     const both = saveItemForm(f.services, { values: { ...base(), startDate: '2027-03-01', forecastedCompletionDate: '2027-03-21' }, typed: { start: true, end: true } });
     expect(both.ok && [both.value.leadTime, both.value.startDate, both.value.forecastedCompletionDate]).toEqual([20, '2027-03-01', '2027-03-21']);
     const alone = saveItemForm(f.services, { values: { ...base(), transition: f.x2.id, startDate: '2027-03-01' }, typed: { start: true } });
-    expect(alone.ok && [alone.value.leadTime ?? null, alone.value.forecastedCompletionDate, alone.value.startDate]).toEqual([null, '2027-03-11', '2027-03-01']);
+    // R-SCH-95: in a creation a lead time left empty inherits the default of the type, copied (R-SCH-87).
+    expect(alone.ok && [alone.value.leadTime ?? null, alone.value.forecastedCompletionDate, alone.value.startDate]).toEqual([10, '2027-03-11', '2027-03-01']);
     const late = saveItemForm(f.services, { id: both.ok ? both.value.id : '', values: { startDate: '2027-04-01', forecastedCompletionDate: '2027-03-21' }, typed: { start: true } });
     expect(!late.ok && late.refusal.message).toBe('Start Date must be on or before the Forecasted Completion Date.');
   });
 
   it('R-SCH-26, R-SCH-27 an end typed alone keeps the start shown: the lead time follows; one history entry per save', () => {
     const made = saveItemForm(f.services, { values: { ...base(), forecastedCompletionDate: '2027-03-21' }, typed: { end: true } });
-    expect(made.ok && [made.value.leadTime ?? null, made.value.startDate]).toEqual([null, '2027-03-11']);
+    expect(made.ok && [made.value.leadTime ?? null, made.value.startDate]).toEqual([10, '2027-03-11']);
     const entries = f.ws.store.exportHistory().undo.length;
     const moved = saveItemForm(f.services, { id: made.ok ? made.value.id : '', values: { forecastedCompletionDate: '2027-03-31' }, typed: { end: true } });
     expect(moved.ok && [moved.value.leadTime, moved.value.startDate, moved.value.forecastedCompletionDate]).toEqual([20, '2027-03-11', '2027-03-31']);

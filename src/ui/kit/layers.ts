@@ -46,11 +46,6 @@ export function pushLayer(close: CloseFn, options: LayerOptions = {}): (() => vo
   return Object.assign(pop, { depth: entry.depth, rank: layerRank(entry), isFront: () => stack.isFront(entry) });
 }
 
-/** Number of layers open: global shortcuts stay quiet under a dialog. */
-export function openLayers(): number {
-  return stack.size();
-}
-
 /** Number of dialogs open. */
 export function openDialogs(): number {
   return stack.modals();

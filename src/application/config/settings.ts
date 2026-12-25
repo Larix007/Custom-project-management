@@ -3,13 +3,13 @@
 // (R-CFG-33, R-CFG-34). A change of setting is a gesture like any other: it
 // enters the history and can be undone (architecture § 8 bis A).
 import { SETTING_ENTITY } from '../../domain/model/kernel';
-import { settingChoices } from '../../domain/model/preferences';
+import { fitsChoices } from '../../domain/model/preferences';
 import { ok, refused, type GestureInfo, type Result } from '../../domain/model/records';
 import type { FieldDef, SettingDef } from '../../domain/model/schema';
 import { plainGestureNames, type GestureNamer, type SettingsService } from '../ports/services';
 import type { Store } from '../ports/store';
 import type { UserProvider } from '../ports/system';
-import { isEmptyValue, kindProblem, sameValue } from '../../domain/data/values';
+import { isEmptyValue, kindProblem, kindProblemParams, sameValue } from '../../domain/data/values';
 import { parseNumber } from '../../domain/util/numbers';
 import { parseBool, textOf } from '../../domain/util/text';
 
@@ -77,15 +77,14 @@ export function createSettingsService(
         if (problem) {
           return refused({
             code: 'INVALID_VALUE', field: key, message: `${declared.label}: ${problem}.`,
-            params: { label: declared.label, problem },
+            params: { label: declared.label, ...kindProblemParams(asField, value) },
           });
         }
         // A setting picked among a few values takes one of them only.
-        const choices = settingChoices(declared);
-        if (choices && !choices.some((choice) => choice.value === value)) {
+        if (!fitsChoices(declared, value)) {
           const problem = 'this value is not one of the choices';
           return refused({
-            code: 'INVALID_VALUE', field: key, message: `${declared.label}: ${problem}.`, params: { label: declared.label, problem },
+            code: 'INVALID_VALUE', field: key, message: `${declared.label}: ${problem}.`, params: { label: declared.label, problem, problemKey: 'problem.notAChoice' },
           });
         }
       }

@@ -72,14 +72,22 @@ export function lineChain(ctx: WorkContext, line: LineRef): { level: LevelDef; r
   return chain;
 }
 
+function ownLabel(ctx: WorkContext, level: LevelDef, rec: Rec): string {
+  const def = ctx.reader.entityDef(level.entity);
+  const field = ctx.options.lineLabels?.[level.key] ?? def?.titleField ?? def?.businessKey?.[0];
+  return (field ? textOf(effective(ctx.reader, ctx.settings, level.entity, rec, field)) : '') || rec.id;
+}
+
 /** How a line is named: "P-100 / 0332417130" (R-SCH-83). */
 export function lineLabel(ctx: WorkContext, line: LineRef): string {
-  const parts = lineChain(ctx, line).map(({ level, rec }) => {
-    const def = ctx.reader.entityDef(level.entity);
-    const field = ctx.options.lineLabels?.[level.key] ?? def?.titleField ?? def?.businessKey?.[0];
-    return (field ? textOf(effective(ctx.reader, ctx.settings, level.entity, rec, field)) : '') || rec.id;
-  });
+  const parts = lineChain(ctx, line).map(({ level, rec }) => ownLabel(ctx, level, rec));
   return parts.length > 0 ? parts.join(' / ') : line.id;
+}
+
+/** The name of a line without the lines above it: "0332417130". */
+export function lineOwnLabel(ctx: WorkContext, line: LineRef): string {
+  const rec = lineRecord(ctx, line);
+  return rec ? ownLabel(ctx, line.level, rec) : line.id;
 }
 
 /** The record of the root level an item belongs to (its project). */

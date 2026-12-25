@@ -4,6 +4,7 @@
 // workspace; the grid asks the extensions before it locks a cell, hands them
 // what is typed in their cells, and lets them answer a double click. The
 // grid imports no feature: it knows this registry only.
+import type { LedgerEntry } from '../../domain/budget/entries';
 import type { BudgetServices } from './context';
 import type { PivotModel, PivotRow } from './pivot-model';
 
@@ -30,6 +31,16 @@ export interface CellExtension {
   refusesGesture?(services: BudgetServices, model: PivotModel, inputs: readonly ExtensionInput[], others: boolean): string | undefined;
   /** A double click on one of its cells: true when it answered. */
   opened?(services: BudgetServices, model: PivotModel, row: PivotRow, index: number): boolean;
+  /**
+   * R-BUD-46: a line of the list of what a cell adds up whose entry is its own (an adjustment):
+   * true when it opened its own window on it. The list never opens such an entry as a plain record.
+   */
+  opensEntry?(services: BudgetServices, model: PivotModel, entry: LedgerEntry): boolean;
+  /**
+   * R-BUD-75: true when the total of the computed scenario would take a month typed in this view, its total
+   * shown or not (the notice says how it is typed, or that it is typed there once shown).
+   */
+  typesTotal?(services: BudgetServices, model: PivotModel, shows: { computed: boolean; snapshot: boolean; typed: boolean }): boolean;
   /** What it adds to the notice above the grid ('' for nothing); `shows` says which natures of scenario the view holds. */
   notice?(services: BudgetServices, model: PivotModel, shows: { computed: boolean; snapshot: boolean; typed: boolean }): string;
 }
@@ -85,6 +96,16 @@ export function openedInExtension(services: BudgetServices, model: PivotModel, r
   if (found?.extension.opened?.(services, model, row, index)) return true;
   // A cell no extension takes may still be one an extension explains (the line of a snapshot that is read-only).
   return (registries.get(services.store) ?? []).some((extension) => extension !== found?.extension && !!extension.opened?.(services, model, row, index));
+}
+
+/** R-BUD-46: an entry a feature owns, opened from the list of a cell: true when an extension opened its window. */
+export function entryOpenedInExtension(services: BudgetServices, model: PivotModel, entry: LedgerEntry): boolean {
+  return (registries.get(services.store) ?? []).some((extension) => !!extension.opensEntry?.(services, model, entry));
+}
+
+/** R-BUD-75: an extension types the total of the computed scenario in this view. */
+export function totalTypedIn(services: BudgetServices, model: PivotModel, shows: { computed: boolean; snapshot: boolean; typed: boolean }): boolean {
+  return (registries.get(services.store) ?? []).some((extension) => extension.typesTotal?.(services, model, shows) === true);
 }
 
 /** What the extensions add to the notice above the grid. */

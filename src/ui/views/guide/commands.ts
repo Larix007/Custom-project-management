@@ -3,6 +3,7 @@
 // from a referential, the lead times and the start date of a project.
 import type { Command, Ctx } from '../../../application/commands';
 import { factsOf, guideOf, guideProgress, setGuideState } from '../../../application/guide/context';
+import { contextOf } from '../../../application/work/context';
 import { firstStep, type GuideOptions } from '../../../domain/guide/model';
 import type { App } from '../../shell/app-model';
 import { guideUi } from './state';
@@ -34,11 +35,12 @@ export function resumeGuide(app: App): void {
 }
 
 export function guideCommands(app: App): Command[] {
-  const has = (key: keyof GuideExtras): true | string => ((guideOf(app.ws) as (GuideOptions & GuideExtras) | undefined)?.[key] ? true : app.t('guide.none'));
+  // TRACKER-CONCEPTS-AND-UNEXPLAINED-DISABLED-COMMANDS-IN-GENERIC-PACK: a gesture of the guide is offered only where the pack declares it.
+  const has = (key: keyof GuideExtras): boolean => (guideOf(app.ws) as (GuideOptions & GuideExtras) | undefined)?.[key] !== undefined;
   return [
     {
       id: 'guide.open', label: () => guideOf(app.ws)?.title ?? app.t('guide.open'), writes: false, group: 'navigation',
-      enabled: () => (guideOf(app.ws) ? true : app.t('guide.none')),
+      available: () => guideOf(app.ws) !== undefined,
       run: (ctx) => openGuide(app, typeof ctx.args?.step === 'string' ? ctx.args.step : undefined),
     },
     {
@@ -48,17 +50,18 @@ export function guideCommands(app: App): Command[] {
     },
     {
       id: 'guide.lines', label: () => app.t('guide.lines'), writes: true, group: 'guide',
-      enabled: () => has('lines'),
+      available: () => has('lines'),
       run: (ctx) => guideUi.set({ dialog: { kind: 'lines', projectId: ctx.project ?? app.currentProject() } }),
     },
     {
       id: 'guide.suppliers', label: () => app.t('guide.suppliers'), writes: true, group: 'guide',
+      available: () => contextOf(app.ws)?.options.sourcing !== undefined,
       enabled: (ctx) => (idsOf(ctx).length > 0 ? true : app.t('guide.suppliers.selectFirst')),
       run: (ctx) => guideUi.set({ dialog: { kind: 'suppliers', ids: idsOf(ctx) } }),
     },
     {
       id: 'guide.dates', label: () => app.t('guide.dates'), writes: true, group: 'guide',
-      enabled: () => has('dates'),
+      available: () => has('dates'),
       run: (ctx) => guideUi.set({ dialog: { kind: 'dates', projectId: ctx.project ?? app.currentProject() } }),
     },
   ];

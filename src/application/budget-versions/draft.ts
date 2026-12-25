@@ -6,13 +6,12 @@
 // as ONE entry of the history; the first cell refused is named.
 import { cellProblem, draftProblem, doubleClickText, pasteProblem, twinRows, type DraftCell } from '../../domain/budget-versions/draft';
 import { conflictProblem, entryProblem, lineKeyOf, type LedgerEntry } from '../../domain/budget/entries';
-import { monthLabel } from '../../domain/budget/periods';
 import { msg } from '../../domain/planning/messages';
 import { chosenVersionProblem, currentNumber, draftNumber } from '../../domain/planning/revision';
 import type { MonthKey } from '../../domain/util/dates';
 import type { Cents } from '../../domain/util/money';
 import { clean } from '../../domain/util/text';
-import type { BudgetServices } from '../budget/context';
+import { monthText, type BudgetServices } from '../budget/context';
 import { typedAmount } from '../budget/entries';
 import { lineText, natureOf, projectEntries } from '../budget/ledger';
 import { refusalText } from '../i18n/i18n';
@@ -86,7 +85,7 @@ export function typeDraft(services: BudgetServices, projectId: string, inputs: r
   const held = versionRows(v, projectId, draft.id);
   const all = projectEntries(v.ctx, projectId, { includeHidden: true }).filter((entry) => natureOf(v.ctx, entry.scenario) === 'snapshot' && entry.version === draft.id);
   const named = (input: DraftInput, reason: string): string => (inputs.length > 1 && input.month
-    ? say('VER_CELL_NAMED', { month: monthLabel(input.month), line: input.label ?? lineText(v.ctx, input.dims ?? {}), reason }) : reason);
+    ? say('VER_CELL_NAMED', { month: monthText(services, input.month), line: input.label ?? lineText(v.ctx, input.dims ?? {}), reason }) : reason);
   const changed: Slot[] = [];
   let firstRefusal = '';
   for (const input of inputs) {

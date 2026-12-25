@@ -81,10 +81,13 @@ export const DEFAULT_PIVOT_STATE: PivotState = {
 /** "FORECAST + ACTUAL" is read without its spaces, with an underscore, in any case (Dom_BudgetGrid.ResolveView). */
 const layoutKey = (text: unknown): string => clean(text).toUpperCase().replace(/_/g, '+').replace(/\s+/g, '');
 
-/** C-BUD-02: the layouts of a view: the pack's, else one per scenario then all together. */
-export function layoutsOf(options: PivotOptions, scenarios: readonly string[], allLabel = 'ALL'): PivotLayout[] {
+/**
+ * C-BUD-02: the layouts of a view: the pack's, else one per scenario then all together. `labels`: how each
+ * scenario is named in its list ("Prévision" for FORECAST): the layout made for it shows that name, never its code.
+ */
+export function layoutsOf(options: PivotOptions, scenarios: readonly string[], allLabel = 'ALL', labels: Readonly<Record<string, string>> = {}): PivotLayout[] {
   if (options.layouts && options.layouts.length > 0) return options.layouts;
-  const single = scenarios.map((scenario) => ({ key: scenario, scenarios: [scenario] }));
+  const single = scenarios.map((scenario) => ({ key: scenario, ...(labels[scenario] ? { label: labels[scenario] } : {}), scenarios: [scenario] }));
   return scenarios.length > 1 ? [...single, { key: 'ALL', label: allLabel, scenarios: [...scenarios] }] : single;
 }
 

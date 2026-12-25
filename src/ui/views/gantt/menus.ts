@@ -111,11 +111,14 @@ export function rowMenu(app: App, model: GanttModel, row: GanttRow | null, host:
     }
     // The commands the pack adds to the rows (its budget, its documents, its lists).
     const selection = row.itemId ? { entity: model.itemEntity, ids: [row.itemId] } : undefined;
-    const extra = app.menu(model.options.menu, { project: row.projectId, ...(selection ? { selection } : {}) });
+    // F-PLN-35: the line of the row is what the windows of a line open on (its suppliers), whatever the row selects.
+    const line = ctx ? targetsOf(app, model, row).find((target) => ctx.levels.some((level, index) => index > 0 && level.entity === target.entity)) : undefined;
+    const scope = { project: row.projectId, ...(selection ? { selection } : {}), ...(line ? { args: { line } } : {}) };
+    const extra = app.menu(model.options.menu, scope);
     if (extra.length > 0) separate();
     for (const entry of extra) {
       items.push(entry);
-      if (entry.kind === 'command') runs.set(entry.id, () => void app.run(entry.id, { project: row.projectId, ...(selection ? { selection } : {}) }));
+      if (entry.kind === 'command') runs.set(entry.id, () => void app.run(entry.id, scope));
     }
   }
   separate();

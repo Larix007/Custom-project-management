@@ -14,7 +14,8 @@
 //        Even: Apr 20 - May 20: weights 341 and 600 (941): 289.90 and 510.10;
 //        spread by hand, Apr typed 250.00: 39.90 left not dated
 //   Baseline v1 = the forecast: 4,300.01. Then A costs 1,200.00 (Feb 368.31,
-//   Mar 831.69) and B moves to 2027-07-10 (window Apr 1 - Jul 10, weights
+//   Mar 831.69) and B moves to 2027-07-10, its lead time 100 typed again (an
+//   end typed alone keeps the start, V-281) (window Apr 1 - Jul 10, weights
 //   930, 930, 930, 300 (3090): 752.43 x 3, Jul 242.71 + 0.01 = 242.72).
 //   Actuals: Feb 99.99 (closed: a reason), Mar 650.25 corrected to 700.00
 //   once March is closed, Apr 120.50. Totals typed: FORECAST May 1,500.00
@@ -259,6 +260,12 @@ try {
   await mode('Dates');
   await type(0, B, '2027-07-10');
   await shows(cell(0, B), '2027-07-10');
+  // V-281 (Dom_StartDate.LeadKeepingStart): an end typed alone keeps the Start Date shown (Mar 2) and stretches
+  // the lead time to 130; the lead time 100 typed again moves the start to Apr 1, the window computed above.
+  await mode('Lead Time');
+  await shows(cell(0, B), '130');
+  await type(0, B, '100');
+  await shows(cell(0, B), '100');
   await page.evaluate((hash) => { location.hash = hash; }, `${base}/budget`);
   await page.waitForSelector(PIVOT);
   await layout('Forecast');

@@ -8,6 +8,7 @@ import { createRecord, updateRecord } from '../../../src/application/records/act
 import { canRestoreDelivered, restoreDelivered } from '../../../src/application/referentials/defaults';
 import { changeTypeLevel, levelImpact } from '../../../src/application/work/level-change';
 import { effective } from '../../../src/domain/data/effective';
+import { displayOrder, orderBySort } from '../../../src/domain/records/listing';
 import { isAmbiguousNumber, parseNumber, parseNumberInput } from '../../../src/domain/util/numbers';
 import { listKey, normalizeCode, normalizeKey, parseBool } from '../../../src/domain/util/text';
 import { sameNumber } from '../../../src/domain/work/keys';
@@ -137,5 +138,36 @@ describe('the items of a Phase Template (F-CFG-21, R-CFG-31)', () => {
     // Lead Time: a whole number of days, 0 or more, or empty.
     expect(updateRecord(f.ws.store, 'phaseTemplateItem', made.value.id, { leadTime: -3 }).ok).toBe(false);
     expect(updateRecord(f.ws.store, 'phaseTemplateItem', made.value.id, { leadTime: 0 }).ok).toBe(true);
+  });
+
+  it('R-CFG-31 (Ref_PhaseItems.ItemRows): the items are shown by the rank of the stage of their type, then by Sort Order; a type without stage comes last', async () => {
+    const f = await trackerFixture();
+    const store = f.ws.store;
+    const stages = orderBySort(store.table('stage').all(), 'sortOrder');
+    const types = store.table('activityType').all();
+    const ofStage = (stage: string) => types.find((type) => type.stage === stage)!;
+    const late = ofStage(stages.at(-1)!.id);
+    const early = ofStage(stages[0]!.id);
+    const template = createRecord(store, 'phaseTemplate', { name: 'Ordered' });
+    if (!template.ok) throw new Error(template.refusal.message);
+    const none = createRecord(store, 'activityType', { name: 'No stage at all', code: 'NO_STAGE_AT_ALL', level: late.level });
+    if (!none.ok) throw new Error(none.refusal.message);
+    // Typed in this order: no stage (10), the last stage (20), the first stage (30), the last stage again (40).
+    const made = [none.value, late, early].map((type) => createRecord(store, 'phaseTemplateItem', { template: template.value.id, type: type.id }));
+    expect(made.every((item) => item.ok)).toBe(true);
+    const def = store.entityDef('phaseTemplateItem')!;
+    const items = store.table('phaseTemplateItem').find('template', template.value.id);
+    expect(items.map((item) => item.sortOrder)).toEqual([10, 20, 30]);
+    expect(displayOrder(store, def, items).map((item) => item.type)).toEqual([early.id, late.id, none.value.id]);
+    // The manual order is left alone: an entity that asks for no rank keeps it.
+    expect(displayOrder(store, { ...def, options: { ...def.options, rankBy: undefined } }, items).map((item) => item.sortOrder)).toEqual([10, 20, 30]);
+    // Inside a stage, the Sort Order decides.
+    const second = ofStage(stages[0]!.id);
+    const twin = types.find((type) => type.stage === stages[0]!.id && type.id !== second.id);
+    if (twin) {
+      const more = createRecord(store, 'phaseTemplateItem', { template: template.value.id, type: twin.id });
+      expect(more.ok).toBe(true);
+      expect(displayOrder(store, def, store.table('phaseTemplateItem').find('template', template.value.id)).map((item) => item.type)).toEqual([early.id, twin.id, late.id, none.value.id]);
+    }
   });
 });

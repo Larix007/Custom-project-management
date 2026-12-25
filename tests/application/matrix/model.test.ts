@@ -77,6 +77,9 @@ describe('matrix read model (Tracker pack)', () => {
     const comments = fx.model('line', { mode: 'comments' });
     expect(comments.cell(fx.x1.id, a).shown.value).toBe('Call them');
     expect(comments.cell(fx.x1.id, c).shown).toMatchObject({ value: '(no comment)', state: 'noText' });
+    // R-SCH-87: a new activity holds the Default Lead Time of its type, copied; emptied, the cell shows the default, told apart (R-SMX-21).
+    expect(fx.model('line', { mode: 'lead' }).cell(fx.x1.id, a).shown).toEqual({ value: fx.model('line').allTypes[0]!.defaultLead });
+    fx.ws.store.tx({ label: 'Lead' }, (w) => w.update('activity', fx.model('line').cell(fx.x1.id, a).item!.id, { leadTime: null }));
     const lead = fx.model('line', { mode: 'lead' });
     expect(lead.cell(fx.x1.id, a).shown).toMatchObject({ value: lead.allTypes[0]!.defaultLead, state: 'default' });
     const cost = fx.model('line', { mode: 'cost' });

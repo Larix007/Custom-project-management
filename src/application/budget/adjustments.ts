@@ -68,10 +68,16 @@ export function adjustmentRows(ctx: BudgetContext, projectId: string): Adjustmen
   return rows;
 }
 
-/** The adjustments as entries of the grid, each at its place in the rows (domain/budget/adjustments.placedDims). */
-export function adjustmentEntries(ctx: BudgetContext, projectId: string): LedgerEntry[] {
-  return adjustmentRows(ctx, projectId).filter((row) => row.month !== null)
-    .map((row) => ({ id: row.id, scenario: row.scenario, dims: placedDims(ctx.options, row.kind, row.dims, row.scope), month: row.month, amount: row.amount, adjustment: row.kind }));
+/** An adjustment as an entry at its place in the rows (domain/budget/adjustments.placedDims). */
+export const entryOfAdjustment = (ctx: BudgetContext, row: AdjustmentRow): LedgerEntry =>
+  ({ id: row.id, scenario: row.scenario, dims: placedDims(ctx.options, row.kind, row.dims, row.scope), month: row.month, amount: row.amount, adjustment: row.kind });
+
+/**
+ * The dated adjustments as entries of the grid. Those of the computed scenario are part of the forecast
+ * of the project (forecast.forecastEntries): a reader that holds it asks only for the others (`except`).
+ */
+export function adjustmentEntries(ctx: BudgetContext, projectId: string, options: { except?: ScenarioNature } = {}): LedgerEntry[] {
+  return adjustmentRows(ctx, projectId).filter((row) => row.month !== null && row.nature !== options.except).map((row) => entryOfAdjustment(ctx, row));
 }
 
 /** An entry of the snapshot scenario at its place in the rows: the copy of an adjustment of the computed total sits beside the lines, as the adjustment does. */

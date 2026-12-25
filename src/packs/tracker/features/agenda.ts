@@ -49,6 +49,10 @@ export const agendaLabels: Record<string, string> = {
   'agenda.postpone.caption': 'Review this on',
   'agenda.showInSchedule': 'Show in Schedule',
   'agenda.openProject': 'Edit Project...',
+  // F-PLN-57 (Agd_Menu): Activity > Close Activity, PN Level > Edit PN Level...
+  'agenda.close': 'Close Activity',
+  'agenda.gesture.close': 'Close Activity ({item})',
+  'agenda.openLine': 'Edit PN Level...',
   'agenda.addSub': 'Add Task...',
   'agenda.commentSaved': 'Comment saved.',
   'agenda.commentGone': '{count} line(s) of the agenda no longer exist or cannot hold a comment: nothing was written for them.',

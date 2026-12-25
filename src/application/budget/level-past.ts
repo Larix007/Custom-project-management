@@ -27,7 +27,14 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
   const options = budgetContext(services)?.options;
   const forecast = options?.forecast;
   if (!options || !forecast) return undefined;
-  const words: PastWords = { head: forecast.levelPast?.noteHead, completed: forecast.levelPast?.completed, cancelled: forecast.levelPast?.cancelled };
+  // The nouns of the sentences are the labels of the workspace (an "activity", "Activity Types"): the engine names none.
+  const work = budgetContext(services)?.work;
+  const itemDef = work ? services.store.entityDef(work.options.item.entity) : undefined;
+  const typesDef = work?.options.types ? services.store.entityDef(work.options.types.entity) : undefined;
+  const words: PastWords = {
+    head: forecast.levelPast?.noteHead, completed: forecast.levelPast?.completed, cancelled: forecast.levelPast?.cancelled,
+    item: itemDef?.label.toLowerCase(), items: itemDef?.labelPlural?.toLowerCase(), types: typesDef?.labelPlural,
+  };
   const budget = (work: WorkContext): BudgetContext => budgetContext(services, work.reader)!;
   const month = (work: WorkContext): IsoDate => thisMonth(todayOf(services, work));
   const leadOf = (work: WorkContext, item: Record<string, unknown>): unknown => (work.options.item.fields.leadTime ? item[work.options.item.fields.leadTime] : undefined);
@@ -71,7 +78,7 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
       if (splitting && kindOfItem(budget(work), item) === 'manual') return 'its item has a manual spread. Choose another spread mode for it first';
       if (!past.kept || past.converted === 0) return '';
       const fields = work.options.item.fields;
-      return textLeadBlocks(item[fields.end], leadOf(work, item), defaultLeadOf(work, item), month(work)) ? textLeadRefusal(place, leadOf(work, item), month(work)) : '';
+      return textLeadBlocks(item[fields.end], leadOf(work, item), defaultLeadOf(work, item), month(work)) ? textLeadRefusal(place, leadOf(work, item), month(work), words) : '';
     },
     targetRefusal(work, target, place, converted, splitting, fillFrom) {
       const fields = work.options.item.fields;
@@ -84,7 +91,7 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
       if (converted === 0) return '';
       const end = isBlank(target[fields.end]) && fillFrom ? fillFrom[fields.end] : target[fields.end];
       const lead = isBlank(leadOf(work, target)) && fillFrom ? leadOf(work, fillFrom) : leadOf(work, target);
-      return textLeadBlocks(end, lead, defaultLeadOf(work, target), month(work)) ? textLeadRefusal(place, lead, month(work)) : '';
+      return textLeadBlocks(end, lead, defaultLeadOf(work, target), month(work)) ? textLeadRefusal(place, lead, month(work), words) : '';
     },
     keepSource(work, item, past, targets) {
       const fields = work.options.item.fields;
@@ -137,7 +144,7 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
     summary(sums, merging, places) {
       const current = month(budgetWork(services));
       const stays = pastText(sums.kept, merging, { actual: sums.actual, baseline: sums.baseline, past: sums.past }, places, words);
-      return [takenText(sums.converted, current), stays, baselineSentence()].filter((part) => part !== '').join('; ');
+      return [takenText(sums.converted, current), stays, baselineSentence(words)].filter((part) => part !== '').join('; ');
     },
   };
   return hook;

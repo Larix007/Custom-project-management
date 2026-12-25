@@ -1,5 +1,6 @@
 // The columns of a list of records, derived from the entity definition: a
 // field added to the schema appears in the grid (architecture § 5.1).
+import { fieldLocksFor } from '../../../application/plugins/plugins';
 import { effective } from '../../../domain/data/effective';
 import type { Rec } from '../../../domain/model/records';
 import type { EntityDef, FieldDef, ViewColumn } from '../../../domain/model/schema';
@@ -50,6 +51,13 @@ export function recordColumns(app: App, def: EntityDef, options: ColumnOptions =
   // Pinned columns first: they are the ones that stay in place.
   const ordered = [...specs.filter((spec) => spec.view?.pinned), ...specs.filter((spec) => !spec.view?.pinned)];
   const heldNote = t('kit.heldNote');
+  // The locks of a record are asked once per record and version, not once per cell.
+  const lockCache = new WeakMap<Rec, Record<string, string>>();
+  const locksOf = (rec: Rec): Record<string, string> => {
+    let locks = lockCache.get(rec);
+    if (!locks) lockCache.set(rec, (locks = app.plugins.fieldLocks.ids().length === 0 ? {} : fieldLocksFor(app.plugins, app, def.key, rec)));
+    return locks;
+  };
 
   const columns = ordered.map(({ field, view }): GridColumn<Row> => {
     const isList = field.kind === 'list';
@@ -73,10 +81,11 @@ export function recordColumns(app: App, def: EntityDef, options: ColumnOptions =
       value: read,
       text,
       editText: (row) => (isList || isRef ? text(row) : editText(field, row.rec[field.key], { kinds })),
-      editable: () => {
+      editable: (row) => {
         if (readOnly.on) return t('readOnly.banner', { reason: readOnly.reason ?? '' });
         if (view?.editable === false || isSystemManaged(field) || isLockedOnEdit(field)) return t('form.locked');
-        return true;
+        // A value a feature computes from other records (R-BUD-87) takes no typing here either: the same reason as on the form.
+        return locksOf(row.rec)[field.key] ?? true;
       },
       parse: (typed, row) => {
         const read = readField(def, field.key, typed, { lists, kinds, monthFirst: formats.monthFirst, refs: (target) => app.refs(def, target, row.rec), before: row.rec });

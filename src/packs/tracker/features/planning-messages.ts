@@ -1,6 +1,7 @@
 // The sentences of the Tracker for the date calculation: the exact wording of
 // the original (Dom_Cpm, Dom_CpmLevels, Dom_CpmAnchors, Dom_CpmGroups), as
 // labels `plan.<CODE>` that override the wording of the engine (R-PLN-13..22).
+import type { AnchorDateCode } from '../../../domain/planning/anchor-date';
 import type { PlanCode } from '../../../domain/planning/messages';
 
 export const TRACKER_PLAN_MESSAGES: Partial<Record<PlanCode, string>> = {
@@ -66,8 +67,24 @@ export const TRACKER_PLAN_MESSAGES: Partial<Record<PlanCode, string>> = {
 };
 
 /** The same, as labels of the pack. */
+/** R-SCH-108: the sentences of Sch_Dates.DateFromAnchor ("Set Start Date" of the guide). */
+const TRACKER_ANCHOR_DATE: Partial<Record<AnchorDateCode, string>> = {
+  NO_DATE: 'Choose the date of the anchor activity.',
+  PROJECT_GONE: 'The project no longer exists.',
+  TYPE_GONE: "The activity type '{type}' no longer exists.",
+  NO_START: "{project} has no open '{type}' activity, nor a completed project step with a date, to start from.",
+  COMPLETED_KEPT: "'{type}' of {project} is completed on {date}: that date is kept. Calculate from it, or choose an open activity.",
+  QUESTION: '{count} forecast date(s) will be written in {project}: the anchor and {calculated} calculated.',
+  QUESTION_COMPLETED: "{count} forecast date(s) will be written in {project}, calculated from '{type}' completed on {date}.",
+  HEADING: 'Anchor: {type} on {date} ({count} activity(ies) of {project})',
+  HEADING_COMPLETED: 'Start: {type} of {project}, completed on {date} (kept).',
+  NO_OLD_DATE: '(none)',
+  DONE: '{count} forecast date(s) written in {project}.',
+};
+
 export const planningLabels: Record<string, string> = {
   ...Object.fromEntries(Object.entries(TRACKER_PLAN_MESSAGES).map(([code, text]) => [`plan.${code}`, text])),
+  ...Object.fromEntries(Object.entries(TRACKER_ANCHOR_DATE).map(([code, text]) => [`plan.anchorDate.${code}`, text])),
   // The captions of the menus (Smx_MenuSpec "Dates>Update Line|From Selected Date...", Bsl_Ribbon).
   'planning.updateLine': 'Update Line > {mode}...',
   'planning.updateAll': 'Update All > {mode}...',

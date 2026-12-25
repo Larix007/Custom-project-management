@@ -3,9 +3,10 @@
 // values it starts with, and the checklist its type seeds. The same checks
 // serve the form, the grid cell, the batch wizard, a template applied and the
 // import: they run in the store rule of the feature.
-import { isDeleted } from '../data/deleted';
+import { deletedPhrase, isDeleted } from '../data/deleted';
 import type { Rec, Refusal } from '../model/records';
 import { clean, isBlank, textOf } from '../util/text';
+import { parseLeadTime } from './dates';
 import { workRefusal } from './messages';
 import {
   itemLabel, itemsOfLine, levelByKey, lineLabel, lineOf, lineRecord, statusContext, typeLevel, typeName, typeOfItem, isTypeActive, type WorkContext,
@@ -20,7 +21,7 @@ const itemWord = (ctx: WorkContext): string => (ctx.reader.entityDef(ctx.options
  * catalogue, (4) it is active, (5) its level is the level of the line, (6) one item per type and
  * per line: a living one refuses, a deleted one keeps the place (it is restored, never recreated).
  */
-export function checkNewItem(ctx: WorkContext, values: Record<string, unknown>): Refusal | null {
+export function checkNewItem(ctx: WorkContext, values: Record<string, unknown>, asStored = false): Refusal | null {
   const fields = ctx.options.item.fields;
   const line = lineOf(ctx, values);
   const root = ctx.levels[0];
@@ -52,9 +53,10 @@ export function checkNewItem(ctx: WorkContext, values: Record<string, unknown>):
   const type = typeOfItem(ctx, values);
   if (!type) return workRefusal('WORK_TYPE_UNKNOWN', { type: textOf(values[fields.type]) }, { field: fields.type });
   const name = typeName(ctx, type);
-  if (!isTypeActive(ctx, type)) return workRefusal('WORK_TYPE_INACTIVE', { type: name }, { field: fields.type });
+  // R-SCH-60: an item that comes back as it was stored (an archive) keeps its type and its line, even off level: it is told, never refused.
+  if (!asStored && !isTypeActive(ctx, type)) return workRefusal('WORK_TYPE_INACTIVE', { type: name }, { field: fields.type });
   const level = typeLevel(ctx, type);
-  if (level && level.key !== line.level.key) {
+  if (!asStored && level && level.key !== line.level.key) {
     return workRefusal('WORK_TYPE_LEVEL', { type: name, level: level.label, lineLevel: line.level.label, variant: level.key }, { field: fields.type });
   }
   // (6)
@@ -64,7 +66,7 @@ export function checkNewItem(ctx: WorkContext, values: Record<string, unknown>):
     const twin = twins.find((other) => !isDeleted(other)) ?? twins[0];
     if (twin) {
       const label = itemLabel(ctx, twin);
-      return workRefusal(isDeleted(twin) ? 'WORK_ITEM_DELETED_TWIN' : 'WORK_ITEM_EXISTS', { item: itemWord(ctx), label }, { id: twin.id });
+      return workRefusal(isDeleted(twin) ? 'WORK_ITEM_DELETED_TWIN' : 'WORK_ITEM_EXISTS', { item: itemWord(ctx), label, phrase: deletedPhrase(twin), deletedOn: textOf(twin._deletedOn).slice(0, 10), deletedBy: textOf(twin._deletedBy) }, { id: twin.id });
     }
   }
   return null;
@@ -72,15 +74,23 @@ export function checkNewItem(ctx: WorkContext, values: Record<string, unknown>):
 
 /**
  * R-SCH-87: what a new item starts with when the caller gave nothing: the default status of its
- * type when it is one of the list, else the default of the list. Its lead time stays EMPTY: it
- * follows the default of its type, live (architecture § 4, principle 3).
+ * type when it is one of the list, else the default of the list; and, when the pack says so
+ * (`newItemCopiesLead`), the default lead time of its type, COPIED when it reads - a later change
+ * of the default then leaves the item where it is. Without the option the lead time stays EMPTY:
+ * it follows the default of its type, live (architecture § 4, principle 3). A record that comes
+ * back as it was stored (`asStored`) keeps the lead time it had, even empty.
  */
-export function initialValues(ctx: WorkContext, values: Record<string, unknown>): Record<string, unknown> {
+export function initialValues(ctx: WorkContext, values: Record<string, unknown>, asStored = false): Record<string, unknown> {
   const fields = ctx.options.item.fields;
+  const types = ctx.options.types;
   const out: Record<string, unknown> = {};
   if (resolveStatus(statusContext(ctx), values[fields.status]) === undefined) {
-    const typeDefault = ctx.options.types?.fields.defaultStatus ? typeOfItem(ctx, values)?.[ctx.options.types.fields.defaultStatus] : undefined;
+    const typeDefault = types?.fields.defaultStatus ? typeOfItem(ctx, values)?.[types.fields.defaultStatus] : undefined;
     out[fields.status] = initialStatus(statusContext(ctx), typeDefault);
+  }
+  if (ctx.options.newItemCopiesLead && !asStored && fields.leadTime && types?.fields.defaultLeadTime && isBlank(values[fields.leadTime])) {
+    const days = parseLeadTime(typeOfItem(ctx, values)?.[types.fields.defaultLeadTime], ctx.options.maxLeadTime);
+    if (days !== null) out[fields.leadTime] = days;
   }
   return out;
 }

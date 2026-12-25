@@ -60,6 +60,12 @@ export const archiveFeature: ArchiveFeature = {
   ],
   // R-IMP-88: an archive older than schema 17 has no Forecasted Total Cost: the estimate, never below 0.
   upgrades: [{ below: 17, entity: 'activity', field: 'forecastedTotalCost', from: 'estimatedCost', floor: 0 }],
+  // R-IMP-88, R-DAT-48 (V-256, Dom_StartDate.ConvertRow): before schema 19 the Start Date was typed; an open activity
+  // with an end keeps it through its Lead Time (end - start), a Lead Time already typed that disagrees is kept.
+  spans: [{
+    below: 19, entity: 'activity', field: 'leadTime', start: 'startDate', end: 'forecastedCompletionDate',
+    fallback: { via: 'type', field: 'defaultLeadTime' }, closed: { field: 'status', role: 'closed' }, max: 36500,
+  }],
   // R-IMP-80, R-DAT-84: the names eleven types carried before the revised eSync list.
   aliases: { activityType: Object.fromEntries(typeRenames.map((rename) => [rename.from, rename.to])) },
   aliasKeys: { 'budgetEntry.activityKey': 'activityType', 'actualCorrection.activityKey': 'activityType' },

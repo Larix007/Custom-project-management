@@ -5,11 +5,12 @@
 // chooses what is active: a view by its kind, a calculation or a reader by its
 // name, a command by its id.
 import type { ImportProfile } from '../../domain/model/pack';
-import type { ChangeSet, Result } from '../../domain/model/records';
+import type { ChangeSet, Rec, Result } from '../../domain/model/records';
 import type { Derivation } from '../../domain/model/rules';
 import type { FieldKindRules } from '../../domain/records/entry';
 import type { Command } from '../commands/registry';
 import type { UpdateHandler } from '../config/updates';
+import type { FormPart, ListPart } from './form-parts';
 import { createRegistry, type Registry } from './registry';
 
 /**
@@ -42,6 +43,8 @@ export interface SourceTable {
   name: string;
   headers: string[];
   rows: unknown[][];
+  /** What the file says of the sheet beside its values (formulas, merged areas, hidden), when its reader knows it. */
+  layout?: { formulas?: Record<string, string>; merges?: number[][]; centered?: string[]; hidden?: boolean };
 }
 
 /** A file handed to an import: its name and its content, as text or as bytes. */
@@ -83,6 +86,13 @@ export interface RecordPanelPlugin<TPanel, THost> {
  */
 export type DeletionWarning<THost> = (host: THost, entity: string, ids: readonly string[]) => string[];
 
+/**
+ * The fields of a record a feature computes itself from other records (the amount of an order that
+ * has lines, R-BUD-87): by field, why it takes no typing. The generated form and the generic list
+ * show them locked with that reason, instead of taking an entry the store would replace.
+ */
+export type FieldLock<THost> = (host: THost, entity: string, record: Rec) => Record<string, string> | undefined;
+
 /** What a feature says once a gesture is written (R-BUD-88): shown to the user after the save, nothing being changed. */
 export interface SavedReport {
   text: string;
@@ -92,6 +102,13 @@ export interface SavedReport {
 
 /** Reads the change a gesture just wrote and returns what must be said of it; undone and redone gestures are not reported. */
 export type SaveReport<THost> = (host: THost, change: ChangeSet) => SavedReport[];
+
+/**
+ * What a feature does once the records of a demonstration are loaded, in the same gesture (F-APP-04: the
+ * draft of the baseline taken from the forecast). `records`: what the load created. Returns the lines it
+ * adds to the report of the load.
+ */
+export type DemoStep<THost> = (host: THost, records: readonly { entity: string; id: string }[]) => string[];
 
 export interface Plugins<P extends Presentation = Presentation> {
   /** By kind of view (ViewDef.kind): "grid", "gantt"… */
@@ -118,6 +135,14 @@ export interface Plugins<P extends Presentation = Presentation> {
   deletionWarnings: Registry<DeletionWarning<P['host']>>;
   /** By feature: what it reports after a gesture was written, whatever the screen that wrote it. */
   saveReports: Registry<SaveReport<P['host']>>;
+  /** By feature: the fields of a record it computes itself, locked wherever the record is edited. */
+  fieldLocks: Registry<FieldLock<P['host']>>;
+  /** By name (`features.forms[entity].parts`): what a feature adds to the generated form of a record. */
+  formParts: Registry<FormPart<P['host']>>;
+  /** By name (a computed column of a list window): the texts a feature gives the rows of a list. */
+  listParts: Registry<ListPart<P['host']>>;
+  /** By name (the `steps` of the demonstration of a pack): what a feature does once the demonstration is loaded. */
+  demoSteps: Registry<DemoStep<P['host']>>;
 }
 
 export function createPlugins<P extends Presentation = Presentation>(): Plugins<P> {
@@ -135,6 +160,10 @@ export function createPlugins<P extends Presentation = Presentation>(): Plugins<
     recordPanels: createRegistry('record panel'),
     deletionWarnings: createRegistry('deletion warning'),
     saveReports: createRegistry('save report'),
+    fieldLocks: createRegistry('field lock'),
+    formParts: createRegistry('form part'),
+    listParts: createRegistry('list part'),
+    demoSteps: createRegistry('demonstration step'),
   };
 }
 
@@ -145,6 +174,15 @@ export function deletionWarningsFor<THost>(plugins: { deletionWarnings: Registry
     for (const line of warn(host, entity, ids)) if (line.trim().length > 0 && !lines.includes(line)) lines.push(line);
   }
   return lines;
+}
+
+/** The fields of a record the features lock, with the reason of each (the first feature to lock a field says why). */
+export function fieldLocksFor<THost>(plugins: { fieldLocks: Registry<FieldLock<THost>> }, host: THost, entity: string, record: Rec): Record<string, string> {
+  const locks: Record<string, string> = {};
+  for (const lock of plugins.fieldLocks.values()) {
+    for (const [field, reason] of Object.entries(lock(host, entity, record) ?? {})) if (!(field in locks) && reason.trim().length > 0) locks[field] = reason;
+  }
+  return locks;
 }
 
 /** What the features report of a written gesture; a report that fails is left out, never the save. */

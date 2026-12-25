@@ -9,7 +9,7 @@ import type { PeriodColumn, RowAmounts } from '../../domain/budget/columns';
 import { conflictProblem, type LedgerEntry } from '../../domain/budget/entries';
 import { budgetRefusal } from '../../domain/budget/messages';
 import { ADJUSTMENT_LEAF, type ScenarioNature } from '../../domain/budget/options';
-import { monthLabel, monthState, type MonthState } from '../../domain/budget/periods';
+import { closedThrough, monthLabel, monthState, type MonthState } from '../../domain/budget/periods';
 import { cellRule, type CellRule, type LockCode, type PivotRole } from '../../domain/budget/pivot-cells';
 import { groupRows, withGroupTotals, type GroupRow } from '../../domain/budget/pivot-groups';
 import { keptItems, statusClass, typeLabel, type ItemFact, type TypeChoice } from '../../domain/budget/pivot-items';
@@ -82,7 +82,8 @@ export interface PivotModel {
   foldable: string[];
   types: TypeChoice[];
   current: MonthKey;
-  closedThrough: unknown;
+  /** R-BUD-75: the closed month IN FORCE (the stored one, never older than the floor of the calendar), when the pack keeps periods and the view shows the rows it closes; null otherwise. */
+  closedThrough: MonthKey | null;
   /** The entries of the project the level rule reads, by scenario and month. */
   slots: Map<string, LedgerEntry[]>;
   grid: BudgetGrid;
@@ -96,8 +97,9 @@ const levelsOf = (ctx: BudgetContext): string[] => ctx.options.tree?.levels ?? c
 
 /** The facts the state of a view is read with: the layouts, the levels, the dimensions filtered. */
 export function pivotFacts(ctx: BudgetContext, options: PivotOptions, allLabel?: string) {
-  const scenarios = ctx.lists.values(ctx.options.scenarios.list).map((value) => value.value);
-  const layouts = layoutsOf(options, scenarios, allLabel);
+  const values = ctx.lists.values(ctx.options.scenarios.list);
+  const scenarios = values.map((value) => value.value);
+  const layouts = layoutsOf(options, scenarios, allLabel, Object.fromEntries(values.filter((value) => clean(value.label) !== '').map((value) => [value.value, value.label!])));
   const filters = options.filters ?? ctx.options.ledger.dimensions.filter((dimension) => dimension.kind === 'value').map((dimension) => dimension.key);
   return { layouts, defaultLayout: options.defaultLayout, levels: levelsOf(ctx).length, filters, detailedMax: options.detailedMax };
 }
@@ -291,7 +293,8 @@ export function buildPivot(services: BudgetServices, options: PivotOptions, raw:
   return {
     ctx, projectId, options, state, layouts: facts.layouts, layout, levels, rowsTitle: i18n.has('budget.pivot.rows') ? i18n.t('budget.pivot.rows') : levels.map((level) => level.name).join(' / '), period: shownPeriod, detailed, columns: grid.columns, headers: grid.headers, rows,
     currency: grid.currency, display, kept, version, readOnly: services.store.readOnly().on, noRate: grid.noRate, tooMany: grid.tooMany,
-    foldable: [...foldable], types: typeCatalogue(ctx, i18n.t('budget.pivot.types.inactive')), current: period.current, closedThrough: period.stored, slots, grid,
+    foldable: [...foldable], types: typeCatalogue(ctx, i18n.t('budget.pivot.types.inactive')), current: period.current,
+    closedThrough: ctx.options.periods && layout.scenarios.some((scenario) => natureOf(ctx, scenario) === 'actual') ? closedThrough(period.stored, period.current, period.rules) : null, slots, grid,
   };
 }
 

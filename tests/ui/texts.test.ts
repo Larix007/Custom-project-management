@@ -26,6 +26,10 @@ import { TEMPLATE_TEXTS } from '../../src/application/templates/texts';
 import { WORK_TEXTS } from '../../src/application/work/texts';
 import { VARIANCE_TEXTS } from '../../src/application/variance/texts';
 import { KIT_TEXTS } from '../../src/ui/kit/texts';
+import { GRID_TEXTS } from '../../src/ui/kit/grid/texts';
+import { KIT_PERSONAL_TEXTS } from '../../src/ui/kit/personal-texts';
+import { HISTORY_TEXTS } from '../../src/ui/shell/history-texts';
+import { PERSONAL_TEXTS } from '../../src/ui/shell/personal-texts';
 import { SHELL_TEXTS } from '../../src/ui/shell/texts';
 
 const SOURCES = import.meta.glob('../../src/ui/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -82,6 +86,15 @@ describe('texts of the interface', () => {
       for (const [key, english] of Object.entries(texts.en)) {
         const french = texts.fr[key];
         if (french !== undefined) expect([key, holes(french)]).toEqual([key, holes(english)]);
+      }
+    }
+  });
+
+  it('agrees every sentence of the shell and of the kit with its counts: none keeps a "(s)"', () => {
+    for (const texts of [KIT_TEXTS, KIT_PERSONAL_TEXTS, GRID_TEXTS, SHELL_TEXTS, PERSONAL_TEXTS, HISTORY_TEXTS, HELP_TEXTS]) {
+      for (const locale of LOCALES) {
+        const left = Object.entries(texts[locale]).filter(([, text]) => /\((s|es|ies|x)\)/.test(text)).map(([key]) => `${locale} ${key}`);
+        expect(left).toEqual([]);
       }
     }
   });

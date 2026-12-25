@@ -112,3 +112,16 @@ export function noteToAdopt<N extends ShownNote>(notes: readonly N[], before: nu
   // A warning is not the success of the gesture: it is left as it is.
   return raised.filter((note) => (note.level ?? 'info') === 'info').pop();
 }
+
+/**
+ * HISTORY-PANEL-UNDOES-SEED-WITHOUT-WARNING: among what a step of the history panel would undo, the entries the
+ * application wrote itself (the delivered lists and templates, an update of the configuration). Ctrl+Z steps over
+ * them; the panel may undo them, but only after a question that names them and counts what they wrote.
+ * `stack`: the gestures that can be undone, the most recent last.
+ */
+export function systemEntriesTaken<G extends { id?: string; system?: boolean }>(stack: readonly G[], id: string, range: 'only' | 'downTo' | 'above'): G[] {
+  const index = stack.findIndex((gesture) => gesture.id === id);
+  if (index < 0) return [];
+  const taken = range === 'only' ? [stack[index]!] : stack.slice(range === 'downTo' ? index : index + 1);
+  return taken.filter((gesture) => gesture.system === true);
+}

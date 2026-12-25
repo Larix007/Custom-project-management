@@ -13,7 +13,7 @@ import { exportTable } from '../../../application/tables/export';
 import type { Refusal, Result } from '../../../domain/model/records';
 import type { DropPosition } from '../../../domain/outline/moves';
 import { visibleNodes, type OutlineNode } from '../../../domain/outline/tree';
-import { counterText, filterByText, listPolicy } from '../../../domain/records';
+import { counterText, filterByText, listPolicy, nounOf } from '../../../domain/records';
 import { today } from '../../../domain/util/dates';
 import { isRecursive } from '../../../domain/work/options';
 import { Button, IconButton } from '../../kit/Button';
@@ -198,7 +198,7 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
     <section class="records outline" data-testid={`view-${view.id}`} aria-label={view.label} onKeyDownCapture={onKey} {...drag}>
       <div class="records__bar">
         <div class="records__filter">
-          <SearchInput value={filter} onInput={setFilter} label={t('records.filter', { items: itemDef.labelPlural.toLowerCase() })} placeholder={t('records.filter', { items: itemDef.labelPlural.toLowerCase() })} />
+          <SearchInput value={filter} onInput={setFilter} label={t('records.filter', { items: nounOf(itemDef.labelPlural) })} placeholder={t('records.filter', { items: nounOf(itemDef.labelPlural) })} />
         </div>
         <span class="records__counter" data-testid="records-counter" aria-live="polite">{counterText(shown.length, built.total, noun)}</span>
         {gridViews.switcher}
@@ -243,9 +243,9 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
           rowClass={(row) => `outline-row outline-row--${row.node.kind}${row.hasChildren ? ' outline-row--parent' : ''}`}
           cellClass={(row, column) => (row.roll && (column.id === ctx.options.item.fields.end || column.id === ctx.options.item.fields.start || column.id === model.options.fields.effort)
             && (row.node.kind !== 'item' ? row.node.kind !== 'subItem' : column.id === model.options.fields.effort ? row.roll.computed.effort : row.roll.computed.dates) ? 'outline-computed' : undefined)}
-          emptyText={t('records.empty', { items: itemDef.labelPlural.toLowerCase() })}
+          emptyText={t('records.empty', { items: nounOf(itemDef.labelPlural) })}
           addRow={{
-            placeholder: t('records.addPlaceholder', { item: itemDef.label.toLowerCase() }),
+            placeholder: t('records.addPlaceholder', { item: nounOf(itemDef.label) }),
             onAdd: (text) => add(text),
             disabled: readOnly.on ? blocked : undefined,
           }}

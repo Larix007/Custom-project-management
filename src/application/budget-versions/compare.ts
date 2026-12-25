@@ -5,13 +5,12 @@
 // compared item by item — the latest pair by default, any two on request.
 import { accumulate, changeOf, compareItemLabel, compareSummary, compareTotals, notDatedNote, type Change, type CompareLine, type Totals } from '../../domain/budget-versions/compare';
 import { levelLines, versionChoice } from '../../domain/budget-versions/draft';
-import { monthLabel } from '../../domain/budget/periods';
 import { msg } from '../../domain/planning/messages';
 import { latestPair, nothingToCompare, type VersionState } from '../../domain/planning/revision';
 import type { MonthKey } from '../../domain/util/dates';
 import type { Cents } from '../../domain/util/money';
 import { clean, textOf } from '../../domain/util/text';
-import type { BudgetServices } from '../budget/context';
+import { monthText, type BudgetServices } from '../budget/context';
 import { projectCurrency, projectForecast } from '../budget/forecast';
 import { treePath, treeWord } from '../budget/grid';
 import { dimensionLabel, type StoredEntry } from '../budget/ledger';
@@ -157,7 +156,7 @@ export function versionView(services: BudgetServices, projectId: string, version
   const rows = [...byKey.values()].sort((a, b) => a.label.localeCompare(b.label));
   return {
     title: services.i18n.t('versions.view.title', { version: version.number, state: services.i18n.t(`versions.state.${version.state}`) }), number: version.number, state: version.state,
-    currency: projectCurrency(v.ctx, projectId), months: months.map((month) => ({ month, label: monthLabel(month) })), rows, editable,
+    currency: projectCurrency(v.ctx, projectId), months: months.map((month) => ({ month, label: monthText(services, month) })), rows, editable,
     totals: { cells: months.map((_, index) => rows.reduce((sum, row) => sum + (row.cells[index] ?? 0), 0)), notDated: rows.reduce((sum, row) => sum + (row.notDated ?? 0), 0), total: rows.reduce((sum, row) => sum + row.total, 0) },
   };
 }

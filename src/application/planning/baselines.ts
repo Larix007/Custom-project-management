@@ -311,7 +311,9 @@ export function baselineRule(services: PlanningServices): StoreRule {
       if (write.gesture.command !== BASELINE_COMMAND) return planRefusal(services, msg('BL_IMMUTABLE'));
     },
     // No Delete either: a version is removed by no screen (undoing the gesture that took it is not a removal).
-    onRemove: (removal) => guardRemoval(services, removal.entity),
+    // R-IMP-84 (Dat_Archive: tb_schedule_baselines, tb_schedule_baseline_dates): a version leaves with its project
+    // when the project is archived, whole and unchanged, and comes back with it.
+    onRemove: (removal) => (removal.purge ? undefined : guardRemoval(services, removal.entity)),
     onSoftDelete: (removal) => guardRemoval(services, removal.entity),
   };
 }

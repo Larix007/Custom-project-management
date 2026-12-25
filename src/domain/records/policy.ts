@@ -33,15 +33,57 @@ export function listPolicy(def: EntityDef): ListPolicy {
   };
 }
 
+/** How far a title follows references: the type of an activity, then no further. */
+const TITLE_DEPTH = 2;
+/** How many values describe a record that has neither a title nor a key. */
+const DESCRIBED_BY = 3;
+const UNTITLED_KINDS: ReadonlySet<string> = new Set(['json', 'color', 'timestamp', 'bool', 'longtext', 'user']);
+
 /**
- * How a record is named in a message: its title field, else its business key, else its id.
- * With a reader, a field the record leaves empty gives what it inherits (the number of the
- * part a line copies): the name the user reads in the lists.
+ * What one field gives to the title of a record. With a reader, a reference reads as the title of the
+ * record it points to (the name of the type of an activity, not its identifier), and a field the record
+ * leaves empty gives what it inherits (the number of the part a line copies).
+ */
+function titlePart(def: EntityDef, rec: Rec, name: string, reader: Reader | undefined, depth: number): string {
+  if (!reader) return textOf(rec[name]);
+  const value = effective(reader, undefined, def.key, rec, name);
+  const field = def.fields.find((candidate) => candidate.key === name);
+  if (!field || (field.kind !== 'ref' && field.kind !== 'multiref') || field.ref === undefined) return textOf(value);
+  const target = reader.entityDef(field.ref);
+  if (!target || depth >= TITLE_DEPTH) return '';
+  const titles: string[] = [];
+  for (const id of Array.isArray(value) ? value : [value]) {
+    const pointed = typeof id === 'string' && id !== '' ? reader.table(target.key).get(id) : undefined;
+    const title = pointed ? titleAt(target, pointed, reader, depth + 1) : '';
+    if (title !== '') titles.push(title);
+  }
+  return titles.join(', ');
+}
+
+/** The title of a record, "" when nothing it holds names it. */
+function titleAt(def: EntityDef, rec: Rec, reader: Reader | undefined, depth: number): string {
+  const named = (def.titleField ? [def.titleField] : def.businessKey ?? []).map((name) => titlePart(def, rec, name, reader, depth)).filter((part) => part.length > 0);
+  if (named.length > 0 || !reader) return named.join(' / ');
+  // Neither title nor key (the line of an order, an assignment): its first values say which one it is.
+  const described: string[] = [];
+  for (const field of def.fields) {
+    if (described.length >= DESCRIBED_BY) break;
+    // Not what the user knows the record by: its technical columns, a colour, a yes/no, a long text, a zero.
+    if (field.options?.hidden === true || field.options?.system === true || UNTITLED_KINDS.has(field.kind)) continue;
+    const part = titlePart(def, rec, field.key, reader, depth).trim();
+    if (part !== '' && part !== '0') described.push(part);
+  }
+  return described.join(' / ');
+}
+
+/**
+ * How a record is named in a message: its title field, else its business key. With a reader the name is
+ * the one the user reads in the lists: a reference gives the title of the record it points to, a field
+ * left empty gives what it inherits, and a record that has neither title nor key is described by its
+ * first values ("PO-1 / X1 / 600" for the line of an order). Its id only when it holds nothing readable.
  */
 export function recordTitle(def: EntityDef, rec: Rec, reader?: Reader): string {
-  const fields = def.titleField ? [def.titleField] : def.businessKey ?? [];
-  const read = (name: string): unknown => (reader ? effective(reader, undefined, def.key, rec, name) : rec[name]);
-  const title = fields.map((name) => textOf(read(name))).filter((part) => part.length > 0).join(' / ');
+  const title = titleAt(def, rec, reader, 0);
   return title.length > 0 ? title : rec.id;
 }
 
@@ -55,6 +97,26 @@ export function isActiveRecord(def: EntityDef, rec: Rec): boolean {
 
 export function unknownEntity(entity: string): Refusal {
   return { code: 'ENTITY_UNKNOWN', message: `Unknown entity '${entity}'.`, params: { entity } };
+}
+
+/**
+ * R-CFG-03, R-CFG-12: a key typed at creation (`options.lockOnEdit` of the field: a number the other records and
+ * the files carry) is never changed afterwards by a gesture of the user, from a form, a grid or a pasted block.
+ * Null when the patch leaves these fields as they are (a repair or an import that rewrites a key is not a gesture
+ * on the record: it goes through the store).
+ */
+export function lockedProblem(def: EntityDef, before: Rec, patch: Record<string, unknown>): Refusal | null {
+  for (const field of def.fields) {
+    if (field.options?.lockOnEdit !== true || !(field.key in patch)) continue;
+    const held = before[field.key];
+    if (held === undefined || held === null || held === '' || sameValue(held, patch[field.key])) continue;
+    const item = itemName(def);
+    return {
+      code: 'LOCKED_ON_EDIT', message: `${field.label} cannot be changed once the ${item} exists.`, entity: def.key, id: before.id, field: field.key,
+      params: { label: field.label, item, value: textOf(held), variant: `${def.key}.${field.key}` },
+    };
+  }
+  return null;
 }
 
 /** Edit takes exactly one row (R-CFG-22); null when the selection is one record. */

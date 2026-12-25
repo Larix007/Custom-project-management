@@ -9,7 +9,7 @@ import type { MenuItem } from '../../../application/commands';
 import type { Rec } from '../../../domain/model/records';
 import type { ViewColumn } from '../../../domain/model/schema';
 import { today } from '../../../domain/util/dates';
-import { counterText, filterByText, isActiveRecord, listPolicy, nextSortValue, orderBySort, selfParentField, sortFieldOf, treeRows, usageCounts } from '../../../domain/records';
+import { counterText, filterByText, isActiveRecord, listPolicy, nextSortValue, displayOrder, selfParentField, sortFieldOf, treeRows, usageCounts, nounOf } from '../../../domain/records';
 import { createRecord } from '../../../application/records/actions';
 import { writeCells } from '../../../application/records/cell-edits';
 import { csvOptionsFor } from '../../../application/tables/csv';
@@ -21,6 +21,7 @@ import { SearchInput } from '../../kit/inputs';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { GRID_MENU_IDS } from '../../shell/grid-commands';
 import { recordColumns, rowTexts, type Row } from './columns';
+import { entityComputedColumns } from './window-columns';
 import { gridTarget, useGridViews } from './GridViews';
 
 export interface RecordListProps {
@@ -67,11 +68,14 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
     const living = ws.store.table(entity).all()
       .filter((rec) => !ws.store.isHidden(entity, rec.id) && (!scope || rec[scope.field] === scope.id));
     // Inside a parent's own list the tree starts at that parent's children.
-    const listed = orderBySort(living, sortField);
+    // R-CFG-31: the manual order, under the rank an entity asks its rows to be shown by.
+    const listed = displayOrder(ws.store, def, living);
     const rows = treeRows(order ? listed.sort(order) : listed, scope?.field === parentField ? undefined : parentField);
     const used = def.options?.showUsed === true ? usageCounts(ws.store, ws.store.schema(), entity) : undefined;
     const built = recordColumns(app, def, { viewColumns, hidden: scope ? [scope.field, ...Object.keys(scope.preset ?? {})] : [], used, tree: parentField !== undefined });
-    return { rows, ...built, columns: extraColumns ? [...built.columns, ...extraColumns] : built.columns, parentField, sortField };
+    // F-SCH-26: the columns a feature computes for the rows of this entity (the pack names them in a list window) are on every list of it.
+    const added = extraColumns ?? entityComputedColumns(app, entity);
+    return { rows, ...built, columns: added ? [...built.columns, ...added] : built.columns, parentField, sortField };
   }, [def, entity, scope?.field, scope?.id, version, viewColumns, readOnly.on, extraColumns, order]);
 
   const shown = useMemo(
@@ -150,7 +154,7 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
     <section class={`records${embedded ? ' records--embedded' : ''}`} data-testid={testId ?? `list-${entity}`} aria-label={def.labelPlural}>
       <div class="records__bar">
         <div class="records__filter">
-          <SearchInput value={filter} onInput={setFilter} label={t('records.filter', { items: def.labelPlural.toLowerCase() })} placeholder={t('records.filter', { items: def.labelPlural.toLowerCase() })} />
+          <SearchInput value={filter} onInput={setFilter} label={t('records.filter', { items: nounOf(def.labelPlural) })} placeholder={t('records.filter', { items: nounOf(def.labelPlural) })} />
         </div>
         <span class="records__counter" data-testid="records-counter" aria-live="polite">{counterText(shown.length, model.rows.length, noun)}</span>
         {tools}
@@ -187,9 +191,9 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           onMenuRun={(id, target) => run(id, target.rowIds)}
           menuHeader={readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined}
           rowClass={(row) => (isActiveRecord(def, row.rec) ? undefined : 'grid__row--off')}
-          emptyText={t('records.empty', { items: def.labelPlural.toLowerCase() })}
+          emptyText={t('records.empty', { items: nounOf(def.labelPlural) })}
           addRow={{
-            placeholder: t('records.addPlaceholder', { item: def.label.toLowerCase() }),
+            placeholder: t('records.addPlaceholder', { item: nounOf(def.label) }),
             onAdd: addInPlace,
             disabled: readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined,
           }}

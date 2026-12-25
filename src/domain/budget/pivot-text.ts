@@ -43,6 +43,12 @@ export interface NoticeFacts {
   noRate: string;
   /** The total rows are hidden. */
   totalHidden: boolean;
+  /**
+   * The total of the computed scenario takes a month typed in this view once it is shown (a feature that
+   * adjusts totals, a view that shows it, in the currency of the project, open for writing, without a
+   * filter by work item - Bmx_View.m_canType): the notice says how, or where it is typed when hidden.
+   */
+  totalTyped?: boolean;
 }
 
 /**
@@ -55,7 +61,8 @@ export function noticeBase(facts: NoticeFacts): NoticePart[] {
   const parts: NoticePart[] = [];
   const all = facts.multi && facts.shows.computed && facts.shows.snapshot && facts.shows.typed;
   if (facts.converted) return [{ key: 'budget.pivot.notice.converted', params: facts.converted }];
-  if (facts.hasProject) parts.push({ key: 'budget.pivot.notice.amountsIn', params: { currency: facts.currency } });
+  // A pack whose projects name no currency has nothing to say here.
+  if (facts.hasProject && facts.currency !== '') parts.push({ key: 'budget.pivot.notice.amountsIn', params: { currency: facts.currency } });
   if (facts.version !== '' && facts.shows.snapshot) {
     parts.push({ key: 'budget.pivot.notice.version', params: { version: facts.version } });
     if (facts.multi && facts.shows.typed) parts.push({ key: 'budget.pivot.notice.versionTyped' });
@@ -84,8 +91,10 @@ export function noticeGroups(facts: NoticeFacts): NoticePart[][] {
     groups.push(filter);
   }
   const base = noticeBase(facts);
-  // Bmx_Text.TotalHiddenHint: said whatever the view, converted and read-only included.
-  if (facts.totalHidden) base.push({ key: 'budget.pivot.notice.totalHidden' });
+  // Bmx_View.NoticeLine (Dom_BudgetAdjust.NOTICE_HINT): how the total is typed, where it can be.
+  if (facts.totalTyped && !facts.totalHidden) base.push({ key: 'budget.pivot.notice.totalTyped' });
+  // Bmx_Text.TotalHiddenHint: said whatever the view, converted and read-only included; the typing is promised only where it would work.
+  if (facts.totalHidden) base.push({ key: facts.totalTyped ? 'budget.pivot.notice.totalHiddenTyped' : 'budget.pivot.notice.totalHidden' });
   groups.push(base);
   return groups;
 }

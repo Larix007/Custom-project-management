@@ -25,9 +25,9 @@ export function statusWithStep(status: unknown, step: unknown): string {
   return right === '' ? left : `${left} (${right})`;
 }
 
-/** R-SMX-30: the lines of a role beyond the first; nothing when there is none at all. */
+/** R-SMX-30 (Smx_Model.FixedValue, FK_OCS): the lines of a role beyond the first, shown only when there is one: a single line shows nothing. */
 export function extraCount(count: number): number | null {
-  return count > 0 ? count - 1 : null;
+  return count > 1 ? count - 1 : null;
 }
 
 /** R-SMX-32, C-SMX-40: a text of several lines on one, its lines joined by " | ", cut at `max` characters ("..." included). */

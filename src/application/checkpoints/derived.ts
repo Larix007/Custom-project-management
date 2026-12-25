@@ -9,7 +9,7 @@ import type { DerivedOptions } from '../../domain/checkpoints/options';
 import { refusal, refused, type Rec, type Result } from '../../domain/model/records';
 import { isIsoDate, parseDate, type IsoDate } from '../../domain/util/dates';
 import { clean, normalizeCode, textOf } from '../../domain/util/text';
-import { isTypeActive, lineLabel, lineOf, linesUnder, rootIdOf, statusContext, typeLevel, typeName, type WorkContext } from '../../domain/work/model';
+import { isTypeActive, lineLabel, lineOf, linesUnder, statusContext, typeLevel, typeName, type WorkContext } from '../../domain/work/model';
 import { isCancelled, isClosed } from '../../domain/work/status';
 import { contextOf, todayOf } from '../work/context';
 import { checkpointOptions, milestoneSetup, type CheckpointServices } from './context';

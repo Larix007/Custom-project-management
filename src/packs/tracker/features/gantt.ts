@@ -27,8 +27,13 @@ export const ganttFeature = {
   lineRefs: ['part'],
   columns: ['item', 'root', 'line', 'stage', 'status', 'start', 'end'],
   itemOrder: 'type',
-  // F-PLN-35: the entries of the other subsystems join this list by their command id (lists, budget, documents).
-  menu: ['work.predecessors', 'work.levelChange', '-', 'planning.baseline.take', 'planning.baseline.list', '-', 'budget.open', 'nav.projects'],
+  // F-PLN-35 (Gnt_Menu): the entries of the other subsystems, by their command id: Tasks of Activity..., Suppliers...
+  // (the PN Level of the row), the baselines, Open Budget, Documents... and Quotes..., then the lists (All Projects,
+  // Parts, All PN Levels..., Activities).
+  menu: [
+    'work.predecessors', 'work.levelChange', 'window.tasks', 'window.suppliers', '-', 'planning.baseline.take', 'planning.baseline.list', '-',
+    'budget.open', 'menu.Doc_References', 'menu.Doc_Quotes', '-', 'nav.projects', 'menu.Sch_EntityPart', 'window.pnLevels', 'menu.Sch_EntityActivity',
+  ],
 };
 
 export const ganttViews: ViewDef[] = [

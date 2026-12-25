@@ -3,7 +3,7 @@
 // matching keys, its fill rule and the sentences of its report. Nothing here
 // is code: the engine reads these profiles like any other.
 import type { ImportColumnSpec, ImportProfileSpec, ImportsFeature, ImportTargetSpec } from '../../../domain/imports/profile';
-import { eceProfile } from './imports-ece';
+import { eceEstimate, eceProfile } from './imports-ece';
 
 const VALUE_LISTS = 'Setup > Referentials > Value Lists...';
 const RESTORE = 'restore it with Setup > Restore Deleted...';
@@ -120,8 +120,8 @@ const WATS_TARGETS: ImportTargetSpec[] = [
   sourcingLine('sourcingCurrent', 'CURRENT', 'supplier', 'Incumbent Vendor Code', 'Current'),
   sourcingLine('sourcingFuture', 'FUTURE', 'supplierFuture', 'Future Vendor Code', 'Future'),
   {
-    // R-IMP-16, C-IMP-07: the one employee the name matches holds the role TQE on the PN Level, as primary.
-    key: 'tqe', entity: 'assignment', label: 'PN Level', fillsAs: 'TQE', when: ['tqe'],
+    // R-IMP-16, C-IMP-07: the one employee the name matches holds the role TQE on the PN Level, as primary; one TQE per PN Level.
+    key: 'tqe', entity: 'assignment', label: 'PN Level', fillsAs: 'TQE', when: ['tqe'], sole: true,
     match: [{ field: 'project', target: 'project', silent: true }, { field: 'transition', target: 'transition' }, { field: 'role', lookup: { entity: 'role', field: 'code', code: 'TQE' } }],
     createNeeds: [{ column: 'tqe' }],
     constants: { isPrimary: true },
@@ -136,7 +136,11 @@ const WATS_TARGETS: ImportTargetSpec[] = [
     fields: [{ field: 'quantity', column: 'volume', label: 'Yearly Demand {year}', sets: { field: 'sourceType', value: 'WATS' } }],
   },
   projectStep('gateA', 'LAUNCH_GATE_A', [
-    { field: 'startDate', column: 'gateACreated', label: 'Gate A Start Date' },
+    {
+      // R-IMP-20: an open step with an end keeps its Start Date derived: the date of the file is not taken, and said.
+      field: 'startDate', column: 'gateACreated', label: 'Gate A Start Date',
+      notTaken: "{field} '{value}' of {label} not applied: the step stays open with a Forecasted Completion Date (its completion date was not written), so its Start Date is that date minus its Lead Time.",
+    },
     { field: 'completedOn', column: 'gateACompleted', label: 'Gate A Completed On', sets: CLOSES },
   ]),
   projectStep('ipt', 'GA_IPT_MEETING', [{ field: 'completedOn', column: 'ipt', label: 'IPT Meeting Date', sets: CLOSES }]),
@@ -175,4 +179,4 @@ export const watsProfile: ImportProfileSpec = {
   },
 };
 
-export const importsFeature: ImportsFeature = { profiles: [watsProfile, eceProfile] };
+export const importsFeature: ImportsFeature = { profiles: [watsProfile, eceProfile], estimates: [eceEstimate] };

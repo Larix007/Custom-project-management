@@ -9,11 +9,11 @@ import { documentDialogs, servicesOf } from './state';
 export function documentCommands(app: App): Command[] {
   const services = servicesOf(app);
   const { t } = services.i18n;
-  const offered = (key: string, test: () => boolean) => (): true | string => (test() ? true : t(key));
   return [
     {
       id: 'documents.restoreTypes', label: () => t('documents.command.restoreTypes'), writes: true, group: 'documents',
-      enabled: offered('documents.command.restoreTypes', () => (documentOptions(app.ws)?.types?.defaults.length ?? 0) > 0),
+      // Not offered where the pack delivers no type of document.
+      available: () => (documentOptions(app.ws)?.types?.defaults.length ?? 0) > 0,
       run() {
         const done = restoreDefaultTypes(services);
         if (!done.ok) void app.notifier.inform(done.refusal.message, { level: 'warning', title: t('documents.command.restoreTypes') });
@@ -22,7 +22,7 @@ export function documentCommands(app: App): Command[] {
     },
     {
       id: 'documents.library', label: () => t('documents.command.library'), writes: false, group: 'documents',
-      enabled: offered('documents.command.library', () => documentOptions(app.ws) !== undefined),
+      available: () => documentOptions(app.ws) !== undefined,
       run() { documentDialogs.set({ library: true }); },
     },
   ];

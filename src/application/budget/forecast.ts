@@ -19,6 +19,7 @@ import { effectiveLead } from '../../domain/work/dates';
 import { defaultLeadOf, itemLabel, typeName, typeOfItem } from '../../domain/work/model';
 import { isCancelled } from '../../domain/work/status';
 import { statusContext } from '../../domain/work/model';
+import { adjustmentRows, entryOfAdjustment, type AdjustmentRow } from './adjustments';
 import { budgetContext, type BudgetContext, type BudgetServices } from './context';
 
 const cents = (value: unknown): Cents | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -177,8 +178,19 @@ export interface ProjectForecast {
   project: string;
   currency: string;
   items: ForecastItem[];
-  /** One entry per item and month of an amount, plus one without month for what is not dated (R-BUD-36). */
+  /**
+   * The computed part: one entry per item and month of an amount, plus one without month for what
+   * is not dated (R-BUD-36). The forecast of the project is this AND `adjustments`: `forecastEntries`.
+   */
   entries: LedgerEntry[];
+  /**
+   * R-BUD-47, R-BUD-53 (Dat_Forecast.ProjectEntries, V-222, V-271): the stored adjustments of the computed
+   * scenario, the totals and the subtotals typed, as entries at their place in the rows, in the order
+   * of the table. They belong to the forecast of the project: every reader counts them.
+   */
+  adjustments: LedgerEntry[];
+  /** The rows of the ledger `adjustments` is read from, in the same order. */
+  adjustmentRows: AdjustmentRow[];
   /** The items left out for want of a rate: "P-100 / 0332 - Design (CAD)". */
   noRate: { item: string; label: string; codes: string[] }[];
   /** R-DAT-69: the living items in the manual mode whose lines are to review (percentages beyond 100, a negative line). */
@@ -186,7 +198,10 @@ export interface ProjectForecast {
 }
 
 function compute(ctx: BudgetContext, projectId: string): ProjectForecast {
-  const result: ProjectForecast = { project: projectId, currency: projectCurrency(ctx, projectId), items: [], entries: [], noRate: [], review: [] };
+  const result: ProjectForecast = { project: projectId, currency: projectCurrency(ctx, projectId), items: [], entries: [], adjustments: [], adjustmentRows: [], noRate: [], review: [] };
+  // The adjustments first: they are stored, and count even when no item computes anything.
+  result.adjustmentRows = adjustmentRows(ctx, projectId).filter((row) => row.nature === 'computed' && row.month !== null);
+  result.adjustments = result.adjustmentRows.map((row) => entryOfAdjustment(ctx, row));
   const work = ctx.work;
   const forecast = ctx.options.forecast;
   const root = work?.levels[0];
@@ -234,6 +249,16 @@ export function projectForecast(services: BudgetServices, projectId: string): Pr
   let found = held.byProject.get(projectId);
   if (!found) held.byProject.set(projectId, (found = compute(ctx, projectId)));
   return found;
+}
+
+/**
+ * Dat_Forecast.ProjectEntries: the forecast of a project as every reader counts it: what its items
+ * compute, then its stored adjustments (the totals, then the subtotals: V-222, V-271). `adjustments:
+ * false` is the computed part alone (its `withAdjustments False`: the copy at the save, the cost view).
+ */
+export function forecastEntries(forecast: ProjectForecast | undefined, options: { adjustments?: boolean } = {}): LedgerEntry[] {
+  if (!forecast) return [];
+  return options.adjustments === false ? forecast.entries : [...forecast.entries, ...forecast.adjustments];
 }
 
 /** The computed scenario read through a transaction (nothing cached). */

@@ -10,7 +10,7 @@ import type { TotalWindow } from '../../../src/application/budget-adjust/total';
 import { draftExtension } from '../../../src/application/budget-versions/cells';
 import { applyRevision, startRevision } from '../../../src/application/budget-versions/revisions';
 import { saveEntry } from '../../../src/application/budget/entries';
-import { cellExtension, openedInExtension, registerCellExtension, typedInExtensions } from '../../../src/application/budget/extensions';
+import { cellExtension, entryOpenedInExtension, openedInExtension, registerCellExtension, typedInExtensions } from '../../../src/application/budget/extensions';
 import { cellList } from '../../../src/application/budget/pivot-cell';
 import { buildPivot, cellAmount, type PivotModel, type PivotRow } from '../../../src/application/budget/pivot-model';
 import { pivotNotice } from '../../../src/application/budget/pivot-summary';
@@ -137,6 +137,37 @@ describe('the cells of the adjustments in the Budget grid (F-BUD-29, R-BUD-54, R
     expect(cellExtension(f.services, shown, row(shown, 'TOTAL PROJECT'), col(shown, 'Dec 2026'))?.locked).toBeUndefined();
     expect(openedInExtension(f.services, shown, line, col(shown, 'Nov 2026'))).toBe(true);
     expect(said[said.length - 1]).toBe('Nov 2026 has no adjustment of CAPITAL.\n\nType the month in the FORECAST total to make one.');
+  });
+});
+
+describe('"Open" on the line of an adjustment in the list of a cell (R-BUD-46, Bmx_CellList.RunGesture)', () => {
+  it('R-BUD-46, F-BUD-27: the adjustment of the FORECAST total opens its own window, never the row of the ledger behind it', () => {
+    f.activity({ transition: f.x1.id, type: f.partTypes[0]!.id, forecastedTotalCost: 15000, forecastedCompletionDate: '2026-12-20', leadTime: 30, spreadMode: 'END' });
+    let model = pivot({ layout: 'FORECAST' });
+    type(model, model.rows.find((candidate) => candidate.role === 'total')!, 20000, 'Dec 2026');
+    saveSubtotal(f.services, asked[0]!.cell, { type: 'CAPITAL', reason: 'Quote' });
+    model = pivot({ layout: 'FORECAST' });
+    const adjustment = f.entries().find((rec) => rec.sourceType === 'ADJUSTMENT')!;
+    const lines = cellList(f.services, model, model.rows.find((candidate) => candidate.role === 'total')!, col(model, 'Dec 2026')).lines;
+    // The line of the activity opens the activity; the line of the adjustment is owned: no record of the ledger is offered.
+    expect(lines.map((line) => [line.amount, line.open?.entity ?? null, line.owned?.id ?? null])).toEqual([[15000, 'activity', null], [5000, null, adjustment.id]]);
+    expect(entryOpenedInExtension(f.services, model, lines[1]!.owned!)).toBe(true);
+    expect(said[said.length - 1]).toBe(`edit:${adjustment.id}`);
+    // An entry that is no adjustment is nobody's: the list opens its record.
+    expect(entryOpenedInExtension(f.services, model, { scenario: 'FORECAST', dims: {}, month: nov, amount: 1, id: 'x' })).toBe(false);
+  });
+
+  it('R-BUD-46, R-BUD-62: the line of a subtotal typed in the ACTUAL says what it holds, as a double click on its Adjustment line does', () => {
+    let model = pivot();
+    type(model, model.rows.find((candidate) => candidate.role === 'total')!, 635000);
+    saveSubtotal(f.services, asked[0]!.cell, { reason: 'Accrual' });
+    model = pivot();
+    const lines = cellList(f.services, model, model.rows.find((candidate) => candidate.role === 'total')!, col(model)).lines;
+    const owned = lines.find((line) => line.owned);
+    expect(owned).toMatchObject({ amount: 35000, open: null });
+    expect(lines.filter((line) => !line.owned).every((line) => line.open?.entity === 'budgetEntry')).toBe(true);
+    expect(entryOpenedInExtension(f.services, model, owned!.owned!)).toBe(true);
+    expect(said[said.length - 1]).toContain('Unknown PN Level / UNKNOWN / Adjustment (ACTUAL), Nov 2026: 350.00 USD.\nTotal typed: 6,350.00 USD.');
   });
 });
 

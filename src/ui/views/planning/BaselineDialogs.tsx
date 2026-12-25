@@ -8,10 +8,21 @@ import {
   approverNames, baselineDetails, baselineProjects, baselineVersions, compareBaselines, CURRENT_DATES, removedVersions, takeBaseline, type Comparison,
 } from '../../../application/planning/baselines';
 import { planningOptions } from '../../../application/planning/context';
+import { csvOptionsFor } from '../../../application/tables/csv';
+import { exportTable } from '../../../application/tables/export';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn, type GridProps } from '../../kit/grid';
 import { useApp } from '../../shell/app-context';
+import type { App } from '../../shell/app-model';
 import { servicesOf } from './state';
+
+type CompareRow = Comparison['rows'][number];
+type VersionRow = ReturnType<typeof baselineVersions>[number];
+/** Rows a window shows before its table scrolls. */
+const MAX_ROWS_SHOWN = 10;
+const exported = (app: App, name: string): NonNullable<GridProps<unknown>['onExport']> => (table, kind) =>
+  app.notifier.note(app.t('records.exported', { file: exportTable(app.env, { ...table, name }, kind, { csv: csvOptionsFor(app.ws.config.pack().locale) }) }));
 
 const ALL = '*';
 
@@ -66,7 +77,17 @@ export function TakeBaselineDialog({ projectId, onClose }: { projectId?: string;
 function ComparisonTable({ comparison }: { comparison: Comparison }): JSX.Element {
   const app = useApp();
   const { summary } = comparison;
-  const change = (row: Comparison['rows'][number]): string => (row.change === 'added' ? app.t('plan.BL_ADDED') : row.change === 'removed' ? app.t('plan.BL_REMOVED') : '');
+  const change = (row: CompareRow): string => (row.change === 'added' ? app.t('plan.BL_ADDED') : row.change === 'removed' ? app.t('plan.BL_REMOVED') : '');
+  const columns: GridColumn<CompareRow>[] = [
+    { id: 'line', title: app.t('planning.compare.line'), kind: 'text', width: 180, value: (row) => row.line },
+    { id: 'item', title: app.t('planning.compare.item'), kind: 'text', width: 200, value: (row) => row.label },
+    { id: 'dateA', title: app.t('planning.compare.dateA'), kind: 'text', width: 110, value: (row) => row.dateA ?? '' },
+    { id: 'dateB', title: app.t('planning.compare.dateB'), kind: 'text', width: 110, value: (row) => row.dateB ?? '' },
+    { id: 'gap', title: app.t('planning.compare.gap'), kind: 'number', width: 80, align: 'right', value: (row) => row.gap ?? null },
+    { id: 'change', title: app.t('planning.compare.change'), kind: 'text', width: 110, value: change },
+    { id: 'statusA', title: app.t('planning.compare.statusA'), kind: 'text', width: 120, value: (row) => row.statusA },
+    { id: 'statusB', title: app.t('planning.compare.statusB'), kind: 'text', width: 120, value: (row) => row.statusB },
+  ];
   return (
     <div data-testid="planning-comparison">
       <p>{comparison.project} - {comparison.labelA} / {comparison.labelB}</p>
@@ -74,20 +95,12 @@ function ComparisonTable({ comparison }: { comparison: Comparison }): JSX.Elemen
         late: summary.late, slip: summary.slip, slipLabel: summary.slipLabel === '' ? '' : `(${summary.slipLabel})`, endA: summary.endA ?? '-', endB: summary.endB ?? '-',
         endGap: summary.endGap ?? '-', added: summary.added, removed: summary.removed,
       })}</p>
-      <div style={{ maxHeight: '36vh', overflow: 'auto' }}>
-        <table class="table">
-          <thead><tr>
-            <th>{app.t('planning.compare.line')}</th><th>{app.t('planning.compare.item')}</th><th>{app.t('planning.compare.dateA')}</th><th>{app.t('planning.compare.dateB')}</th>
-            <th>{app.t('planning.compare.gap')}</th><th>{app.t('planning.compare.change')}</th><th>{app.t('planning.compare.statusA')}</th><th>{app.t('planning.compare.statusB')}</th>
-          </tr></thead>
-          <tbody>
-            {comparison.rows.map((row) => (
-              <tr key={row.key}>
-                <td>{row.line}</td><td>{row.label}</td><td>{row.dateA ?? ''}</td><td>{row.dateB ?? ''}</td><td>{row.gap ?? ''}</td><td>{change(row)}</td><td>{row.statusA}</td><td>{row.statusB}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* PLAIN-TABLES-OUTSIDE-THE-SHARED-GRID: the comparison is a table like another - sorted, filtered, searched, copied, exported. */}
+      <div style={{ height: `calc(var(--row-height) * ${Math.min(comparison.rows.length, MAX_ROWS_SHOWN) + 1} + 64px)` }}>
+        <DataGrid<CompareRow>
+          testId="planning-compare-rows" label={`${comparison.project} - ${comparison.labelA} / ${comparison.labelB}`} columns={columns} rows={comparison.rows} rowId={(row) => row.key}
+          selectable={false} features={{ fill: false, group: false }} onExport={exported(app, comparison.project)}
+        />
       </div>
     </div>
   );
@@ -113,6 +126,15 @@ export function BaselineVersionsDialog({ projectId, onClose }: { projectId: stri
     const found = baselineDetails(services, id);
     if (found) void app.notifier.report(found.label, [`${app.t('planning.baseline.reason')}: ${found.reason}`, app.t('planning.baseline.lines', { count: found.lineCount, statuses: found.statuses })].join('\n'));
   };
+  const versionColumns: GridColumn<VersionRow>[] = [
+    { id: 'version', title: app.t('planning.baseline.version'), kind: 'text', width: 90, value: (version) => version.version },
+    { id: 'name', title: app.t('planning.baseline.name'), kind: 'text', width: 180, value: (version) => version.name },
+    { id: 'takenOn', title: app.t('planning.baseline.takenOn'), kind: 'text', width: 150, value: (version) => version.takenOn.slice(0, 16).replace('T', ' ') },
+    { id: 'takenBy', title: app.t('planning.baseline.takenBy'), kind: 'text', width: 130, value: (version) => version.takenBy },
+    { id: 'approvedBy', title: app.t('planning.baseline.approvedBy'), kind: 'text', width: 130, value: (version) => version.approvedBy },
+    { id: 'reason', title: app.t('planning.baseline.reason'), kind: 'text', width: 220, value: (version) => version.reason },
+    { id: 'state', title: app.t('planning.baseline.state'), kind: 'text', width: 110, value: (version) => app.t(version.intact ? 'plan.BL_INTACT' : 'plan.BL_ALTERED') },
+  ];
   return (
     <Dialog
       title={app.t('planning.baseline.title', { project })} onClose={onClose} wide testId="planning-baselines"
@@ -120,20 +142,12 @@ export function BaselineVersionsDialog({ projectId, onClose }: { projectId: stri
     >
       {versions.length === 0 && <p>{app.t('planning.baseline.empty')}</p>}
       {versions.length > 0 && (
-        <table class="table" data-testid="planning-versions">
-          <thead><tr>
-            <th>{app.t('planning.baseline.version')}</th><th>{app.t('planning.baseline.name')}</th><th>{app.t('planning.baseline.takenOn')}</th><th>{app.t('planning.baseline.takenBy')}</th>
-            <th>{app.t('planning.baseline.approvedBy')}</th><th>{app.t('planning.baseline.reason')}</th><th>{app.t('planning.baseline.state')}</th>
-          </tr></thead>
-          <tbody>
-            {versions.map((version) => (
-              <tr key={version.id} onDblClick={() => details(version.id)}>
-                <td>{version.version}</td><td>{version.name}</td><td>{version.takenOn.slice(0, 16).replace('T', ' ')}</td><td>{version.takenBy}</td><td>{version.approvedBy}</td>
-                <td>{version.reason}</td><td>{app.t(version.intact ? 'plan.BL_INTACT' : 'plan.BL_ALTERED')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div style={{ height: `calc(var(--row-height) * ${Math.min(versions.length, MAX_ROWS_SHOWN) + 1} + 64px)` }}>
+          <DataGrid<VersionRow>
+            testId="planning-versions" label={app.t('planning.baseline.title', { project })} columns={versionColumns} rows={versions} rowId={(version) => version.id}
+            selectable={false} features={{ fill: false, group: false }} onOpenRow={(version) => details(version.id)} onExport={exported(app, project)}
+          />
+        </div>
       )}
       {removed.length > 0 && <p>{app.t('plan.BL_REMOVED_VERSIONS', { versions: removed.join(', ') })}</p>}
       {versions.length > 0 && (

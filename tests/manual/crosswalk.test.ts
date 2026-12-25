@@ -21,12 +21,10 @@ const REPLACEMENTS = Object.values(import.meta.glob('../../docs/parite/remplacem
 
 // verified:start
 const VERIFIED: readonly string[] = [
-  'C-MAN-01..19', 'C-MAN-21..24', 'C-MAN-26..40', 'C-MAN-43', 'C-MAN-45..53', 'C-MAN-55..64', 'C-MAN-66..67', 'C-MAN-69..98',
-  'C-MAN-100..101', 'C-MAN-103..111', 'C-MAN-117', 'C-MAN-119', 'C-MAN-121..142', 'C-MAN-144..154', 'C-MAN-156..164', 'F-MAN-01..09',
-  'F-MAN-11..15', 'F-MAN-17', 'F-MAN-20..21', 'F-MAN-24', 'F-MAN-28..42', 'F-MAN-45..54', 'F-MAN-56', 'F-MAN-60..63',
-  'F-MAN-67', 'F-MAN-69..72', 'F-MAN-74..78', 'F-MAN-80..112', 'F-MAN-115..124', 'F-MAN-126..131', 'R-MAN-01', 'R-MAN-03..06',
-  'R-MAN-08..12', 'R-MAN-15..21', 'R-MAN-23..41', 'R-MAN-44..45', 'R-MAN-47..53', 'R-MAN-55..110', 'R-MAN-112..115', 'R-MAN-131..143',
-  'R-MAN-145..151', 'R-MAN-153..163', 'R-MAN-165..183', 'R-MAN-185',
+  'C-MAN-01..19', 'C-MAN-21..24', 'C-MAN-26..40', 'C-MAN-43', 'C-MAN-45..53', 'C-MAN-55..64', 'C-MAN-66..67', 'C-MAN-69..101',
+  'C-MAN-103..142', 'C-MAN-144..154', 'C-MAN-156..164', 'F-MAN-01..17', 'F-MAN-19..24', 'F-MAN-27..54', 'F-MAN-56..112', 'F-MAN-114..124',
+  'F-MAN-126..131', 'R-MAN-01', 'R-MAN-03..06', 'R-MAN-08..12', 'R-MAN-14..21', 'R-MAN-23..41', 'R-MAN-43..110', 'R-MAN-112..143',
+  'R-MAN-145..151', 'R-MAN-153..183', 'R-MAN-185',
 ];
 // verified:end
 

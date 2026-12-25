@@ -3,12 +3,13 @@
 // view it applied ("(modified)", R-SMX-80), saved under a name, applied again
 // with the columns that no longer exist ignored and reported (R-SMX-79).
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { DELIVERED_VIEW, isViewModified } from '../../../domain/personal';
 import { EMPTY_VIEW, sanitizeViewState, type GridViewState } from '../../kit/grid';
 import { ViewSwitcher, type SwitcherView } from '../../kit/ViewSwitcher';
 import { useApp } from '../../shell/app-context';
 import type { App } from '../../shell/app-model';
+import { viewHistoryOf } from '../../shell/view-history';
 
 interface Live {
   viewId: string;
@@ -73,6 +74,14 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
     views.setActive(target, next.viewId);
     redraw((n) => n + 1);
   };
+  // VIEW-STATE-GESTURES-NOT-IN-HISTORY: an arrangement of the table (sort, filter, columns, grouping, a view applied)
+  // is a gesture Ctrl+Z undoes; the screen says how to put one back while it is shown.
+  const arrangements = viewHistoryOf(app);
+  useEffect(() => arrangements.attach(target, set), [target]);
+  const arrange = (next: Live): void => {
+    arrangements.record(target, shown, next);
+    set(next);
+  };
   const me = app.personal.profiles.current().id;
   const say = <T,>(result: { ok: true; value: T } | { ok: false; refusal: { code: string; message: string; params?: Record<string, unknown> } }): string | undefined =>
     (result.ok ? undefined : app.say(result.refusal));
@@ -81,7 +90,7 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
 
   const apply = (id: string): void => {
     const { state, dropped } = read(id);
-    set({ viewId: id, state });
+    arrange({ viewId: id, state });
     const applied = t('views.applied', { name: nameOf(id) });
     // Columns the view names and the list no longer has are ignored, and said (R-SMX-79).
     if (dropped.length > 0) notifier.note(`${applied} ${t('views.ignored', { columns: dropped.map(columnTitle).join(', ') })}`, { level: 'warning' });
@@ -135,14 +144,14 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
       onReset={() => {
         const refused = say(views.resetToDelivered(target));
         if (refused) notifier.note(refused, { level: 'warning' });
-        set({ viewId: DELIVERED_VIEW, state: { ...EMPTY_VIEW } });
+        arrange({ viewId: DELIVERED_VIEW, state: { ...EMPTY_VIEW } });
         notifier.note(t('views.applied', { name: t('views.standard') }));
       }}
     />
   );
 
   return {
-    state: shown.state, onChange: (state) => set({ viewId: shown.viewId, state }), switcher,
+    state: shown.state, onChange: (state) => arrange({ viewId: shown.viewId, state }), switcher,
     name: shown.viewId === DELIVERED_VIEW ? '' : nameOf(shown.viewId), modified: isViewModified(shown.state, read(shown.viewId).state),
   };
 }

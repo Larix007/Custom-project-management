@@ -3,7 +3,9 @@
 // profile that brings estimate lines into the ECE entries of a project.
 import type { EstimateLayout } from '../../../domain/imports/estimate';
 import type { AttributeSetup, TypeSeedSetup } from '../../../domain/imports/estimate-seed';
+import type { EstimateImportSpec } from '../../../domain/imports/estimate-spec';
 import type { ImportProfileSpec } from '../../../domain/imports/profile';
+import { ECE_TEXTS } from './imports-ece-texts';
 
 export const COST = { labour: 'Labour', directServices: 'Direct services', material: 'Material', tooling: 'Tooling', information: 'Information' } as const;
 /** C-IMP-20: Labour + Direct services + Material, without Tooling. */
@@ -125,5 +127,48 @@ export const eceProfile: ImportProfileSpec = {
     UNKNOWN_RECORD: '{label} is not in the tracker: an estimate is imported into an existing project.',
     TITLE_OK: 'ECE Import Completed',
     TITLE_REJECTIONS: 'ECE Import Completed with Rejections',
+  },
+};
+
+/**
+ * F-IMP-04..13: the ECE estimate workbook, read by its layout and imported in five steps. Where what it reads goes:
+ * the rows in the ECE entries of the project, the estimate on the activity of each PN Level (or of the project),
+ * the Information on the PN Levels and the parts, the comments in the ECE Comments of the project, the folder
+ * among its documents, the mapping of each column in the rules remembered (C-IMP-24, C-IMP-26).
+ */
+export const eceEstimate: EstimateImportSpec = {
+  id: 'ece-estimate',
+  label: 'ECE Estimate',
+  description: 'The ECE estimate workbook of a project: its activity columns, its parts table, its work table and its amount tables, imported step by step.',
+  layout: eceLayout,
+  attributes: eceInformation,
+  seed: eceTypeSeed,
+  generatedPrefix: 'Empty activity [',
+  source: 'ECE',
+  defaultScope: 'LEGACY',
+  totals: { [TOTAL_ENGINEERING]: [COST.labour, COST.directServices, COST.material] },
+  outsideTotals: [COST.tooling],
+  maxText: 32767, // C-IMP-28
+  cutMark: ' (cut)',
+  messages: ECE_TEXTS,
+  gesture: 'Import ECE Estimate',
+  model: {
+    project: { entity: 'project', number: 'number', name: 'name', comments: 'eceComments', currency: 'budgetCurrency' },
+    level: { entity: 'transition', project: 'project', part: 'part', partEntity: 'part', partNumber: 'number', status: 'status' },
+    type: {
+      entity: 'activityType', name: 'name', active: 'isActive', level: 'level', projectLevel: 'PROJECT', partLevel: 'TRANSITION', category: 'defaultExpenseCategory',
+      stage: 'stage', stageEntity: 'stage', stageName: 'name',
+    },
+    item: {
+      entity: 'activity', type: 'type', project: 'project', level: 'transition', estimate: 'estimatedCost', cost: 'forecastedTotalCost', costSource: 'costSource',
+      sourceType: 'sourceType', sourceReference: 'sourceReference', currency: 'currency',
+    },
+    entry: {
+      entity: 'eceEntry', project: 'project', part: 'partNumber', category: 'eceCategory', type: 'eceType', activity: 'activityType', workCategory: 'workCategory',
+      workType: 'workType', hours: 'hours', rate: 'costPerHour', value: 'value', sourceFile: 'sourceFile', importedOn: 'importedOn', item: 'activity', folder: 'dossier',
+      scope: 'scope', cost: 'costCategory',
+    },
+    memory: { entity: 'eceActivityMap', category: 'eceCategory', type: 'eceType', target: 'activityType' },
+    reference: { entity: 'externalRef', kind: 'type', kindValue: 'ECE', number: 'number', status: 'status', statusValue: 'SUBMITTED', source: 'sourceType', project: 'project', document: 'documentPath' },
   },
 };

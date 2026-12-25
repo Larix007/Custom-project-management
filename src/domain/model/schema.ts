@@ -34,9 +34,10 @@ export const FIELD_KINDS: readonly FieldKind[] = [
  * - `code`    upper case, every whitespace removed ("ab 12" = "AB12");
  * - `listKey` as `code`, hyphens and underscores ignored too;
  * - `text`    trimmed, case ignored;
- * - `none`    exact text.
+ * - `none`    exact text;
+ * - `number`  a code that a spreadsheet may have deprived of its leading zeros ("7" is "0007", R-CFG-02/03/09).
  */
-export type Normalize = 'code' | 'listKey' | 'text' | 'none';
+export type Normalize = 'code' | 'number' | 'listKey' | 'text' | 'none';
 
 /** A serialisable test on one field of a record; a list of conditions is a conjunction. */
 export interface Condition {
@@ -317,14 +318,5 @@ export interface ViewDef {
   contextMenu?: string[];
   /** Position among the views. */
   order?: number;
-  options?: Record<string, unknown>;
-}
-
-/** The display state a user saves under a name for a view. */
-export interface SavedViewState {
-  columns?: ViewColumn[];
-  filters?: Condition[];
-  sort?: SortSpec[];
-  groupBy?: string[];
   options?: Record<string, unknown>;
 }

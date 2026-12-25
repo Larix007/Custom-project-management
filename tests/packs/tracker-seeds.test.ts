@@ -232,7 +232,8 @@ describe('Tracker pack: delivered content', () => {
       expect(types.has(former.type), former.type).toBe(true);
       expect(former.titles.every((title) => title.trim() === title && title.length > 0 && !title.includes('|'))).toBe(true);
     }
-    expect(pack.updates.map((u) => u.number)).toEqual([1]);
+    // 2: Tracker data update 8 (F-CFG-41), tests/application/work/level-update.test.ts.
+    expect(pack.updates.map((u) => u.number)).toEqual([1, 2]);
     expect(pack.updates[0]?.ops).toHaveLength(13);
   });
 });

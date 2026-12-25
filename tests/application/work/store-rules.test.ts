@@ -48,11 +48,16 @@ describe('work items in the store: creation (R-SCH-86, R-SCH-87, R-SCH-103)', ()
     const tasks = f.ws.store.table('task').find('activity', first.id);
     expect(tasks.map((task) => task.title)).toEqual(['Draft', 'Review', 'Send']);
     expect(tasks.every((task) => task.status === 'OPEN')).toBe(true);
-    // R-SCH-24, R-DAT-86: the start is the end minus the lead time of the type, which the item follows live.
-    expect(first.leadTime ?? null).toBeNull();
+    // R-SCH-87 (Sch_Activities.AddRowWith): the Default Lead Time of the type is COPIED; a later change of the default leaves the activity where it is.
+    expect(first.leadTime).toBe(10);
     expect(first.startDate).toBe('2027-03-01');
     f.ws.store.tx({ label: 'Type' }, (w) => w.update('activityType', a!.id, { defaultLeadTime: 4 }));
+    expect(f.get('activity', first.id)).toMatchObject({ leadTime: 10, startDate: '2027-03-01' });
+    // R-SCH-24, R-DAT-86, F-DAT-20: a lead time emptied follows the type, live.
+    f.ws.store.tx({ label: 'Lead' }, (w) => w.update('activity', first.id, { leadTime: null }));
     expect(f.get('activity', first.id).startDate).toBe('2027-03-07');
+    f.ws.store.tx({ label: 'Type' }, (w) => w.update('activityType', a!.id, { defaultLeadTime: 6 }));
+    expect(f.get('activity', first.id).startDate).toBe('2027-03-05');
     // One gesture, one history entry: undoing the creation removes the item and its checklist.
     const created = f.activity({ type: a!.id, transition: f.x2.id });
     expect(f.ws.store.table('task').find('activity', created.id)).toHaveLength(3);

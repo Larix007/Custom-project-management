@@ -205,6 +205,11 @@ export interface GridProps<R> {
   onActiveCellChange?(rowId: string | null, columnId: string | null): void;
   /** Moves the active row from outside (previous / next of a drawer). */
   activeRowId?: string | null;
+  /**
+   * Moves the active cell from outside, once per `token` (a record shown from another view). A row
+   * or a column that is not displayed (filtered, hidden) is told through `onMissing`: nothing moves.
+   */
+  activeCell?: { rowId: string; columnId: string; token: number; onMissing?(what: 'row' | 'column'): void } | null;
   /** Double click on a cell that is not editable, or the "open" key (Ctrl+Enter has another meaning). */
   onOpenRow?(row: R): void;
   /** The lines of the context menu of the cells, read from the command registry by the caller; the grid shows the menu. */

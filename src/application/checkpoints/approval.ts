@@ -149,3 +149,25 @@ export function gateBlockingRule(services: Services): StoreRule {
     },
   };
 }
+
+/**
+ * GATE-APPROVAL-BYPASS: the status of a gate IS its decision. The one that asks every criterion met and every
+ * approver (`needsAll`) is refused the same way wherever the status is written: the drawer, the form, the grid,
+ * a pasted cell or an import. A gate that already holds the decision stays as it is; an archive brings it back as stored.
+ */
+export function gateDecisionRule(services: Services): StoreRule {
+  return {
+    name: 'checkpoints.gateDecision',
+    onWrite(change) {
+      const options = checkpointOptions(services).approval;
+      if (!options || change.entity !== options.gate.entity || change.gesture.asStored) return;
+      const field = options.gate.fields.status;
+      const takes = (rec: Rec | undefined): DecisionDef | undefined => (rec === undefined ? undefined
+        : options.decisions.find((candidate) => candidate.needsAll === true && services.lists.hasRole(options.statusList, rec[field], candidate.role)));
+      const decision = takes(change.after);
+      if (!decision || takes(change.before) === decision) return;
+      const problem = decisionProblem({ ...decision, needsComment: false }, factsOf(services, options, change.reader, change.after.id).facts, '');
+      if (problem) return { ...problem, field };
+    },
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIST_VALUE_ENTITY, META, SETTING_ENTITY, HISTORY_SETTINGS } from '../../../src/domain/model/kernel';
+import { DEFAULT_HISTORY_CHANGES, LIST_VALUE_ENTITY, META, SETTING_ENTITY, HISTORY_SETTINGS } from '../../../src/domain/model/kernel';
 import type { Snapshot } from '../../../src/domain/model/records';
 import { ENGINE_SCHEMA } from '../../../src/domain/workspace/format';
 import { MemoryAdapter } from '../../../src/infrastructure/storage/adapters';
@@ -59,6 +59,34 @@ describe('creating a workspace', () => {
     ws.settings.reset(HISTORY_SETTINGS.limit);
     for (const code of ['D', 'E']) ws.store.tx({ label: code }, (w) => w.insert('project', { code, name: code }));
     expect(ws.store.undoStack()).toHaveLength(4);
+  });
+
+  it('keeps the history within a size by default: the saved workspace does not grow without end; the size is a setting, 0 lifts it', async () => {
+    const { ws } = await open();
+    expect(ws.settings.def(HISTORY_SETTINGS.maxChanges)).toMatchObject({ kind: 'integer', scope: 'workspace', default: DEFAULT_HISTORY_CHANGES });
+    const add = (count: number, prefix: string): void => {
+      for (let index = 0; index < count; index++) ws.store.tx({ label: `${prefix}${index}` }, (w) => w.insert('project', { code: `${prefix}${index}`, name: prefix }));
+    };
+    add(6, 'A');
+    const before = ws.store.undoStack().length;
+    // A small size: the oldest gestures are folded into the checkpoint, the last ones are still undone one by one.
+    expect(ws.settings.set(HISTORY_SETTINGS.maxChanges, 5).ok).toBe(true);
+    const kept = ws.store.undoStack().map((gesture) => gesture.label);
+    expect(kept.length).toBeLessThan(before);
+    expect(kept.slice(-2)).toEqual(['A5', 'Setting: Size of the history (record changes)']);
+    expect(ws.store.exportHistory().checkpoint?.gestures).toBeGreaterThan(0);
+    add(20, 'B');
+    const weight = ws.store.exportHistory().undo.reduce((sum, entry) => sum + entry.changes.length, 0);
+    expect(weight).toBeLessThanOrEqual(5);
+    expect(ws.store.undo().ok).toBe(true);
+    expect(ws.store.table('project').all().some((project) => project.code === 'B19')).toBe(false);
+    // Every project folded is still there: only the way back one by one is gone.
+    expect(ws.store.table('project').all().filter((project) => project.name === 'A')).toHaveLength(6);
+    // 0: no size any more.
+    expect(ws.settings.set(HISTORY_SETTINGS.maxChanges, 0).ok).toBe(true);
+    const from = ws.store.undoStack().length;
+    add(30, 'C');
+    expect(ws.store.undoStack()).toHaveLength(from + 30);
   });
 
   it('saves nothing by itself when persistence is off', async () => {

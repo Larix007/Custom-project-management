@@ -60,5 +60,8 @@ describe('the Delete key over cells (R-SCH-92, R-SCH-105)', () => {
     expect(f.get('activity', first.id)._deletedOn).toBeFalsy();
     expect(f.get('activity', second.id).forecastedCompletionDate).toBe('2027-04-01');
     expect(planClear(f.services, [{ entity: 'activity', id: second.id, showed: { field: 'comments' } }]).question).toBe('');
+    // R-SCH-92 several records: the plural is the one of the entity ("activities"), never a letter added to its name.
+    const several = planClear(f.services, [{ entity: 'activity', id: first.id, showed: 'state' }, { entity: 'activity', id: second.id, showed: 'state' }]);
+    expect(several.question).toBe('Pressing Delete removes 2 activities (Restore Deleted brings them back). Continue?');
   });
 });

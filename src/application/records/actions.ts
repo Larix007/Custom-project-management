@@ -7,7 +7,7 @@ import { ok, refused, type GestureInfo, type Rec, type Refusal, type RestoreRepo
 import type { EntityDef } from '../../domain/model/schema';
 import { needsRenumbering, orderBySort, sortFieldOf } from '../../domain/records/listing';
 import {
-  isActiveRecord, recordTitle, SORT_STEP, unknownEntity, type MassFailure, type MassReport,
+  isActiveRecord, lockedProblem, recordTitle, SORT_STEP, unknownEntity, type MassFailure, type MassReport,
 } from '../../domain/records/policy';
 import type { Store, Writer } from '../ports/store';
 
@@ -38,6 +38,9 @@ export function updateRecord(
 ): Result<Rec> {
   const def = store.entityDef(entity);
   if (!def) return refused(unknownEntity(entity));
+  const held = store.table(entity).get(id);
+  const locked = held ? lockedProblem(def, held, patch) : null;
+  if (locked) return refused(locked);
   const updated = store.tryTx(opts.gesture ?? { label: `Edit ${def.label}` }, (w) => {
     w.update(entity, id, patch, { expectedVersion: opts.expectedVersion });
   });
@@ -60,6 +63,12 @@ export function updateRecords(store: Store, entity: string, patches: readonly Re
   if (!def) return refused(unknownEntity(entity));
   const byId = new Map<string, Record<string, unknown>>();
   for (const { id, patch } of patches) byId.set(id, { ...byId.get(id), ...patch });
+  // R-CFG-03: a key locked after creation refuses the whole gesture, as any other refusal does.
+  for (const [id, patch] of byId) {
+    const held = store.table(entity).get(id);
+    const locked = held ? lockedProblem(def, held, patch) : null;
+    if (locked) return refused(locked);
+  }
   return store.tryTx(gesture ?? { label: `Edit ${def.label}` }, (w) => {
     for (const [id, patch] of byId) w.update(entity, id, patch);
     return byId.size;

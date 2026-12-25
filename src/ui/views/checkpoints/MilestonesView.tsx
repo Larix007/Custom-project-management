@@ -5,6 +5,8 @@
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { addMissing, addMissingText, creatableTypes, detailText, missingWithTemplate, readDerived, type CheckpointRow } from '../../../application/checkpoints/derived';
+import { csvOptionsFor } from '../../../application/tables/csv';
+import { exportTable } from '../../../application/tables/export';
 import { contextOf } from '../../../application/work/context';
 import { filterRows, showCount, showOf, toggledShow } from '../../../domain/checkpoints/filters';
 import { Button } from '../../kit/Button';
@@ -12,6 +14,7 @@ import { EmptyState } from '../../kit/EmptyState';
 import { DataGrid, type CellFormat, type GridColumn } from '../../kit/grid';
 import { Segmented } from '../../kit/Segmented';
 import { useApp, useDataVersion } from '../../shell/app-context';
+import { GRID_MENU_IDS } from '../../shell/grid-commands';
 import type { ViewProps } from '../../shell/plugins';
 import { useGridViews } from '../records/GridViews';
 import { checkpointUi, servicesOf, warn } from './state';
@@ -121,6 +124,8 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
         viewState={gridViews.state} onViewStateChange={gridViews.onChange} format={format}
         emptyText={inScope.length === 0 ? t('checkpoints.empty') : t('checkpoints.emptyFiltered')}
         onOpenRow={(row) => void detail(row)}
+        // GRID-FEATURES-MISSING-IN-SOME-VIEWS: the report is a table like another - it is exported, and its menu ends with the gestures of the grid.
+        onExport={(table, kind) => app.notifier.note(t('records.exported', { file: exportTable(app.env, table, kind, { csv: csvOptionsFor(ws.config.pack().locale) }) }))}
         menuItems={(target) => {
           const row = target.rowIds[0] ? byKey.get(target.rowIds[0]) : undefined;
           const canAdd = row !== undefined && !ws.store.readOnly().on && creatableTypes(services, row).length > 0;
@@ -134,9 +139,12 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
             { kind: 'command', id: 'project', label: t('checkpoints.openProject'), enabled: row !== undefined },
             // F-PLN-47: the commands the pack adds to this menu (Open Budget), on the project of the row.
             ...(row ? app.menu(packMenu, { project: row.projectId }) : []),
+            { kind: 'separator' },
+            ...app.menu(GRID_MENU_IDS),
           ];
         }}
         onMenuRun={(id, target) => {
+          if (id.startsWith('grid.')) return void app.run(id);
           const row = target.rowIds[0] ? byKey.get(target.rowIds[0]) : undefined;
           if (!row) return;
           if (id === 'detail') void detail(row);

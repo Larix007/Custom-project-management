@@ -36,6 +36,13 @@ export interface FixedColumn {
   editable?: boolean;
   /** Where a read-only value is edited: the key of a message of the pack. */
   editedIn?: string;
+  /** R-SMX-52: a blank entry is refused, naming the values accepted (a closed list the forms never leave empty). */
+  required?: boolean;
+  /**
+   * R-SMX-54: the text typed NAMES a record of `entity` by its `field` (a number: case, spaces and a lost
+   * leading zero aside); it is stored in the spelling registered there, and refused when no record answers.
+   */
+  names?: { entity: string; field: string };
   width?: number;
 }
 
@@ -128,6 +135,8 @@ export interface MatrixOptions {
   soonDays: number;
   looks: Partial<Record<StateKey, StateLook>>;
   mass: Partial<Record<MassFamily, MassField[]>>;
+  /** R-SMX-73: the longest text Mass Update leaves in a comment (the contract of an exported cell); none: no limit. */
+  massMaxText?: number;
   /** Sub-item columns before the column of their type (R-SMX-11). */
   subItemsFirst: boolean;
   /** R-SMX-57: pairs of dates of a record that stay in order (the first never after the second), checked at the end of a gesture. */
@@ -136,6 +145,16 @@ export interface MatrixOptions {
   menu: string[];
   /** The settings a view starts from and the colours a user gave the families (C-DAT-03..11, C-DAT-20..26). */
   defaultsFrom?: MatrixSettingKeys;
+  /** What the batch creation offers beyond the dates (R-SCH-126). */
+  batch?: BatchOptions;
+}
+
+/**
+ * R-SCH-126: an amount the new items of a batch may share - a field of the item - and where its currency is
+ * read: a field of the root record of each line. Lines in several currencies cannot share one amount.
+ */
+export interface BatchOptions {
+  amount?: { field: string; caption?: string; currencyField?: string };
 }
 
 export interface DateOrder {
@@ -179,10 +198,12 @@ export function readMatrixOptions(raw: unknown): MatrixOptions | undefined {
     soonDays: typeof raw.soonDays === 'number' && raw.soonDays >= 0 ? raw.soonDays : 14,
     looks: { ...DEFAULT_LOOKS, ...(isObject(raw.looks) ? (raw.looks as Partial<Record<StateKey, StateLook>>) : {}) },
     mass: isObject(raw.mass) ? (raw.mass as MatrixOptions['mass']) : {},
+    ...(typeof raw.massMaxText === 'number' && raw.massMaxText > 0 ? { massMaxText: raw.massMaxText } : {}),
     subItemsFirst: raw.subItemsFirst !== false,
     orders: Array.isArray(raw.orders) ? (raw.orders as DateOrder[]) : [],
     menu: Array.isArray(raw.menu) ? raw.menu.filter((entry): entry is string => typeof entry === 'string' && entry !== '') : [],
     ...(isObject(raw.defaultsFrom) ? { defaultsFrom: raw.defaultsFrom as MatrixSettingKeys } : {}),
+    ...(isObject(raw.batch) ? { batch: raw.batch as BatchOptions } : {}),
   };
 }
 

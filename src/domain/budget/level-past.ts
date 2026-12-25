@@ -28,9 +28,13 @@ import type { SpreadKind } from './spread';
 export const PAST_HEAD = 'Change of level';
 const keptHead = (head: string): string => `${head}: closed`;
 
-/** What the sentences name: the head of the notes and the words of the two closed states. */
-export interface PastWords { head?: string; completed?: string; cancelled?: string }
+/**
+ * What the sentences name: the head of the notes, the words of the two closed states, and the nouns of the workspace
+ * (an item, several, the list of its types) - the engine says "item"; a workspace says "activity", "Activity Types".
+ */
+export interface PastWords { head?: string; completed?: string; cancelled?: string; item?: string; items?: string; types?: string }
 const headOf = (words?: PastWords): string => words?.head ?? PAST_HEAD;
+const itemOf = (words?: PastWords): string => words?.item ?? 'item';
 
 /** An amount as "1,234.50". */
 export const amountText = (amount: Cents): string => formatCents(amount, { group: ',', decimal: '.' });
@@ -149,16 +153,16 @@ export function reopenedLine(statusText: string, words?: PastWords): string {
 export function targetRefusal(place: string, keptCancelled: boolean, pastForecast: Cents, currentMonth: IsoDate, words?: PastWords): string {
   const cancelled = words?.cancelled ?? 'Cancelled';
   if (keptCancelled) {
-    return `the activity of this type on ${place} was kept ${cancelled} by an earlier change of level, with its actual and baseline: a ${cancelled} activity takes no forecast`;
+    return `the ${itemOf(words)} of this type on ${place} was kept ${cancelled} by an earlier change of level, with its actual and baseline: a ${cancelled} ${itemOf(words)} takes no forecast`;
   }
-  return `the activity of this type on ${place} already has a forecast of ${amountText(pastForecast)} in the months before ${monthKey(currentMonth)}: a part added to it would be spread over its window `
+  return `the ${itemOf(words)} of this type on ${place} already has a forecast of ${amountText(pastForecast)} in the months before ${monthKey(currentMonth)}: a part added to it would be spread over its window `
     + 'and change those months, while the past must stay as it is';
 }
 
 /** Why a project is not converted: the item of the type at `place` has a lead time that is a text. */
-export function textLeadRefusal(place: string, lead: unknown, currentMonth: IsoDate): string {
-  return `the activity of this type on ${place} has a lead time that is a text (${clean(lead)}): its window cannot be cut at ${monthKey(currentMonth)}, while the past must stay as it is. `
-    + 'Type its lead time in days in its activity form, then open the type again in Activity Types and Save: the conversion is offered again for what is left on the other level';
+export function textLeadRefusal(place: string, lead: unknown, currentMonth: IsoDate, words?: PastWords): string {
+  return `the ${itemOf(words)} of this type on ${place} has a lead time that is a text (${clean(lead)}): its window cannot be cut at ${monthKey(currentMonth)}, while the past must stay as it is. `
+    + `Type its lead time in days in its ${itemOf(words)} form, then open the type again in ${words?.types ?? 'the list of the types'} and Save: the conversion is offered again for what is left on the other level`;
 }
 
 /** True for an old item a change of level kept (the note heads its comments) while it stays closed. */
@@ -199,4 +203,4 @@ export function fateText(deletedCount: number, keptCount: number): string {
 }
 
 /** The sentence of the question and of the report on the baseline. */
-export const baselineSentence = (): string => 'The baseline is not changed: take a baseline revision to bring the new activities in.';
+export const baselineSentence = (words?: PastWords): string => `The baseline is not changed: take a baseline revision to bring the new ${words?.items ?? 'items'} in.`;

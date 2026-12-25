@@ -11,7 +11,7 @@
     "parity": "node tools/parity.mjs check",
     "parity:mark": "node tools/parity.mjs mark",
     "check": "npm run typecheck && npm run test && npm run build",
-    "smoke": "node tools/smoke.mjs && node tools/smoke-grid.mjs && node tools/smoke-personal.mjs && node tools/smoke-matrix.mjs && node tools/smoke-planning.mjs && node tools/smoke-outline.mjs && node tools/smoke-checkpoints.mjs && node tools/smoke-budget.mjs && node tools/smoke-budget-adjust.mjs && node tools/smoke-budget-numbers.mjs && node tools/smoke-gantt.mjs && node tools/smoke-variance.mjs && node tools/smoke-import.mjs && node tools/smoke-config.mjs && node tools/smoke-data.mjs && node tools/smoke-shell.mjs && node tools/smoke-documents.mjs && node tools/smoke-help.mjs && node tools/smoke-journey.mjs",
+    "smoke": "node tools/smoke.mjs && node tools/smoke-grid.mjs && node tools/smoke-personal.mjs && node tools/smoke-matrix.mjs && node tools/smoke-planning.mjs && node tools/smoke-outline.mjs && node tools/smoke-checkpoints.mjs && node tools/smoke-budget.mjs && node tools/smoke-budget-adjust.mjs && node tools/smoke-budget-numbers.mjs && node tools/smoke-gantt.mjs && node tools/smoke-variance.mjs && node tools/smoke-import.mjs && node tools/smoke-config.mjs && node tools/smoke-data.mjs && node tools/smoke-shell.mjs && node tools/smoke-documents.mjs && node tools/smoke-help.mjs && node tools/smoke-journey.mjs && node tools/smoke-offline.mjs",
     "smoke:grid": "node tools/smoke-grid.mjs"
   },
   "dependencies": {

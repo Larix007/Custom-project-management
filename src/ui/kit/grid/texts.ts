@@ -209,7 +209,7 @@ const fr: Dictionary = {
   'grid.find.placeholder': 'Rechercher dans le tableau…',
   'grid.find.searching': 'Recherche…',
   'grid.find.none': 'Introuvable',
-  'grid.find.count': '{count} trouvé(s)',
+  'grid.find.count': '{count} {count|trouvé|trouvés}',
   'grid.find.position': '{index} sur {count}',
   'grid.find.previous': 'Précédent (Maj+Entrée)',
   'grid.find.next': 'Suivant (Entrée)',

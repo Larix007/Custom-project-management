@@ -2,10 +2,14 @@
 // sheet of a workbook as rows of cells. fflate unzips the parts; the XML is
 // read here: shared and inline strings, numbers, booleans, errors; a number
 // under a date format is a date, one under a mask of zeros keeps its mask so
-// a code keeps its leading zeros (R-IMP-03, R-IMP-24, C-IMP-56).
+// a code keeps its leading zeros (R-IMP-03, R-IMP-24, C-IMP-56). Beside the
+// values, a sheet says its formulas, its merged areas, the cells centred
+// across a selection and whether it is hidden: what a layout reader needs to
+// tell a total from a number and a heading from its columns (R-IMP-26..28).
 import { strFromU8, unzipSync } from 'fflate';
 import type { ImportReader, SourceTable } from '../../application/plugins/plugins';
 import { isZeroMask, type SourceCell } from '../../domain/imports/cells';
+import type { SheetLayout } from '../../domain/imports/estimate-content';
 import { ok, refused, type Result } from '../../domain/model/records';
 import { fromSerial } from '../../domain/util/dates';
 
@@ -54,10 +58,10 @@ export function isDateFormat(format: string): boolean {
   return /[dmyhs]/i.test(bare) && !/^general$/i.test(bare.trim());
 }
 
-interface Styles { date: boolean[]; format: string[] }
+interface Styles { date: boolean[]; format: string[]; centered: boolean[] }
 
 function readStyles(xml: string | undefined): Styles {
-  const styles: Styles = { date: [], format: [] };
+  const styles: Styles = { date: [], format: [], centered: [] };
   if (!xml) return styles;
   const custom = new Map<number, string>();
   for (const match of xml.matchAll(/<numFmt\s[^>]*>/g)) {
@@ -65,8 +69,9 @@ function readStyles(xml: string | undefined): Styles {
     custom.set(id, attribute(match[0], 'formatCode') ?? '');
   }
   const cellXfs = /<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? '';
-  for (const match of cellXfs.matchAll(/<xf\s[^>]*>/g)) {
-    const id = Number(attribute(match[0], 'numFmtId') ?? 0);
+  for (const match of cellXfs.matchAll(/<xf\s[^>]*?(?:\/>|>([\s\S]*?)<\/xf>)/g)) {
+    const id = Number(attribute(match[0].slice(0, match[0].indexOf('>') + 1), 'numFmtId') ?? 0);
+    styles.centered.push(/<alignment\s[^>]*horizontal="centerContinuous"/.test(match[1] ?? ''));
     const format = custom.get(id) ?? '';
     styles.format.push(format);
     styles.date.push(custom.has(id) ? isDateFormat(format) : BUILTIN_DATE_FORMATS.has(id));
@@ -74,8 +79,23 @@ function readStyles(xml: string | undefined): Styles {
   return styles;
 }
 
-function readSheet(xml: string, shared: readonly string[], styles: Styles, date1904: boolean): SourceCell[][] {
+/** "B3" -> [3, 2], from 1. */
+function position(reference: string): [number, number] {
+  return [Number(reference.replace(/^[A-Z]+/, '')) || 1, columnIndex(reference) + 1];
+}
+
+function readSheet(xml: string, shared: readonly string[], styles: Styles, date1904: boolean, layout: SheetLayout): SourceCell[][] {
   const rows: SourceCell[][] = [];
+  const formulas: Record<string, string> = {};
+  const centered: string[] = [];
+  const sharedFormulas = new Map<string, string>();
+  for (const match of xml.matchAll(/<mergeCell\s[^>]*>/g)) {
+    const [first, last] = (attribute(match[0], 'ref') ?? '').split(':');
+    if (!first) continue;
+    const [top, left] = position(first);
+    const [bottom, right] = position(last ?? first);
+    (layout.merges ??= []).push([top, left, bottom, right]);
+  }
   let nextRow = 0;
   for (const rowMatch of xml.matchAll(/<row(\s[^>]*)?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const rowNumber = Number(attribute(rowMatch[1] ?? '', 'r') ?? nextRow + 1);
@@ -91,6 +111,16 @@ function readSheet(xml: string, shared: readonly string[], styles: Styles, date1
       const type = attribute(tag, 't') ?? 'n';
       const style = Number(attribute(tag, 's') ?? 0);
       const raw = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1];
+      const at = `${rowNumber},${column + 1}`;
+      if (styles.centered[style]) centered.push(at);
+      const formula = /<f(\s[^>]*?)?(?:\/>|>([\s\S]*?)<\/f>)/.exec(body);
+      if (formula) {
+        // The cells that share a formula carry its text once: the others get the same one (its functions are what is read).
+        const group = attribute(formula[1] ?? '', 'si');
+        const text = decodeXml(formula[2] ?? '') || (group !== undefined ? sharedFormulas.get(group) ?? '' : '');
+        if (group !== undefined && formula[2]) sharedFormulas.set(group, text);
+        formulas[at] = `=${text}`;
+      }
       let cell: SourceCell = null;
       if (type === 'inlineStr') cell = textRuns(body);
       else if (raw === undefined) cell = null;
@@ -114,6 +144,8 @@ function readSheet(xml: string, shared: readonly string[], styles: Styles, date1
     while (rows.length < rowNumber - 1) rows.push([]);
     rows[rowNumber - 1] = cells;
   }
+  if (Object.keys(formulas).length > 0) layout.formulas = formulas;
+  if (centered.length > 0) layout.centered = centered;
   return rows;
 }
 
@@ -141,7 +173,12 @@ export function readWorkbook(bytes: Uint8Array): Result<SourceTable[]> {
   for (const match of workbook.matchAll(/<sheet\s[^>]*>/g)) {
     const name = attribute(match[0], 'name') ?? `Sheet${tables.length + 1}`;
     const xml = part(targets.get(attribute(match[0], 'r:id') ?? '') ?? `xl/worksheets/sheet${tables.length + 1}.xml`);
-    if (xml !== undefined) tables.push({ name, headers: [], rows: readSheet(xml, shared, styles, date1904) });
+    if (xml === undefined) continue;
+    const layout: SheetLayout = {};
+    const state = attribute(match[0], 'state');
+    if (state === 'hidden' || state === 'veryHidden') layout.hidden = true;
+    const rows = readSheet(xml, shared, styles, date1904, layout);
+    tables.push(Object.keys(layout).length > 0 ? { name, headers: [], rows, layout } : { name, headers: [], rows });
   }
   return ok(tables);
 }

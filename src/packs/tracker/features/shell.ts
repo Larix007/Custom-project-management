@@ -125,7 +125,7 @@ export const trackerSurface: CommandSurface = {
       groups: [
         group('grpScheduleActivity', 'Activity', [
           big('Sch_AddPartsActivities', 'Add Parts Activities', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          big('Sch_AddProjectActivity', 'Add Project Activity', { view: 'projectSchedule', hint: IN_SCHEDULE }),
+          big('Sch_AddProjectActivity', 'Add Project Activity', { command: 'work.addRootItem' }),
           c('Sch_CreateHere', 'Create Here', { view: 'pnSchedule', hint: IN_SCHEDULE }),
           c('Sch_EditActivity', 'Edit Activity', { command: 'record.edit' }),
           c('Sch_DeleteActivity', 'Delete Activity', { command: 'record.delete' }),

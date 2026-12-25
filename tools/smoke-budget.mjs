@@ -12,24 +12,18 @@
 // baseline is typed and pasted, and one undo takes the paste back. Run after
 // a build: npm run build && node tools/smoke-budget.mjs.
 // SMOKE_SHOT=<file.png> keeps a screenshot of the page when a step fails.
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { planVersions } from './smoke-budget-plan.mjs';
+import { builtApp, testId } from './smoke-kit.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const file = resolve(root, 'dist/jalons.html');
-if (!existsSync(file)) {
-  console.error('smoke:budget: dist/jalons.html is missing. Run "npm run build" first.');
-  process.exit(1);
-}
-const url = pathToFileURL(file).href;
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { url, chromium } = builtApp('smoke:budget');
 
-const testId = (id) => `[data-testid="${id}"]`;
 const MATRIX = testId('matrix-line');
 const GRID = testId('grid-matrix-line');
 const TYPE = 't:LAUNCH_LINK_CR';
+
+// The clock of the page is injected: the script reads the same day whatever the day it runs (before the
+// 20th, the day from which the previous month is offered for closing; the months of the fixture ahead).
+const TODAY = new Date(2026, 11, 10, 10, 0, 0);
 
 const browser = await chromium.launch();
 const problems = [];
@@ -39,6 +33,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] });
   page = await context.newPage();
   page.setDefaultTimeout(10_000);
+  await page.clock.setFixedTime(TODAY);
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
@@ -134,13 +129,12 @@ try {
   await shows(cell(0, TYPE), '000.00');
 
   step = 'the entry form: an ACTUAL of the current month';
-  const today = new Date();
+  const today = TODAY;
   const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   await command('Add Entry', 'budget.entry');
-  // From the 20th the previous month is offered for closing, once per session: not now.
-  const offered = await page.waitForSelector(testId('dialog-question'), { timeout: 1500 }).then(() => true, () => false);
-  if (offered) await answer('no');
+  // The 10th of the month: the previous month is not offered for closing yet (it is from the 20th), the form opens at once.
   await page.waitForSelector(testId('budget-entry'));
+  if (await page.$(testId('dialog-question'))) throw new Error('the closing of the previous month was offered before the 20th');
   await page.selectOption(testId('budget-entry-type'), 'MANAGED');
   await page.selectOption(testId('budget-entry-category'), 'TOOLING');
   await page.fill(testId('budget-entry-month'), month);
@@ -345,8 +339,12 @@ try {
   }
 
   await page.waitForSelector(`${testId('save-state')}[data-state="saved"]`);
+  await context.close();
+
+  await planVersions({ browser, url, problems, today: TODAY, step: (name) => { step = name; }, front: (next) => { page = next; } });
+
   if (problems.length > 0) throw new Error(problems.join('\n'));
-  console.log('smoke:budget: OK - currency added, cost typed, manual spread, locked cell offering the Spread window, entry saved, month closed; Budget view: forecast typed and pasted back to the cost, drill-down, actual undone, closed month corrected with a reason, converted view read-only, baseline draft typed and pasted.');
+  console.log('smoke:budget: OK - generic: the versions of the plan (draft copied from the forecast, approved, undone); currency added, cost typed, manual spread, locked cell offering the Spread window, entry saved, month closed; Budget view: forecast typed and pasted back to the cost, drill-down, actual undone, closed month corrected with a reason, converted view read-only, baseline draft typed and pasted.');
 } catch (error) {
   if (process.env.SMOKE_SHOT && page) await page.screenshot({ path: process.env.SMOKE_SHOT }).catch(() => undefined);
   console.error(`smoke:budget: FAILED at step "${step}": ${error.message}${problems.length > 0 ? `\n${problems.join('\n')}` : ''}`);

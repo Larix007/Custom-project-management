@@ -3,10 +3,10 @@
 // A violation is a Refusal, never a technical exception.
 import type { Rec, Refusal } from '../model/records';
 import { textOf } from '../util/text';
-import { itemName, uniqueKeyOf, type EntityInfo, type UniqueRule } from './schema-index';
-import { isDeleted } from './deleted';
+import { itemName, sameKeyValues, uniqueKeyOf, type EntityInfo, type UniqueRule } from './schema-index';
+import { deletedPhrase, isDeleted } from './deleted';
 import type { ConstraintHost } from './host';
-import { isEmptyValue, kindProblem, sameValue } from './values';
+import { isEmptyValue, kindProblem, kindProblemParams, sameValue } from './values';
 
 function labelsOf(info: EntityInfo, fields: readonly string[]): string {
   return fields.map((name) => info.fields.get(name)?.label ?? name).join(' / ');
@@ -23,13 +23,14 @@ function checkKinds(info: EntityInfo, rec: Rec): Refusal | null {
     if (problem) {
       return {
         code: 'INVALID_VALUE', message: `${field.label}: ${problem}.`, entity: info.def.key, id: rec.id,
-        field: field.key, params: { label: field.label, problem },
+        field: field.key, params: { label: field.label, ...kindProblemParams(field, value), variant: `${info.def.key}.${field.key}` },
       };
     }
     if (field.required && isEmptyValue(value)) {
       return {
         code: 'REQUIRED', message: `${field.label} is required.`, entity: info.def.key, id: rec.id,
-        field: field.key, params: { label: field.label },
+        // `variant`: a pack may word the refusal of one field of one entity (R-SCH-109: "Please select a Project.").
+        field: field.key, params: { label: field.label, variant: `${info.def.key}.${field.key}` },
       };
     }
   }
@@ -45,7 +46,7 @@ export function twinsOf(host: ConstraintHost, info: EntityInfo, rule: UniqueRule
   const twins: Rec[] = [];
   for (const id of ids) {
     const other = table.get(id);
-    if (other && other.id !== rec.id) twins.push(other);
+    if (other && other.id !== rec.id && sameKeyValues(info, rule.fields, other, rec)) twins.push(other);
   }
   return twins;
 }
@@ -53,7 +54,8 @@ export function twinsOf(host: ConstraintHost, info: EntityInfo, rule: UniqueRule
 function duplicateRefusal(info: EntityInfo, rule: UniqueRule, rec: Rec, twin: Rec): Refusal {
   const label = labelsOf(info, rule.fields);
   const value = valuesOf(rec, rule.fields);
-  const params = { label, value, item: itemName(info.def), twin: twin.id, rule: rule.name };
+  // `variant`, `stored`: a pack words the refusal of one key of one entity, with the spelling the twin holds (R-CFG-03, R-CFG-12).
+  const params = { label, value, item: itemName(info.def), twin: twin.id, rule: rule.name, variant: `${info.def.key}.${rule.fields.join('+')}`, stored: valuesOf(twin, rule.fields) };
   const message = rule.message
     ? rule.message.replace('{label}', label).replace('{value}', value)
     : `${label} '${value}' is already used by another ${itemName(info.def)}.`;
@@ -71,7 +73,11 @@ function takenByDeletedRefusal(info: EntityInfo, rule: UniqueRule, rec: Rec, twi
     message: `${label} '${value}' belongs to a ${itemName(info.def)} deleted on ${deletedOn} by ${deletedBy}: ` +
       'restore it with Restore Deleted.',
     entity: info.def.key, id: rec.id, field: rule.fields[0],
-    params: { label, value, item: itemName(info.def), twin: twin.id, deletedOn, deletedBy, rule: rule.name },
+    // `variant`, `stored`, `phrase`: what a pack needs to word the refusal by entity (R-SCH-83: the number as the deleted record holds it).
+    params: {
+      label, value, item: itemName(info.def), twin: twin.id, deletedOn, deletedBy, rule: rule.name,
+      variant: info.def.key, stored: valuesOf(twin, rule.fields), phrase: deletedPhrase(twin),
+    },
   };
 }
 
@@ -92,6 +98,13 @@ function checkUniques(host: ConstraintHost, info: EntityInfo, before: Rec | unde
   return null;
 }
 
+/** What can be picked in place of a reference that points nowhere: the keys of the living records, while they fit in a sentence. */
+function choicesOf(def: EntityInfo['def'], records: readonly Rec[]): string {
+  const key = def.businessKey?.length === 1 ? def.businessKey[0]! : 'id';
+  const keys = records.filter((rec) => !isDeleted(rec)).map((rec) => textOf(rec[key])).filter((text) => text !== '');
+  return keys.length <= 12 ? keys.join(', ') : '';
+}
+
 function checkRefs(host: ConstraintHost, info: EntityInfo, before: Rec | undefined, after: Rec): Refusal | null {
   for (const field of info.refFields) {
     const value = after[field.key];
@@ -108,13 +121,16 @@ function checkRefs(host: ConstraintHost, info: EntityInfo, before: Rec | undefin
       if (!target) {
         return {
           code: 'REF_MISSING', message: `${field.label}: this ${item} no longer exists.`, entity: info.def.key,
-          id: after.id, field: field.key, params: { label: field.label, item, target: id },
+          id: after.id, field: field.key,
+          // `variant` lets a pack word the refusal by what is pointed to; `choices` names what can be picked (R-SCH-94: the currencies).
+          params: { label: field.label, item, target: id, variant: targetInfo.def.key, choices: choicesOf(targetInfo.def, table.all()) },
         };
       }
       if (isDeleted(target) && !isDeleted(after)) {
         return {
           code: 'REF_DELETED', message: `${field.label}: this ${item} is deleted.`, entity: info.def.key,
-          id: after.id, field: field.key, params: { label: field.label, item, target: id },
+          id: after.id, field: field.key,
+          params: { label: field.label, item, target: id, variant: targetInfo.def.key, key: textOf(target[targetInfo.def.businessKey?.[0] ?? '']), phrase: deletedPhrase(target) },
         };
       }
     }

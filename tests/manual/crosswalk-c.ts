@@ -47,7 +47,7 @@ C-MAN-40: C-SMX-41 C-SCH-10
 C-MAN-41: = amélioré: plus de plafond de 2 000 cellules : un collage est un geste, tout ou rien, refus regroupés par motif (C-SMX-62)
 C-MAN-42: = amélioré: plus de plafond de 50 000 cellules pour Mass Update : le décompte est montré avant d'écrire (C-SMX-65)
 C-MAN-43: C-SMX-67
-C-MAN-44: = amélioré: historique illimité par défaut, conservé d'une session à l'autre ; plafond au réglage history.limit, les gestes les plus anciens étant compactés en point de contrôle
+C-MAN-44: = amélioré: historique sans limite de nombre de gestes par défaut, conservé d'une session à l'autre et borné en taille (réglage history.maxChanges, 20 000 modifications gardées par défaut) ; plafond de gestes au réglage history.limit, les gestes les plus anciens étant compactés en point de contrôle
 C-MAN-45: C-SMX-40
 C-MAN-46: C-SCH-01 C-CFG-11
 C-MAN-47: C-SCH-05 C-SCH-43

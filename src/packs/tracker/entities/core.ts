@@ -36,7 +36,8 @@ export const project: EntityDef = {
   archiveScope: PROJECT_ARCHIVE,
   class: 'work',
   fields: [
-    code('number', 'Project Number', { required: true }),
+    // R-CFG-03: the number is typed at creation and never changes afterwards (Ref_Projects.WriteValues).
+    code('number', 'Project Number', { required: true, normalize: 'number', options: { lockOnEdit: true } }),
     text('name', 'Project Name', { required: true }),
     text('relatedProject', 'Related project', CUSTOM),
     code('ecarNumber', 'eCAR #', CUSTOM),
@@ -63,10 +64,10 @@ export const project: EntityDef = {
     code('emoNumber', 'EMO Number', CUSTOM),
     date('startDate', 'Project Start date (Handoff de WATS)'),
     date('endDate', 'Project End Date'),
-    // The currency of every budget entry of the project; empty follows the default currency (C-CFG-34).
-    refBy('budgetCurrency', 'Budget Currency', 'currency', { by: 'id' }, {
-      inherit: [{ setting: 'Tracker_DefaultCurrency' }], emptyMeans: 'USD',
-    }),
+    // R-DAT-56: the currency of every budget entry of the project. A new project STORES the default currency of the
+    // tracker (C-CFG-34; Ref_Projects.NewValues, Imp_WatsCommit.AddProject: the budget slice writes it at creation); a
+    // blank one reads USD (Dom_Rules.StoredCurrency) and never follows a later change of the default (R-DAT-57).
+    refBy('budgetCurrency', 'Budget Currency', 'currency', { by: 'id' }, { emptyMeans: 'USD' }),
     // Empty = a project without template; a new project takes DEFAULT (C-CFG-16).
     refBy('milestoneTemplate', 'Milestone Template', 'milestoneTemplate', { by: 'id' }, { default: 'DEFAULT' }),
     refBy('phaseTemplate', 'Phase Template', 'phaseTemplate', { by: 'id' }),
@@ -95,7 +96,8 @@ export const part: EntityDef = {
   undo: true,
   class: 'reference',
   fields: [
-    code('number', 'Part Number', { required: true }),
+    // R-CFG-03 (Ref_Parties: the number is written only on a new row).
+    code('number', 'Part Number', { required: true, normalize: 'number', options: { lockOnEdit: true } }),
     text('description', 'PN Description', { required: true }),
     list('status', 'Status', 'RECORD_STATUS', { required: true, default: 'Active' }),
     memo('comments', 'Comments'),
@@ -119,7 +121,8 @@ export const supplier: EntityDef = {
   undo: true,
   class: 'reference',
   fields: [
-    code('number', 'Supplier Number', { required: true }),
+    // R-CFG-03 (Ref_Parties: the number is written only on a new row).
+    code('number', 'Supplier Number', { required: true, normalize: 'number', options: { lockOnEdit: true } }),
     text('name', 'Supplier Name', { required: true }),
     text('country', 'Country'),
     list('status', 'Status', 'RECORD_STATUS', { required: true, default: 'Active' }),
@@ -143,7 +146,7 @@ export const employee: EntityDef = {
   class: 'reference',
   fields: [
     sys('id', 'Employee ID'),
-    code('number', 'Employee Number'),
+    code('number', 'Employee Number', { normalize: 'number' }),
     text('firstName', 'First Name'),
     text('lastName', 'Last Name'),
     text('email', 'Email'),

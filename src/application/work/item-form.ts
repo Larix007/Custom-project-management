@@ -18,6 +18,10 @@ export interface ItemFormInput {
   values: Record<string, unknown>;
   /** The fields the user typed in this session of the form. */
   typed: { start?: boolean; end?: boolean; leadTime?: boolean };
+  /** The name of the gesture in the history, when the window has its own ("Edit Activity"). */
+  label?: string;
+  /** The version of the item the form was opened on: a save over a newer one is refused. */
+  expectedVersion?: number;
 }
 
 /** R-SCH-27: what the form would write of the three fields, or the problem; also what the form shows while typing (R-SCH-25). */
@@ -55,8 +59,8 @@ export function saveItemForm(services: WorkServices, input: ItemFormInput): Resu
   if (fields.leadTime) values[fields.leadTime] = dates.lead;
   // Only a closed item stores the start typed; an open one derives it (R-SCH-24).
   if (fields.start) { if (dates.writeStart) values[fields.start] = dates.start; else delete values[fields.start]; }
-  const saved = services.store.tryTx({ label: `${before ? 'Edit' : 'New'} ${def?.label ?? 'item'}`, command: FORM_COMMAND }, (w) => {
-    if (before) { w.update(item.entity, before.id, values); return before.id; }
+  const saved = services.store.tryTx({ label: input.label ?? `${before ? 'Edit' : 'New'} ${def?.label ?? 'item'}`, command: FORM_COMMAND }, (w) => {
+    if (before) { w.update(item.entity, before.id, values, { expectedVersion: input.expectedVersion }); return before.id; }
     return w.insert(item.entity, values).id;
   });
   // Read after the commit: the derived fields (the start) are computed when the transaction closes.

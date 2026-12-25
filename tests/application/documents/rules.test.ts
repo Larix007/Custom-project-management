@@ -106,6 +106,17 @@ describe('quotes through the store (Doc_QuoteForm)', () => {
     expect(f.refusal(() => f.ws.store.tx({ label: 'x' }, (w) => w.insert('quote', { number: 'Q-0' })))).toBe('A quote belongs to a PN Level: choose the PN Level.');
     expect(insert({ supplier: f.s1, receivedOn: '2026-05-02', expiresOn: '2026-05-01' })).toContain('is before Received On');
     expect(insert({ supplier: f.s1, unitPrice: -300 })).not.toBe('');
+    // R-GAP-07 (Doc_Rules.QuoteProblem): the reasons of a quote are said together, one line per reason, in the order of the form.
+    expect(insert({ supplier: f.s1, receivedOn: '2026-05-02', expiresOn: '2026-05-01', unitPrice: -300, nre: -5 })).toBe([
+      'Expires On (2026-05-01) is before Received On (2026-05-02).',
+      'Unit Price cannot be negative (got -3).',
+      'NRE cannot be negative (got -0.05).',
+    ].join('\n'));
+    const together = f.ws.store.tryTx({ label: 'x' }, (w) => w.insert('quote', { transition: f.x1, receivedOn: '2026-05-02', expiresOn: '2026-05-01', nre: -5 }));
+    expect(together.ok ? [] : together.refusal.reasons?.map((reason) => [reason.code, reason.field])).toEqual([['QUOTE_EXPIRES_BEFORE', 'expiresOn'], ['QUOTE_AMOUNT_NEGATIVE', 'nre']]);
+    // One reason alone stays a plain refusal.
+    const alone = f.ws.store.tryTx({ label: 'x' }, (w) => w.insert('quote', { transition: f.x1, nre: -5 }));
+    expect(alone.ok ? '' : [alone.refusal.message, alone.refusal.field, alone.refusal.reasons]).toEqual(['NRE cannot be negative (got -0.05).', 'nre', undefined]);
     const draft = f.insert('quote', { transition: f.x1, number: 'Q-1' });
     expect(quoteLabel(f.ws, 'quote', draft)).toBe('Q-1');
     expect(quoteState(f.ws, 'quote', draft)).toBe('noExpiry');

@@ -12,6 +12,7 @@ import {
 } from '../../../src/application/budget-versions/revisions';
 import { saveEntry, typedAmount } from '../../../src/application/budget/entries';
 import type { Rec } from '../../../src/domain/model/records';
+import { GENERIC_PACK } from '../../../src/packs/generic';
 import { budgetFixture, genericBudget, M, type BudgetFixture } from '../budget/support';
 
 let f: BudgetFixture;
@@ -269,7 +270,9 @@ describe('Apply Revision, Discard Revision, the versions read (F-PLN-20..22, F-B
   });
 
   it('a pack without versions answers that it keeps none', async () => {
-    const generic = await genericBudget();
+    // The generic pack keeps versions of its plan: the same pack without its table of versions keeps none.
+    const { revisions: _revisions, ...planning } = GENERIC_PACK.features!.planning as Record<string, unknown>;
+    const generic = await genericBudget({ ...GENERIC_PACK, features: { ...GENERIC_PACK.features, planning } });
     expect(startRevision(generic.services, 'x', 'blank').ok).toBe(false);
     expect(versionList(generic.services, 'x')).toEqual([]);
   });

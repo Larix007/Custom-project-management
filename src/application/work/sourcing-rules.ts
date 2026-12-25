@@ -101,6 +101,15 @@ export function sourcingLineProblem(ctx: WorkContext, services: Pick<WorkService
     if (quote && (supplierId === '' || clean(quote[options.quotes.fields.supplier]) !== supplierId)) {
       return workRefusal('WORK_QUOTE_OTHER_SUPPLIER', { quote: quoteLabel(ctx, quote) }, { field: fields.quote });
     }
+    // R-SCH-120 (Sch_Sourcing.QuoteChoiceRows: "the quotes of the transition from that supplier"): the Tracker offered
+    // no other quote in its form; here a grid, a paste or an import could name one, so the rule refuses it. Only a quote
+    // the line BRINGS is refused: a new line, or one whose quote or line of the project changed.
+    const byLine = options.quotes.fields.line;
+    const bringsQuote = !before || !sameValue(before[fields.quote], rec[fields.quote]) || !sameValue(before[fields.line], rec[fields.line]);
+    if (quote && byLine && bringsQuote && clean(quote[byLine]) !== clean(rec[fields.line])) {
+      const level = ctx.levels.find((candidate) => candidate.key === options.level);
+      return workRefusal('WORK_QUOTE_OTHER_LINE', { quote: quoteLabel(ctx, quote), level: level?.label ?? 'line' }, { field: fields.quote });
+    }
   }
   return null;
 }

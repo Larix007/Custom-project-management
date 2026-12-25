@@ -59,6 +59,31 @@ describe('i18n — architecture § 4, principle 9', () => {
     expect(en.t('common.cancel', { count: 2 })).toBe('Cancel');
   });
 
+  it('agrees a word inside a sentence with any of its counts: {name|one|other}', () => {
+    const en = createI18n({ locale: 'en', extra: { en: { 'x.point': '{day}, {records} {records|record|records}, {gestures} {gestures|change|changes} in its history' } } });
+    expect(en.t('x.point', { day: 'Monday', records: 1, gestures: 0 })).toBe('Monday, 1 record, 0 changes in its history');
+    expect(en.t('x.point', { day: 'Monday', records: 12, gestures: 1 })).toBe('Monday, 12 records, 1 change in its history');
+    const fr = createI18n({ locale: 'fr', extra: { fr: { 'x.found': '{count} {count|rubrique trouvée|rubriques trouvées}', 'x.kept': '{n} {n||s}' }, en: {} } });
+    expect([0, 1, 2].map((count) => fr.t('x.found', { count }))).toEqual(['0 rubrique trouvée', '1 rubrique trouvée', '2 rubriques trouvées']);
+    // A form may be empty; a count that was not given leaves the text as written.
+    expect(fr.t('x.kept', { n: 2 })).toBe('2 s');
+    expect(fr.t('x.kept')).toBe('{n} {n||s}');
+    // No engine text of the interface keeps a "(s)": the sentences agree with their counts.
+    expect(createI18n({ locale: 'en' }).t('delete.marked', { count: 2 })).not.toContain('(s)');
+  });
+
+  it('hears the pack that words a counted sentence itself before the plural forms of the engine', () => {
+    const labels = { 'delete.marked': '{count} row(s) deleted.' };
+    const en = createI18n({ locale: 'en', labels });
+    expect(en.t('delete.marked', { count: 1 })).toBe('1 row(s) deleted.');
+    // The pack may also give the two forms.
+    const both = createI18n({ locale: 'en', labels: { ...labels, 'delete.marked_one': 'One row deleted.' } });
+    expect([both.t('delete.marked', { count: 1 }), both.t('delete.marked', { count: 3 })]).toEqual(['One row deleted.', '3 row(s) deleted.']);
+    // A sentence the locale words without plural forms is not answered by the English plural.
+    const fr = createI18n({ locale: 'fr', extra: { fr: { 'x.days': '{count} j' }, en: { 'x.days_one': '{count} day', 'x.days_other': '{count} days' } } });
+    expect(fr.t('x.days', { count: 3 })).toBe('3 j');
+  });
+
   it('accepts the texts of a feature at run time', () => {
     const fr = createI18n({ locale: 'fr' });
     fr.register('fr', { 'planning.today': "Aujourd'hui", 'planning.days_one': '{count} jour', 'planning.days_other': '{count} jours' });

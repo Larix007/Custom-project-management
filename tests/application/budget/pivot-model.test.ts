@@ -194,7 +194,7 @@ describe('what each cell takes, and why (Bmx_Edit.HandleChange)', () => {
     expect(pivotCell(f.services, model, rowOf(model, 'CR / CRAM Created', 'direct'), column(model, 'Oct 2026')).rule).toEqual({ mode: 'write' });
   });
 
-  it('F-BUD-08 R-BUD-74 C-BUD-11 a view converted to another currency is read-only: every cell locked with that reason, the notice says how to return', () => {
+  it('F-BUD-08 F-VAR-24 R-BUD-74 C-BUD-11 a view converted to another currency is read-only: every cell locked with that reason, the notice says how to return', () => {
     setRate(f.services, 'CAD', '0.8');
     expect(chooseDisplayCurrency(f.services, f.project.id, 'CAD').ok).toBe(true);
     const model = pivot({ layout: 'ACTUAL', total: true });
@@ -218,7 +218,7 @@ describe('what each cell takes, and why (Bmx_Edit.HandleChange)', () => {
 describe('the notice and the line of filters, in the words of the Tracker (Bmx_Text)', () => {
   it('R-BUD-75 C-BUD-01 C-BUD-08 the two lines of filters: the project shown, the version, every filter (TestFilterLines, TestActivityTexts)', () => {
     const lines = filterLines(f.services, pivot({ layout: 'FORECAST + ACTUAL' }));
-    expect(lines[0]).toBe('Project: P-100 - Alpha  |  View: FORECAST + ACTUAL  |  Baseline Version: active  |  Currency: USD  |  Activity Types: all  |  Activity Status: All');
+    expect(lines[0]).toBe('Project: P-100 - Alpha  |  View: FORECAST + ACTUAL  |  Baseline Version: active  |  Currency: USD  |  Activity Types: all  |  Activity Status: All  |  Actuals closed through: Oct 2026');
     expect(lines[1]).toBe('Period: Jan 2026 to Dec 2028  |  Budget Type: ALL  |  Level: ACTIVITY  |  Detailed Months: 12  |  Past Months: By Month  |  Project total: hidden');
     const other = filterLines(f.services, pivot({ layout: 'ALL', from: M(2026, 1), to: M(2026, 6), filter: { type: ['CAPITAL'] }, depth: 1, detailed: 6, pastByYear: true, total: true, groups: true, status: 'active' }));
     expect(other[0]).toContain('View: ALL');

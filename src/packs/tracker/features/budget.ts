@@ -128,6 +128,10 @@ export const budgetLabels: Record<string, string> = {
   'refusal.BUD_CUR_IN_USE': '{code} is used by {places}.',
   'refusal.BUD_CUR_NOT_DELETED': 'Nothing was deleted: a currency in use, or the default one, cannot be deleted.\n\n{problems}',
   'refusal.BUD_CUR_RATE_OF_DEFAULT': '{code} is the default currency: its rate is always 1. To change it, make another currency the default (Set as Default).',
+  // R-BUD-88 (Bud_Orders.DeleteSelected): one question for the whole selection, saying what the budget entries keep.
+  'records.deleteOne.purchaseOrder': 'Delete the {count} selected purchase order(s)?',
+  'records.deleteMany.purchaseOrder': 'Delete the {count} selected purchase order(s)?',
+  'records.deleteForGood.purchaseOrder': 'Budget entries keep the order numbers they cite. To keep a trace instead, set the order to CANCELLED: it leaves the committed amount.',
   'refusal.BUD_CUR_LOCKED.one': 'Validation failed: the budget currency of project {project} cannot change from {old} to {next}: the project already has {count} budget entry in {old}, and the tracker converts nothing.',
   'refusal.BUD_CUR_LOCKED.many': 'Validation failed: the budget currency of project {project} cannot change from {old} to {next}: the project already has {count} budget entries in {old}, and the tracker converts nothing.',
   'budget.currency.default.question': 'Make {code} the default currency?\n\nEvery rate is recomputed against {code} (1 {code} = 1); a currency without a rate stays without. The amounts keep their own currency: nothing typed changes.',
@@ -140,6 +144,8 @@ export const budgetLabels: Record<string, string> = {
   'budget.currency.deleted': '{names} deleted from the currencies.',
   'budget.currency.delete.question': 'Delete {names} from the currencies?',
   'budget.currency.readOnly': 'The Budget shows the amounts converted from {from} to {to}: it is read-only. Choose {from} as the Currency in Budget Filters... to enter amounts.',
+  // R-BUD-86 (Bud_Orders.CheckOrder): a line names a PN Level of the project of its order.
+  'refusal.BUD_PO_LINE_OTHER_PROJECT': "The part '{label}' has no PN Level in project {project}: a purchase order only covers PN Levels of its own project.",
   'refusal.BUD_PO_LINE_REQUIRED': 'Choose the PN Level the line covers.',
   'refusal.BUD_PO_LINE_NEGATIVE': 'The amount of a purchase order line cannot be negative (part {label}).',
   'refusal.BUD_PO_LINE_TWICE': 'The PN Level of part {label} is already in this purchase order: edit its line instead.',
@@ -152,8 +158,8 @@ export const budgetLabels: Record<string, string> = {
   'refusal.BUD_FC_CURRENCY': 'This activity is in {item} and the Budget shows its forecast converted to {project}: its months are typed in {item}, in Spread... of the activity.',
   'refusal.BUD_FC_NOT_DATED': 'Not dated is what the months of the manual spread leave of the Forecasted Cost: it follows the months, it is not typed.',
   'refusal.BUD_FC_COLUMN': 'This column adds up several months: the forecast of an activity is typed one month at a time.\n\nShow the month (Detailed Months, From / To in Budget Filters...) to type it.',
-  'refusal.BUD_COST_BELOW_MONTHS.amount': '{subject}, {amount}, is below the months of the manual spread, {total}.\n\nChange the months in Spread..., or the Forecasted Cost.',
-  'refusal.BUD_COST_BELOW_MONTHS.percent': '{subject}, {amount}, is below the months of the manual spread, {total}.\n\nChange the months in Spread... (percentages: 100 % at most).',
+  'refusal.BUD_COST_BELOW_MONTHS.amount': 'The Forecasted Cost, {amount}, is below the months of the manual spread, {total}.\n\nChange the months in Spread..., or the Forecasted Cost.',
+  'refusal.BUD_COST_BELOW_MONTHS.percent': 'The Forecasted Cost, {amount}, is below the months of the manual spread, {total}.\n\nChange the months in Spread... (percentages: 100 % at most).',
   'budget.forecast.offerItem': 'Open the activity to change its forecast?',
   'budget.forecast.offerList': 'Open the list of the activities of this cell?',
   'budget.tree.total': 'TOTAL PROJECT',
@@ -175,6 +181,8 @@ export const budgetLabels: Record<string, string> = {
   'budget.close.log': 'Actuals closed through {month} by {author} ({how}).',
   'budget.reopen.log': '{month} reopened for the actuals by {author} (Reopen Month): actuals closed through {previous}.',
   'budget.offer.question': 'Close {month}? Its actuals will then need a reason to change.',
+  // Dom_ManualSpread.MonthLabel: "Oct 2026", the months of the Tracker whatever the language of the interface.
+  'budget.monthNames': 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
   'budget.closedThrough': 'Actuals closed through: {month}',
   'budget.held.title': 'This Month Already Holds an Entry',
   'budget.held.one': '{month} already holds an ACTUAL entry on this line: {entry}.\n\nYes: add another entry of {new}; both are kept.\n'
@@ -218,5 +226,10 @@ export const budgetLabels: Record<string, string> = {
   'budget.noRate.line': 'P/N {line} - {type} ({codes})',
   'budget.noRate.item': '{type} ({codes})',
   'budget.order.under': '{count} open purchase order(s) cover the PN Level of P/N {line}, for {amounts}.\n\nChanging its budget may require action on the purchasing side.\n\nContinue?',
+  // C-BUD-58 (Bud_Orders.CheckOrders): the window of Check Orders, word for word.
+  'budget.order.check.title': 'Check Purchase Orders',
+  'budget.order.check.ok': 'Every purchase order matches its lines.',
+  'budget.order.check.fix': 'Set the amount of {count} order(s) to the sum of their lines?',
+  'budget.order.check.fixed': '{count} order(s) corrected.',
   'budget.order.gap': 'Purchase order {number}: its amount ({amount}) differs from the sum of its {lines} line(s) ({total}).',
 };

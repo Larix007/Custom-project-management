@@ -14,7 +14,6 @@ import { addCurrency, currencyRows, setDefaultCurrency, setRate } from '../../..
 import { saveEntry } from '../../../src/application/budget/entries';
 import { materializeForecast } from '../../../src/application/budget/export';
 import { projectForecast } from '../../../src/application/budget/forecast';
-import { closeMonth } from '../../../src/application/budget/periods';
 import { saveSpread, spreadOf } from '../../../src/application/budget/spread-tool';
 import { applyRevision, startRevision, updateDraft } from '../../../src/application/budget-versions/revisions';
 import type { AdjNode } from '../../../src/domain/budget-adjust/group';

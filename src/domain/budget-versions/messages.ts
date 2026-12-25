@@ -26,9 +26,14 @@ export const VERSION_MESSAGES = {
   VER_ORIGIN_FIELD: 'Start the draft from',
   VER_START_FAILED: 'Could not start the revision.\n\n{reason}',
   VER_UPDATE_FAILED: 'Could not update the draft.\n\n{reason}',
+  VER_APPLY_FAILED: 'Could not apply the revision.\n\n{reason}',
+  VER_DISCARD_FAILED: 'Could not discard the revision.\n\n{reason}',
   VER_APPLIED: 'Baseline v{version} approved. It is now read-only: start a revision to change it again.',
   VER_DISCARDED: 'Revision discarded.',
   VER_UNKNOWN_APPROVER: 'Unknown',
+  // F-APP-04 (Set_Demo): what the demonstration says of the drafts it took.
+  VER_DEMO_DRAFTS: 'Drafts of the baseline taken from the {computed}: {count} (Apply Revision approves them).',
+  VER_DEMO_REFUSED: 'Baseline refused: {reasons}',
   // R-PLN-38, R-BUD-82: typing the draft.
   VER_START_HINT: 'Start Revision opens a draft, blank or a copy of the {computed} of today: its amounts are typed in the {snapshot} rows of the Budget, then Apply Revision approves it.',
   VER_SUBTOTAL: 'This row adds up the baseline rows below it and holds no amount of its own.\n\nType the amounts on the lines of the draft.',

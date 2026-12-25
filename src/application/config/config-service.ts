@@ -2,15 +2,15 @@
 // the workspace, and the custom fields the user adds to an entity. A change of
 // configuration is a gesture of the history: the overrides are written inside
 // a transaction and follow every undo and redo (architecture § 8 bis A).
-import { META } from '../../domain/model/kernel';
+import { LIST_VALUE_ENTITY, META } from '../../domain/model/kernel';
 import type { ConfigPack, WorkspaceOverrides } from '../../domain/model/pack';
 import { isRefusalError, ok, refused, type GestureInfo, type Refusal, type Result } from '../../domain/model/records';
-import { FIELD_KINDS, type EntityDef, type FieldDef } from '../../domain/model/schema';
+import { FIELD_KINDS, type EntityDef, type FieldDef, type ListDef } from '../../domain/model/schema';
 import { plainGestureNames, type ConfigService, type GestureNamer } from '../ports/services';
 import type { Store, Writer } from '../ports/store';
 import { SchemaIndex } from '../../domain/data/schema-index';
 import { isEmptyValue } from '../../domain/data/values';
-import { makeUniqueCode, stripAccents } from '../../domain/util/text';
+import { makeUniqueCode, normalizeCode, stripAccents } from '../../domain/util/text';
 import { applyOverrides, storeEntities } from '../../domain/config/effective-pack';
 
 function clone<T>(value: T): T {
@@ -21,6 +21,12 @@ function clone<T>(value: T): T {
 export function customFieldKey(label: string, takenKeys: Iterable<string>): string {
   const slug = stripAccents(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return makeUniqueCode(`cf_${slug.length > 0 ? slug : 'field'}`, takenKeys, 40).toLowerCase();
+}
+
+/** "CL_RISK_LEVEL" from "Risk level": the id of a list created in the application, unique among the lists. */
+export function customListId(label: string, takenIds: Iterable<string>): string {
+  const slug = stripAccents(label).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return makeUniqueCode(`CL_${slug.length > 0 ? slug : 'LIST'}`, takenIds, 40).toUpperCase();
 }
 
 function fieldProblem(pack: ConfigPack, entity: EntityDef, field: FieldDef): Refusal | null {
@@ -178,6 +184,35 @@ export function createConfigService(store: Store, delivered: ConfigPack, name: G
         for (const rec of w.table(entityKey).all()) {
           if (rec[key] !== undefined && rec[key] !== null) w.update(entityKey, rec.id, { [key]: null });
         }
+      });
+    },
+
+    addCustomList(rawLabel) {
+      const label = rawLabel.trim();
+      if (label.length === 0) return refused({ code: 'LIST_NO_LABEL', message: 'A list needs a name.' });
+      if (effective.lists.some((list) => list.label.trim().toLowerCase() === label.toLowerCase())) {
+        return refused({ code: 'LIST_EXISTS', message: `A list named '${label}' already exists.`, params: { label } });
+      }
+      const added: ListDef = { id: customListId(label, effective.lists.map((list) => list.id)), label, values: [] };
+      const next = clone(overrides);
+      (next.customLists ??= []).push(added);
+      const result = commit(next, { label: name('gesture.list.create', `Add List: ${label}`, { label }) });
+      return result.ok ? ok(added) : result;
+    },
+
+    removeCustomList(id) {
+      const held = overrides.customLists?.find((list) => list.id === id);
+      if (!held) return refused({ code: 'LIST_NOT_CUSTOM', message: `'${id}' is not a list created in this workspace.`, params: { id } });
+      const users = effective.entities.flatMap((def) => def.fields.filter((field) => (field.list ?? '').toUpperCase() === id.toUpperCase()).map((field) => `${def.label} - ${field.label}`));
+      if (users.length > 0) {
+        return refused({ code: 'LIST_IN_USE', message: `${held.label} gives its values to ${users.join(', ')}: remove these fields first.`, params: { label: held.label, fields: users.join(', '), count: users.length } });
+      }
+      const next = clone(overrides);
+      next.customLists = next.customLists!.filter((list) => list.id !== id);
+      if (next.lists) delete next.lists[id];
+      // Its values go in the same gesture: one undo brings the list and its values back.
+      return commit(next, { label: name('gesture.list.remove', `Remove List: ${held.label}`, { label: held.label }) }, (w) => {
+        for (const rec of w.table(LIST_VALUE_ENTITY).find('list', normalizeCode(id), { includeDeleted: true })) w.remove(LIST_VALUE_ENTITY, rec.id, { purge: true });
       });
     },
 

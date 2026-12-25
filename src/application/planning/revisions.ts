@@ -9,10 +9,13 @@ import { ok, refused } from '../../domain/model/records';
 import { msg, type PlanMessage } from '../../domain/planning/messages';
 import type { RevisionOptions } from '../../domain/planning/options';
 import {
-  applyProblem, approverProblem, discardProblem, draftNumber, currentNumber, nextNumber, startProblem, startQuestion, writeVersion, type Version, type VersionState,
+  applyProblem, approvalWrites, approverProblem, discardProblem, draftNumber, currentNumber, nextNumber, startProblem, startQuestion, writeVersion,
+  type Approval, type Version, type VersionState,
 } from '../../domain/planning/revision';
 import { parseNumber } from '../../domain/util/numbers';
 import type { Rec } from '../../domain/model/records';
+import type { ListService } from '../ports/services';
+import type { Writer } from '../ports/store';
 import { planningOptions, sayer, type PlanningServices } from './context';
 import { planRefusal } from './plan';
 
@@ -60,20 +63,34 @@ export function startRevision(services: PlanningServices, projectId: string): Re
   ));
 }
 
-/** F-PLN-20: the draft comes in force, approved by someone; the version in force before it is superseded. */
-export function applyRevision(services: PlanningServices, projectId: string, approvedBy: string): Result<{ version: number }> {
+/**
+ * F-PLN-20, R-BUD-83: the writes of Apply Revision inside a transaction, for every use case
+ * that approves a draft (the schedule here, the budget versions): the version in force first
+ * (at no time two versions are in force), with its approval trace completed, then the draft.
+ */
+export function approveDraft(w: Writer, services: { lists: Pick<ListService, 'withRole'>; clock: () => string }, options: RevisionOptions, input: {
+  draftId: string; replaced?: Rec; approval: Approval; unknownApprover: string;
+}): void {
+  const status = (role: string): string => services.lists.withRole(options.statusList, role)[0]?.value ?? '';
+  const writes = approvalWrites(options.fields, {
+    statuses: { current: status(options.roles.current), superseded: status(options.roles.superseded) },
+    approval: input.approval, now: services.clock(), unknownApprover: input.unknownApprover, replaced: input.replaced,
+  });
+  if (input.replaced && writes.superseded) w.update(options.entity, input.replaced.id, writes.superseded);
+  w.update(options.entity, input.draftId, writes.approved);
+}
+
+/** F-PLN-20: the draft comes in force, approved by someone; the version in force before it is superseded, its approval trace completed (R-BUD-83). */
+export function applyRevision(services: PlanningServices, projectId: string, approval: string | Approval): Result<{ version: number }> {
   const r = reading(services, projectId);
   if (!r) return none(services);
-  const problem = applyProblem(r.versions) ?? approverProblem(approvedBy);
+  const given: Approval = typeof approval === 'string' ? { approvedBy: approval } : approval;
+  const problem = applyProblem(r.versions) ?? approverProblem(given.approvedBy);
   if (problem) return no(services, problem);
-  const f = r.options.fields;
   const draft = recordOf(r, draftNumber(r.versions))!;
-  const current = recordOf(r, currentNumber(r.versions));
   return services.store.tryTx({ label: `Apply Revision v${draftNumber(r.versions)}`, command: REVISION_COMMAND }, (w) => {
-    // The version in force first: at no time two versions are in force.
-    if (current) w.update(r.options.entity, current.id, { [f.status]: statusWith(services, r.options, r.options.roles.superseded) });
-    w.update(r.options.entity, draft.id, {
-      [f.status]: statusWith(services, r.options, r.options.roles.current), ...(f.approvedBy ? { [f.approvedBy]: approvedBy.trim() } : {}), ...(f.appliedOn ? { [f.appliedOn]: services.clock() } : {}),
+    approveDraft(w, services, r.options, {
+      draftId: draft.id, replaced: recordOf(r, currentNumber(r.versions)), approval: given, unknownApprover: sayer(services)(msg('RV_UNKNOWN_APPROVER')),
     });
     return { version: draftNumber(r.versions) };
   });

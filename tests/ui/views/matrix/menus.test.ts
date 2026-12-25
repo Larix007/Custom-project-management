@@ -115,6 +115,34 @@ describe('menus of a matrix (Tracker pack)', () => {
     expect(asked).toEqual([[model.ctx.options.menu, scope]]);
   });
 
+  it('R-SCH-78 a task cell is not its activity: an activity gesture that would run on the activity cell is refused there with the sentence of the original', async () => {
+    const fx = await matrixFixture();
+    const type = fx.typeId('NRE');
+    fx.type('line', 'dates', [{ target: { kind: 'item', rowId: fx.x1.id, typeId: type }, value: '2027-03-15' }]);
+    const model = fx.model('line');
+    const held = model.item(fx.x1.id, type)!;
+    // A registry of two commands: one needs the selected activity, one needs nothing.
+    const host = {
+      t: app.t,
+      menu: (_ids: readonly string[], extra?: Partial<Ctx>) => [
+        { kind: 'command' as const, id: 'needs.activity', label: 'Dependencies...', enabled: (extra?.selection?.ids.length ?? 0) > 0, reason: 'Select the cell of an activity first.' },
+        { kind: 'command' as const, id: 'needs.nothing', label: 'Undo', enabled: true },
+        { kind: 'command' as const, id: 'never', label: 'Off', enabled: false, reason: 'Read-only.' },
+      ],
+    } as unknown as App;
+    const taskCell = { kind: 'sub' as const, rowId: fx.x1.id, typeId: type, title: 'PO' };
+    // The cell designates "the activity of this type on this line" (the first living one), and a task cell selects nothing.
+    expect(cellScope(model, { kind: 'item', rowId: fx.x1.id, typeId: type }, fx.x1.id).selection).toEqual({ entity: 'activity', ids: [held.id] });
+    expect(cellScope(model, taskCell, fx.x1.id).selection).toBeUndefined();
+    expect(read(packMenu(host, model, cellScope(model, taskCell, fx.x1.id), taskCell)))
+      .toEqual(['Dependencies... [The selected activity cell could not be resolved.]', 'Undo', 'Off [Read-only.]']);
+    // A task cell of a line without the activity, and an empty activity cell, keep the reason of the command.
+    const empty = { kind: 'sub' as const, rowId: fx.x2.id, typeId: type, title: 'PO' };
+    expect(read(packMenu(host, model, cellScope(model, empty, fx.x2.id), empty))[0]).toBe('Dependencies... [Select the cell of an activity first.]');
+    const itemCell = { kind: 'item' as const, rowId: fx.x1.id, typeId: type };
+    expect(read(packMenu(host, model, cellScope(model, itemCell, fx.x1.id), itemCell))[0]).toBe('Dependencies...');
+  });
+
   it('C-SMX-02 a PN Level is named by the number of its part wherever a record is named (message, form, search): the copied column is read through, never the id', async () => {
     const fx = await matrixFixture();
     const def = fx.ws.store.entityDef('transition')!;

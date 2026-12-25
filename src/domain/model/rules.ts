@@ -51,12 +51,21 @@ export interface StoreRule {
    * writes goes through the same derivations, rules and constraints, and is undone with the gesture.
    */
   afterWrite?(ctx: AfterWriteContext): Refusal | void;
-  onRemove?(ctx: RecordContext): Refusal | void;
+  /**
+   * `purge`: the record leaves the workspace with the perimeter it belongs to (a project archived, a workspace
+   * reset), or with the record it hangs under; it is not the Delete of a screen (R-IMP-84).
+   */
+  onRemove?(ctx: RecordContext & { purge?: boolean }): Refusal | void;
   /** What the removal of a record entails for others, in the same transaction (the next holder becomes the primary one). */
   afterRemove?(ctx: RecordContext & { writer: RuleWriter }): Refusal | void;
   onSoftDelete?(ctx: RecordContext): Refusal | void;
   /** `restoring`: every record coming back in the same restoration. */
   onRestore?(ctx: RecordContext & { restoring: ReadonlyMap<string, Rec[]> }): Refusal | void;
+  /**
+   * A record deleted WITH the record restored (never the one asked for) that stays deleted
+   * instead, with what hangs under it: the text that names it (R-SCH-59). Nothing is refused.
+   */
+  staysDeleted?(ctx: RecordContext): string | void;
 }
 
 /** A registered calculation of a derived field (FieldDef.derived). */

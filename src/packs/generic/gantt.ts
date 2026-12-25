@@ -26,12 +26,21 @@ export const GANTT_FEATURE = {
 
 const user = (key: string, label: string, kind: SettingDef['kind'], help: string, extra: Partial<SettingDef> = {}): SettingDef => ({ key, label, kind, scope: 'user', help, ...extra });
 
+const choices = (...pairs: [string, string][]): { choices: { value: string; label: string }[] } => ({ choices: pairs.map(([value, label]) => ({ value, label })) });
+
+// PREFERENCES-RAW-CODES-NOT-VALIDATED: what the chart reads as codes is picked among choices, never typed.
 export const GANTT_SETTINGS: SettingDef[] = [
   user('ganttScope', 'Gantt : périmètre', 'text', 'Le code d’un projet, ou *ALL* pour tous les projets.'),
-  user('ganttScale', 'Gantt : échelle de temps', 'text', 'DAYS, WEEKS, MONTHS, QUARTERS ou YEARS.', { default: 'WEEKS' }),
+  user('ganttScale', 'Gantt : échelle de temps', 'text', 'La durée que couvre une colonne du diagramme.', {
+    default: 'WEEKS', options: choices(['DAYS', 'Jours'], ['WEEKS', 'Semaines'], ['MONTHS', 'Mois'], ['QUARTERS', 'Trimestres'], ['YEARS', 'Années']),
+  }),
   user('ganttShowClosed', 'Gantt : tâches closes', 'bool', 'Le diagramme dessine aussi les tâches terminées ou annulées.', { default: false }),
-  user('ganttLevels', 'Gantt : lignes dessinées', 'text', 'Parmi ROOT, ITEM, STAGES, MARKERS et SUBITEMS, séparés par « | ».'),
-  user('ganttCritical', 'Gantt : chemin critique', 'text', 'SHOWN ou HIDDEN.', { default: 'SHOWN' }),
+  user('ganttLevels', 'Gantt : lignes dessinées', 'text', 'Les lignes que le diagramme dessine ; sans le projet ni les tâches, celles par défaut sont dessinées.', {
+    options: { ...choices(['ROOT', 'Projet'], ['STAGES', 'Phases'], ['ITEM', 'Tâches'], ['SUBITEMS', 'Sous-tâches'], ['MARKERS', 'Gates']), separator: '|' },
+  }),
+  user('ganttCritical', 'Gantt : chemin critique', 'text', 'Le chemin critique est mis en évidence, ou non.', {
+    default: 'SHOWN', options: choices(['SHOWN', 'Affiché'], ['HIDDEN', 'Masqué']),
+  }),
   user('ganttBaseline', 'Gantt : référence montrée', 'text', 'Une référence par projet : « code=référence », séparés par « ; ».'),
 ];
 

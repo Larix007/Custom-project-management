@@ -37,5 +37,3 @@ export type OutlineRefusal = Refusal & { code: OutlineCode };
 export function outlineRefusal(code: OutlineCode, params: Record<string, unknown> = {}, extra: Omit<Refusal, 'code' | 'message' | 'params'> = {}): OutlineRefusal {
   return { code, message: fillTemplate(MESSAGES[code], params), params, ...extra };
 }
-
-export const OUTLINE_MESSAGES: Readonly<Record<OutlineCode, string>> = MESSAGES;

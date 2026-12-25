@@ -1,8 +1,17 @@
 .guide {
   position: fixed; top: 0; bottom: 0; left: var(--rail-width); z-index: 80; display: flex; flex-direction: column;
   width: min(620px, calc(100vw - var(--rail-width))); background: var(--surface); border-right: 1px solid var(--line); box-shadow: var(--shadow-float);
-  /* A note shown at the bottom of the window never covers Back, Close and Next: the footer stands above it. */
-  padding-bottom: var(--note-room, 0px);
+}
+/*
+ * A note never covers Back, Close and Next, and never moves them: while the guide is open the notes
+ * stand beside it at the bottom of the window, or at the top when the window leaves no room beside it.
+ */
+:root:has(.guide) .toasts:not(.toasts--top) { bottom: auto; top: 12px; }
+@media (min-width: 1100px) {
+  :root:has(.guide):not(:has(.scrim)) .toasts:not(.toasts--top) {
+    top: auto; bottom: 20px; left: calc(var(--rail-width) + min(620px, 100vw - var(--rail-width)) + 20px); right: auto; transform: none; align-items: flex-start;
+  }
+  :root:has(.guide):not(:has(.scrim)) .toast { max-width: min(560px, calc(100vw - var(--rail-width) - 620px - 40px)); }
 }
 .guide__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--topbar-height); padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
 .guide__caption { font-size: 15px; font-weight: 650; margin: 0; }

@@ -33,6 +33,8 @@ const keys = (more: Partial<NoticeFacts>): string => joinNotice(noticeGroups(fac
 describe('the notice of the view (Bmx_Text.NoticeText)', () => {
   it('R-BUD-75 a typed scenario: the currency, how to type, the outside columns', () => {
     expect(keys({})).toBe('amountsIn typed outside');
+    // A pack whose projects name no currency: the notice does not say "Amounts in ."
+    expect(keys({ currency: '' })).toBe('typed outside');
   });
 
   it('R-BUD-75 the computed scenario, the snapshot, every scenario, two scenarios: each its own sentences', () => {

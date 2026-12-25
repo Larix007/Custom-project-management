@@ -108,10 +108,3 @@ export function totalKey(project: string, type: string, month: MonthKey | null):
 export function groupKey(project: string, scenario: string, type: string, category: string, line: string, month: MonthKey | null): string {
   return [upper(project), upper(scenario), upper(type), upper(category), upper(line), month ?? ''].join('|');
 }
-
-/** The sum of amounts, in cents. */
-export const sumOf = (entries: Iterable<AdjEntry>): Cents => {
-  let total = 0;
-  for (const entry of entries) total += entry.amount;
-  return total;
-};

@@ -17,6 +17,8 @@ describe('lead time in bulk (R-SCH-107)', () => {
     tx((w) => w.update('activityType', type.id, { defaultLeadTime: 10 }));
     const a = f.activity({ transition: f.x1.id, type: type.id, forecastedCompletionDate: '2027-03-31' });
     const b = f.activity({ transition: f.x2.id, type: type.id, forecastedCompletionDate: '2027-03-31', leadTime: 4 });
+    // R-SCH-87: a creation copies the default of the type; emptied, the lead time follows it.
+    tx((w) => w.update('activity', a.id, { leadTime: null }));
     expect(massLeadTime(f.services, { projectId: f.project.id, typeIds: [type.id], leadTime: 'x' }).ok).toBe(false);
     expect(massLeadTime(f.services, { projectId: f.project.id, typeIds: [], leadTime: 5 }).ok).toBe(false);
     const none = massLeadTime(f.services, { projectId: f.project.id, typeIds: [f.partTypes[1]!.id], leadTime: 5 });
@@ -84,6 +86,8 @@ describe('read models (R-SCH-78, R-SCH-104)', () => {
     tx((w) => { w.update('activityType', a!.id, { defaultLeadTime: 10, taskTemplate: 'One|Two', predecessors: [] }); w.update('activityType', b!.id, { predecessors: [a!.id], taskTemplate: null }); });
     const first = f.activity({ transition: f.x1.id, type: a!.id, forecastedCompletionDate: '2027-01-10' });
     const second = f.activity({ transition: f.x1.id, type: b!.id, forecastedCompletionDate: '2027-02-20' });
+    // R-SCH-87: the creation copied the default of the type; emptied, the lead time is the effective one of the type.
+    tx((w) => w.update('activity', first.id, { leadTime: null }));
     const lines = projectLines(f.services, f.project.id);
     expect(lines.map((line) => line.label)).toEqual(['P-100', 'P-100 / 0332417130', 'P-100 / 0332417131']);
     const view = lines[1]!.byType.get(a!.id)!;

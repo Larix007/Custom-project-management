@@ -48,7 +48,7 @@ export function cellMenu(app: App, model: MatrixModel, target: MatrixTarget | un
 }
 
 /** What the commands of the other features act upon when they are run from a cell: the item it holds, in the project of its row. */
-export interface CellScope { selection?: { entity: string; ids: string[] }; project?: string }
+export interface CellScope { selection?: { entity: string; ids: string[] }; project?: string; args?: Record<string, unknown> }
 
 /**
  * R-SMX-86, F-PLN-01, R-SCH-106: the item of an item cell is "the selected item" of the commands; a sub-item cell, a fixed
@@ -64,9 +64,25 @@ export function cellScope(model: MatrixModel, target: MatrixTarget | undefined, 
   return item ? { ...project, selection: { entity: work.options.item.entity, ids: [item.id] } } : project;
 }
 
+/**
+ * F-SCH-30: the scope of a cell with the line of its row named beside it, for the commands of the pack that act on
+ * the line whatever the cell (the list of its suppliers): `args.line`.
+ */
+export function withLine(model: MatrixModel, scope: CellScope, rowId: string | null): CellScope {
+  return rowId !== null && model.rows.some((row) => row.id === rowId) ? { ...scope, args: { ...scope.args, line: { entity: model.ctx.level.entity, id: rowId } } } : scope;
+}
+
 /** R-SMX-86: the lines the pack adds to the menu of a cell (`features.matrix.menu`), judged on the item of the cell. */
-export function packMenu(app: App, model: MatrixModel, scope: CellScope): MenuItem[] {
-  return app.menu(model.ctx.options.menu, { ...scope });
+export function packMenu(app: App, model: MatrixModel, scope: CellScope, target?: MatrixTarget): MenuItem[] {
+  const judged = app.menu(model.ctx.options.menu, { ...scope });
+  // R-SCH-78: a sub-item cell is not its item: a gesture of the item that would run on the item's own cell says so here.
+  const item = target?.kind === 'sub' ? model.item(target.rowId, target.typeId) : undefined;
+  if (!item) return judged;
+  const onItem = app.menu(model.ctx.options.menu, { ...scope, selection: { entity: model.ctx.work.options.item.entity, ids: [item.id] } });
+  return judged.map((line, index) => {
+    const other = onItem[index];
+    return line.kind === 'command' && !line.enabled && other?.kind === 'command' && other.id === line.id && other.enabled ? { ...line, reason: app.t('matrix.reason.subCell') } : line;
+  });
 }
 
 export interface HeaderContext {

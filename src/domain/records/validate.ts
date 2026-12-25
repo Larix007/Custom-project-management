@@ -5,7 +5,7 @@
 import type { Rec } from '../model/records';
 import type { EntityDef, FieldDef } from '../model/schema';
 import type { ListLookup } from '../model/reading';
-import { isEmptyValue, kindProblem } from '../data/values';
+import { isEmptyValue, kindProblem, kindProblemParams } from '../data/values';
 import { listKey } from '../util/text';
 import { parseEntry, type EntryContext } from './entry';
 
@@ -57,6 +57,26 @@ function notOffered(field: FieldDef, value: unknown, ctx: DraftContext): string 
 }
 
 /**
+ * A reference the record already holds stays readable while it is edited, even when what it names is no longer
+ * offered (deleted since and restorable, or deactivated): the record is still saved, as the store itself leaves
+ * an unchanged link alone. A NEW link to it is still refused.
+ */
+function keepingHeld(field: FieldDef, ctx: DraftContext): DraftContext {
+  const refs = ctx.refs;
+  if (!ctx.before || !refs || (field.kind !== 'ref' && field.kind !== 'multiref')) return ctx;
+  const value = ctx.before[field.key];
+  const held = (Array.isArray(value) ? value : [value]).filter((id): id is string => typeof id === 'string' && id !== '');
+  if (held.length === 0) return ctx;
+  return {
+    ...ctx,
+    refs: (asked) => {
+      const options = refs(asked);
+      return asked.key !== field.key ? options : [...options, ...held.filter((id) => !options.some((option) => option.id === id)).map((id) => ({ id, label: id }))];
+    },
+  };
+}
+
+/**
  * Reads the entries of a form (typed texts or values, by field key) and
  * checks the record they would make. Fields absent from the draft keep the
  * value of the record being edited, or their default at creation.
@@ -69,9 +89,10 @@ export function readDraft(def: EntityDef, draft: Record<string, unknown>, ctx: D
     const typed = Object.prototype.hasOwnProperty.call(draft, field.key) && !locked.has(field.key) && !isSystemManaged(field);
     let value: unknown;
     if (typed) {
-      const entry = parseEntry(field, draft[field.key], ctx);
+      const entry = parseEntry(field, draft[field.key], keepingHeld(field, ctx));
       if (!entry.ok) {
-        problems.push({ field: field.key, code: entry.code, message: entry.problem, params: entry.params });
+        // `variant`: a pack words the refusal of one field of one entity (R-CFG-17: the default lead time of a type).
+        problems.push({ field: field.key, code: entry.code, message: entry.problem, params: { ...entry.params, variant: `${def.key}.${field.key}` } });
         continue;
       }
       value = entry.value;
@@ -91,7 +112,7 @@ export function readDraft(def: EntityDef, draft: Record<string, unknown>, ctx: D
     if (kind) {
       problems.push({
         field: field.key, code: 'INVALID_VALUE', message: `${field.label}: ${kind}.`,
-        params: { label: field.label, problem: kind },
+        params: { label: field.label, ...kindProblemParams(field, value), variant: `${def.key}.${field.key}` },
       });
       continue;
     }

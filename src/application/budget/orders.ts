@@ -10,7 +10,7 @@ import type { Reader } from '../../domain/model/reading';
 import type { Rec, Result } from '../../domain/model/records';
 import type { StoreRule } from '../../domain/model/rules';
 import type { Cents } from '../../domain/util/money';
-import { clean, normalizeCode, textOf } from '../../domain/util/text';
+import { clean, isBlank, normalizeCode, textOf } from '../../domain/util/text';
 import { lineLabel, lineOf } from '../../domain/work/model';
 import { budgetContext, type BudgetContext, type BudgetServices } from './context';
 import { projectCurrency } from './forecast';
@@ -123,6 +123,10 @@ export function orderRules(services: BudgetServices): StoreRule[] {
       const lineId = textOf(write.after[fields.line]);
       const label = level && ctx.work && lineId !== '' ? ownLabel(lineLabel(ctx.work, { level, id: lineId })) : lineId;
       const others = linesOfOrder(write.reader, options, textOf(write.after[fields.order])).filter((other) => other.id !== write.after.id).map((other) => textOf(other[fields.line]));
+      // R-BUD-86 (Bud_Orders.EditLine): the amount of a line is typed, 0 when it is not known yet; a line brought back as stored keeps what it held.
+      if (lineId !== '' && isBlank(write.after[fields.amount]) && !write.gesture.asStored && (!write.before || !isBlank(write.before[fields.amount]))) {
+        return budgetRefusal('BUD_PO_LINE_NO_AMOUNT', { label }, { field: fields.amount });
+      }
       const problem = orderLineProblem({ line: lineId, label, amount: cents(write.after[fields.amount]) }, others, level?.label ?? 'line');
       if (problem) return { ...problem, field: problem.code === 'BUD_PO_LINE_NEGATIVE' ? fields.amount : fields.line };
       // R-BUD-86: an order only covers lines of its own project.
@@ -151,12 +155,16 @@ export function orderRules(services: BudgetServices): StoreRule[] {
   return [header, line];
 }
 
-/** R-BUD-88: how many budget entries cite the number of an order (the link is a number in text: none is changed). */
-export function entriesCiting(ctx: BudgetContext, number: unknown): number {
-  const field = ctx.options.ledger.fields.order;
-  const wanted = normalizeCode(number);
-  if (!field || wanted === '') return 0;
-  return ctx.reader.table(ctx.options.ledger.entity).where((rec) => normalizeCode(rec[field]) === wanted).length;
+/**
+ * R-BUD-87: the amount of an order that has lines is their sum, never typed: the field that holds it,
+ * with the reason it takes no entry; nothing for an order without lines (its amount stands as typed)
+ * and for a record that is no order.
+ */
+export function derivedOrderFields(services: BudgetServices, entity: string, record: Rec): Record<string, string> | undefined {
+  const options = budgetContext(services)?.options.orders;
+  if (!options || entity !== options.entity) return undefined;
+  const lines = linesOfOrder(services.store, options, record.id);
+  return lines.length === 0 ? undefined : { [options.fields.amount]: services.i18n.t('budget.order.amountFromLines', { count: lines.length }) };
 }
 
 /** R-BUD-87: a closed order goes back to an open status: asked before it counts again. */
@@ -165,6 +173,23 @@ export function reopensOrder(ctx: BudgetContext, before: Rec | undefined, status
   if (!orders || !before) return false;
   return isOrderClosed(ctx, before) && !ctx.lists.hasRole(orders.statusList, statusAfter === '' || statusAfter === null ? undefined : statusAfter, orders.closedRole)
     && ctx.lists.resolve(orders.statusList, statusAfter) !== undefined;
+}
+
+/**
+ * R-BUD-87 (Bud_Orders.ConfirmReopen): the question asked before the form of an order saves a closed or
+ * cancelled order under an open status again (answered No by default); undefined when nothing reopens.
+ * `values`: what the form changes of the record.
+ */
+export function reopenQuestion(services: BudgetServices, entity: string, before: Rec | undefined, values: Record<string, unknown>): string | undefined {
+  const ctx = budgetContext(services);
+  const orders = ctx?.options.orders;
+  if (!ctx || !orders || entity !== orders.entity || !before || !(orders.fields.status in values)) return undefined;
+  const typed = values[orders.fields.status];
+  // An emptied status reads as the status an order starts with: open again all the same.
+  const next = isBlank(typed) ? effective(ctx.reader, ctx.settings, orders.entity, { ...before, [orders.fields.status]: null }, orders.fields.status) : typed;
+  if (!reopensOrder(ctx, before, next)) return undefined;
+  const word = (status: unknown): string => clean(ctx.lists.resolve(orders.statusList, status) ?? status).toUpperCase();
+  return services.i18n.t('budget.order.reopen', { was: word(effective(ctx.reader, ctx.settings, orders.entity, before, orders.fields.status)), now: word(next) });
 }
 
 export interface OrderCheck {

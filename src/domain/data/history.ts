@@ -207,6 +207,31 @@ export function compacted(
   };
 }
 
+/** What an entry weighs in the history: the record changes and the configuration values it keeps, 1 at least. */
+export function entryWeight(entry: HistoryEntry): number {
+  return Math.max(1, entry.changes.length + (entry.meta?.length ?? 0));
+}
+
+/** Once the size is passed, the history is folded down to this share of it: a compaction is not paid at every gesture. */
+export const COMPACT_TO = 0.8;
+
+/**
+ * The entries a history capped at `maxWeight` record changes keeps. Nothing moves while the size is
+ * respected; once it is passed, the oldest entries are folded into the checkpoint until the rest weighs
+ * `COMPACT_TO` of the size at most. The most recent entry is always kept, whatever it weighs: the gesture
+ * just made can be undone.
+ */
+export function compactedToWeight(
+  entries: readonly HistoryEntry[], checkpoint: HistoryCheckpoint | undefined, maxWeight: number,
+): { entries: HistoryEntry[]; checkpoint: HistoryCheckpoint | undefined } {
+  if (!(maxWeight > 0) || !Number.isFinite(maxWeight)) return { entries: entries.slice(), checkpoint };
+  let weight = entries.reduce((sum, entry) => sum + entryWeight(entry), 0);
+  if (weight <= maxWeight) return { entries: entries.slice(), checkpoint };
+  let gone = 0;
+  while (gone < entries.length - 1 && weight > maxWeight * COMPACT_TO) weight -= entryWeight(entries[gone++]!);
+  return compacted(entries, checkpoint, entries.length - gone);
+}
+
 /** Why the journaled metadata of an entry cannot be stepped, "" when it can: the value must be as the gesture left it. */
 export function metaProblem(current: Record<string, unknown>, entry: HistoryEntry, direction: 'undo' | 'redo'): string {
   for (const change of entry.meta ?? []) {

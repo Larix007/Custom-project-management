@@ -10,12 +10,11 @@ import type { TextKit } from '../../domain/budget-adjust/texts';
 import type { AdjRecord } from '../../domain/budget-adjust/total';
 import type { LedgerEntry } from '../../domain/budget/entries';
 import { TOTAL_LINE, type AdjustmentOptions, type ScenarioNature } from '../../domain/budget/options';
-import { monthLabel } from '../../domain/budget/periods';
 import type { Reader } from '../../domain/model/reading';
 import { formatCents } from '../../domain/util/money';
 import { clean, fillTemplate } from '../../domain/util/text';
 import { adjustmentRows, type AdjustmentRow } from '../budget/adjustments';
-import { budgetContext, type BudgetContext, type BudgetServices } from '../budget/context';
+import { budgetContext, monthText, type BudgetContext, type BudgetServices } from '../budget/context';
 import { displayCurrency } from '../budget/currencies';
 import { projectCurrency, projectForecast } from '../budget/forecast';
 import { treePath } from '../budget/grid';
@@ -157,7 +156,7 @@ export function textKit(services: BudgetServices, a: AdjustContext, projectId: s
   return {
     say: sayer(services, a),
     money: (cents) => `${formatCents(cents, { group: ',' })}${code ? ` ${code}` : ''}`,
-    month: (month) => monthLabel(month),
+    month: (month) => monthText(services, month),
     lineLabel: (line) => lineLabelOf(services, a, line),
     scenario: scenarioOf,
     value: (value) => clean(value).toUpperCase(),

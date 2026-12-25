@@ -5,7 +5,6 @@
 // (overrides of the feature), like every other configuration.
 import type { BarState } from '../planning/gantt';
 import type { Scale } from './axis';
-import type { MarkerState } from './markers';
 import type { LevelFlags } from './rows';
 import { hexToRgb } from './spans';
 

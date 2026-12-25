@@ -49,3 +49,28 @@ export function noteRoom(position: string, notesHeight: number): number {
   if (position === 'top' || notesHeight <= 0) return 0;
   return Math.ceil(notesHeight) + NOTE_EDGE + NOTE_GAP;
 }
+
+/**
+ * True when the notes stand at the bottom of the window as it is now: a style may move them elsewhere
+ * (to the top while a dialog is open, beside a side panel that keeps buttons at its foot), and they
+ * then take no room under the page. `notesBottom` and `windowHeight` are measured, in pixels.
+ */
+export function notesAtBottom(windowHeight: number, notesBottom: number): boolean {
+  return windowHeight - notesBottom <= NOTE_EDGE + 1;
+}
+
+/** The most notes shown at once: an older one leaves when a fourth comes. */
+export const MAX_NOTES = 3;
+
+export interface QueuedNote { id: number; text: string; group?: string }
+
+/**
+ * The notes shown once a new one comes, the newest last. A note takes the place of the one that says
+ * the same text (a gesture repeated does not pile notes up) and of the one of its group (the line
+ * "done - Undo" of a write is one line: the next write replaces it, so the answers of a guide or the
+ * cells typed one after the other never stack). The rest is kept, the oldest leaving beyond `max`.
+ */
+export function queueNote<N extends QueuedNote>(shown: readonly N[], note: N, max: number = MAX_NOTES): N[] {
+  const kept = shown.filter((other) => other.text !== note.text && (note.group === undefined || other.group !== note.group));
+  return [...kept.slice(kept.length - Math.max(0, max - 1)), note];
+}

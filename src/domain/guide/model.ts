@@ -220,3 +220,8 @@ export function progressOf(guide: GuideOptions, facts: GuideFacts, skipped: read
   const current = steps.find((step) => step.state === 'todo')?.id ?? NO_STEP;
   return { steps, done, total: steps.length, current, complete: steps.every((step) => step.state !== 'todo' || step.optional) };
 }
+
+/** GUIDE-WIDGET-PERCENT: the share of the steps dealt with, from 0 to 100 (a guide without a step to judge is done). */
+export function progressPercent(progress: Pick<GuideProgress, 'done' | 'total'>): number {
+  return progress.total <= 0 ? 100 : Math.max(0, Math.min(100, (progress.done / progress.total) * 100));
+}

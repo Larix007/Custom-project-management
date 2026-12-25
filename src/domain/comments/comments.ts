@@ -18,7 +18,6 @@ const MESSAGES = {
 } as const;
 
 export type CommentCode = keyof typeof MESSAGES;
-export const COMMENT_MESSAGES: Readonly<Record<CommentCode, string>> = MESSAGES;
 
 export function commentRefusal(code: CommentCode, params: Record<string, string | number> = {}): Refusal {
   return refusal(code, fillTemplate(MESSAGES[code], params), { params });

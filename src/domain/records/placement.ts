@@ -5,7 +5,8 @@
 /**
  * What an entity declares under `options.autoPlace`. Either the field naming
  * the group (stage) of a record and the entity that ranks the groups, or only
- * `within`: the new record then goes last among the records of the same parent.
+ * `within`: the new record then goes last among the records of the same parent,
+ * or only `step`: it goes last in the whole list.
  */
 export interface PlacementOptions {
   /** The field naming the group (stage) of a record. */
@@ -26,7 +27,8 @@ export function placementOf(def: { options?: Record<string, unknown> }): Placeme
   const { group, groupEntity, groupOrder, within, step } = declared as Record<string, unknown>;
   const more = { within: typeof within === 'string' ? within : undefined, step: typeof step === 'number' ? step : undefined };
   if (typeof group === 'string' && typeof groupEntity === 'string' && typeof groupOrder === 'string') return { group, groupEntity, groupOrder, ...more };
-  return more.within !== undefined ? more : undefined;
+  // `step` alone: one ordered list, a new record goes last (R-CFG-12: highest order + step).
+  return more.within !== undefined || more.step !== undefined ? more : undefined;
 }
 
 export interface PlacedRow { order: number; rank: number }

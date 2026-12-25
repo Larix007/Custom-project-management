@@ -184,6 +184,36 @@ describe('From WATS: the import written through the store', () => {
     expect(plan.creations).toHaveLength(0);
   });
 
+  it('R-IMP-16 leaves one TQE per PN Level: on replacement the other holders of the role leave, and the named employee who already holds it is kept as he is (Imp_WatsCommit.ApplyTqe)', () => {
+    const level = all('transition').find((rec) => rec.part === one('part', 'number', 'A-1').id)!;
+    const [tqe, e1, e2] = [one('role', 'code', 'TQE').id, one('employee', 'number', 'E1').id, one('employee', 'number', 'E2').id];
+    const held = f.ws.store.tx({ label: 'fixture' }, (w) => [
+      w.insert('assignment', { project: level.project, transition: level.id, role: tqe, employee: e2, isPrimary: true }).id,
+      w.insert('assignment', { project: level.project, transition: level.id, role: tqe, employee: e1, comments: 'since 2025' }).id,
+    ]);
+    const holders = () => all('assignment').filter((rec) => rec.transition === level.id && rec.role === tqe);
+    // Without Replace nothing moves: both stay.
+    run([row('P-1', 'One', 'A-1', 'Bracket', '', '', '', '', { 'TQE Name': 'Jean Tremblay' })]);
+    expect(holders()).toHaveLength(2);
+    run([row('P-1', 'One', 'A-1', 'Bracket', '', '', '', '', { 'TQE Name': 'Jean Tremblay' })], { replace: true });
+    expect(holders().map((rec) => [rec.id, rec.employee, rec.comments ?? null])).toEqual([[held[1], e1, 'since 2025']]);
+    // One gesture: Undo brings both holders back.
+    f.ws.store.undo();
+    expect(holders().map((rec) => rec.employee).sort()).toEqual([e1, e2].sort());
+  });
+
+  it('R-IMP-20 says a Gate A Start Date the step did not take: open with a forecasted end, its Start Date stays that date minus its Lead Time (V-256)', () => {
+    const step = f.activity({ project: one('project', 'number', 'P-1').id, type: 'LAUNCH_GATE_A', forecastedCompletionDate: '2026-06-30' });
+    const derived = f.get('activity', step.id).startDate;
+    const outcome = run([row('P-1', 'One', 'A-1', 'Bracket', '', '', '', '', { 'Gate A Created Date': '2026-01-10' })], { replace: true });
+    expect(f.get('activity', step.id).startDate).toBe(derived);
+    expect(outcome.report).toContain("Report.xlsx / Sheet1 / row 2: Gate A Start Date '2026-01-10' of Project 'P-1' not applied: the step stays open with a Forecasted Completion Date (its completion date was not written), so its Start Date is that date minus its Lead Time.");
+    // Closed by the same file, the step takes the date: nothing is said.
+    const closed = run([row('P-1', 'One', 'A-1', 'Bracket', '', '', '', '', { 'Gate A Created Date': '2026-01-12', 'GateA Completion Date': '2026-02-20' })], { replace: true });
+    expect(f.get('activity', step.id)).toMatchObject({ startDate: '2026-01-12', completedOn: '2026-02-20' });
+    expect(closed.report).not.toContain('not applied');
+  });
+
   it('R-IMP-17 writes the volume as the demand of the part for the year of the import, of provenance WATS (C-IMP-08)', () => {
     const outcome = run([FULL()]);
     const demand = all('partDemand').filter((rec) => rec.part === one('part', 'number', 'A-9').id);

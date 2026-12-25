@@ -8,6 +8,7 @@ import { canMerge } from '../../../application/referentials/merge';
 import { pasteProfile } from '../../../application/referentials/paste';
 import type { App } from '../../shell/app-model';
 import { referentialDialogs } from './state';
+import { nounOf } from '../../../domain/records';
 
 export const REFERENTIAL_COMMANDS = ['referentials.usage', 'referentials.merge', 'referentials.paste', 'referentials.transfer', 'referentials.restore', 'referentials.check'] as const;
 
@@ -53,7 +54,7 @@ export function referentialCommands(app: App): Command[] {
         const entity = entityOf(ctx);
         const def = entity ? app.ws.store.entityDef(entity) : undefined;
         if (!entity || !def) return;
-        const noun = (def.labelPlural ?? def.label).toLowerCase();
+        const noun = nounOf(def.labelPlural ?? def.label);
         const sure = await app.notifier.confirm(app.t('referentials.restore.confirm', { count: deliveredRows(app.ws, entity).length, noun }), { title: app.t('referentials.restore') });
         if (!sure) return;
         const done = restoreDelivered(app.ws, entity, { label: app.t('referentials.restore.gesture', { noun: def.labelPlural ?? def.label }) });

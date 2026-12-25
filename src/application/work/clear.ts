@@ -5,6 +5,7 @@
 // sub-items of a deleted item go with it, unasked. One question, one gesture.
 import type { Rec, Result } from '../../domain/model/records';
 import { isDeleted } from '../../domain/data/deleted';
+import { nounOf } from '../../domain/records';
 import { isBlank } from '../../domain/util/text';
 import { workRefusal } from '../../domain/work/messages';
 import { itemLabel, type WorkContext } from '../../domain/work/model';
@@ -40,7 +41,7 @@ export function planClear(services: WorkServices, cells: readonly ClearedCell[])
     if (isSub(rec, cell.entity)) { if (!plan.subItems.includes(rec)) plan.subItems.push(rec); continue; }
     if (cell.entity !== item.entity || plan.items.includes(rec)) continue;
     const milestone = requiringMilestone(ctx, rec);
-    if (milestone) plan.failures.push({ label: itemLabel(ctx, rec), reason: workRefusal('WORK_REQUIRED_BY_MILESTONE', { item: nounOf(ctx), milestone: String(milestone[ctx.options.milestones!.fields.name] ?? '') }).message });
+    if (milestone) plan.failures.push({ label: itemLabel(ctx, rec), reason: workRefusal('WORK_REQUIRED_BY_MILESTONE', { item: itemNoun(ctx), milestone: String(milestone[ctx.options.milestones!.fields.name] ?? '') }).message });
     else plan.items.push(rec);
   }
   // The sub-items of a deleted item go with it, unasked.
@@ -48,8 +49,8 @@ export function planClear(services: WorkServices, cells: readonly ClearedCell[])
   if (sub) plan.subItems = plan.subItems.filter((rec) => !going.has(String(rec[sub.fields.parent] ?? '')));
   plan.cleared = plan.cleared.filter((cell) => !going.has(cell.id));
   const parts = [
-    plan.items.length > 0 ? plural(plan.items.length, nounOf(ctx), `${nounOf(ctx)}s`) : '',
-    plan.subItems.length > 0 ? plural(plan.subItems.length, subNoun(ctx), `${subNoun(ctx)}s`) : '',
+    plan.items.length > 0 ? plural(plan.items.length, itemNoun(ctx), itemNoun(ctx, true)) : '',
+    plan.subItems.length > 0 ? plural(plan.subItems.length, subNoun(ctx), subNoun(ctx, true)) : '',
   ].filter((part) => part !== '');
   if (parts.length > 0) {
     plan.question = `Pressing Delete removes ${parts.join(' and ')} (Restore Deleted brings them back)${plan.cleared.length > 0 ? `, and empties ${plural(plan.cleared.length, 'cell', 'cells')}` : ''}. Continue?`;
@@ -57,8 +58,13 @@ export function planClear(services: WorkServices, cells: readonly ClearedCell[])
   return plan;
 }
 
-const nounOf = (ctx: WorkContext): string => (ctx.reader.entityDef(ctx.options.item.entity)?.label ?? 'item').toLowerCase();
-const subNoun = (ctx: WorkContext): string => (ctx.options.subItems ? ctx.reader.entityDef(ctx.options.subItems.entity)?.label ?? 'sub-item' : 'sub-item').toLowerCase();
+/** The entity read as a common noun, in the singular or in the plural of its definition ("activity", "activities", "PN Levels"). */
+function nounFor(ctx: WorkContext, entity: string | undefined, fallback: string, many: boolean): string {
+  const def = entity === undefined ? undefined : ctx.reader.entityDef(entity);
+  return nounOf((many ? def?.labelPlural : def?.label) ?? (many ? `${fallback}s` : fallback));
+}
+const itemNoun = (ctx: WorkContext, many = false): string => nounFor(ctx, ctx.options.item.entity, 'item', many);
+const subNoun = (ctx: WorkContext, many = false): string => nounFor(ctx, ctx.options.subItems?.entity, 'sub-item', many);
 
 export interface ClearOutcome { deleted: number; cleared: number; failures: ClearPlan['failures'] }
 

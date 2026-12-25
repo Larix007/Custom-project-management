@@ -262,3 +262,22 @@ export function storedStart(open: boolean, stored: unknown, end: unknown, lead: 
   if (!start) return undefined;
   return dateOf(stored) === start ? undefined : start;
 }
+
+/**
+ * R-SCH-31: an import "closes" a step when the file brings a completion date that differs from
+ * the one stored (a step reopened with the same date is not closed again; no date, nothing).
+ */
+export function importClosesStep(completedStored: unknown, completedFile: unknown): boolean {
+  if (isBlank(completedFile)) return false;
+  return !sameDate(completedStored, completedFile);
+}
+
+/**
+ * R-SCH-31: a start an import brings is stored on a closed item, on one the import closes now, or
+ * on an open one without end that keeps the start it holds (setting (a): `createsEnds` false).
+ * On an open item with an end the start is derived: the import writes nothing, never a lead time nor an end.
+ */
+export function importStoresStart(open: boolean, closesNow: boolean, end: unknown, settings: Pick<ConversionSettings, 'createsEnds'> = { createsEnds: false }): boolean {
+  if (!open || closesNow) return true;
+  return isBlank(end) ? !settings.createsEnds : false;
+}

@@ -131,7 +131,11 @@ const steps: GuideStep[] = [
     help: LEVEL_TYPES_HELP,
     required: ['Project', 'Part(s)'],
     list: { entity: 'transition', columns: ['projectNumber', 'partNumber', 'substantiationType', 'status'], empty: 'No project yet: click < Back twice to add one at Projects.', noun: 'PN Level', nounPlural: 'PN Levels' },
-    actions: [{ id: 'add', label: 'Add', command: 'guide.lines', writes: true, note: 'Adds the parts that are in no project yet to a project.' }],
+    actions: [
+      { id: 'add', label: 'Add', command: 'guide.lines', writes: true, note: 'Adds the parts that are in no project yet to a project.' },
+      // F-SCH-40: the Substantiation Type of the PN Levels selected, in one gesture.
+      { id: 'setType', label: 'Set type...', command: 'work.subset', writes: true, selectFirst: 'Select one or several PN Levels in the list first, then Set type...' },
+    ],
     done: some('levels'), next: [{ to: 'suppliers' }], back: [{ to: 'parts' }],
   },
   {

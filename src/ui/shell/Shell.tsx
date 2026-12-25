@@ -66,9 +66,9 @@ export function Shell(): JSX.Element {
       if (event.defaultPrevented || event.isComposing) return;
       const id = app.registry.commandForKey(event, app.ctx());
       if (!id) return;
-      // Under a dialog only the palette key works; in a text box, text keys stay text keys.
+      // Under a dialog only the palette key and the keys that say so (the help) work; in a text box, text keys stay text keys.
       const modal = document.querySelector('.scrim') !== null;
-      if (modal && id !== 'shell.palette') return;
+      if (modal && id !== 'shell.palette' && app.registry.get(id)?.overDialog !== true) return;
       if (isTyping(event.target) && !(event.ctrlKey || event.metaKey || event.altKey) && !/^F\d{1,2}$/.test(event.key)) return;
       const typing = isTyping(event.target);
       if (typing && id.startsWith('record.')) return;

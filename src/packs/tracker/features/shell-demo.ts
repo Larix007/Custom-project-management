@@ -122,4 +122,6 @@ export const trackerDemo: DemoDef = {
     coordinator('demo-assignment-2', FUEL[0], 'demo-employee-2', 'E1002'),
     ...transitions, ...activities,
   ],
+  // F-APP-04, V-223: the baseline of the projects is taken from the forecast as a draft, left to approve.
+  steps: ['budget.versions.draft'],
 };

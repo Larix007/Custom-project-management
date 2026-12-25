@@ -73,7 +73,8 @@ describe('matrix rows', () => {
     expect(statusWithStep('ACTIVE', '')).toBe('ACTIVE');
     expect(statusWithStep('', 'Dev')).toBe('Dev');
     expect(extraCount(0)).toBeNull();
-    expect(extraCount(1)).toBe(0);
+    // R-SMX-30 (Smx_Model.FixedValue, FK_OCS: "If count > 0 Then FixedValue = count"): one current supplier, an empty cell.
+    expect(extraCount(1)).toBeNull();
     expect(extraCount(3)).toBe(2);
     expect(flatText('a\r\n\n b ')).toBe('a | b');
     expect(flatText('x'.repeat(300))).toHaveLength(255);

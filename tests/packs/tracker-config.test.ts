@@ -96,7 +96,8 @@ describe('the delivered catalogue (F-CFG-22, C-CFG-11, C-CFG-12, C-CFG-13, C-CFG
     const { ws } = await trackerFixture();
     const made = createRecord(ws.store, 'stage', { name: 'Ramp-up', color: '#112233' });
     expect(made.ok && made.value.id).toBe('S07');
-    const next = createRecord(ws.store, 'stage', { name: 'Closure' });
+    // R-CFG-27 (Dom_Rules.StageProblem): a stage always has its colour.
+    const next = createRecord(ws.store, 'stage', { name: 'Closure', color: '#445566' });
     expect(next.ok && next.value.id).toBe('S08');
     expect(entity('stage').idSpec).toEqual({ kind: 'sequence', prefix: 'S', pad: 2, floor: 7 });
   });

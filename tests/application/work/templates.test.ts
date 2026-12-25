@@ -33,7 +33,7 @@ beforeEach(async () => {
   });
 });
 
-describe('applying a template (R-SCH-70, R-SCH-132, R-SCH-133)', () => {
+describe('applying a template (F-SCH-38, R-SCH-70, R-SCH-132, R-SCH-133)', () => {
   it('R-SCH-132, R-SCH-133 creates what is missing on the project and on each open line, with the checklist, lead time and own predecessors of the elements', () => {
     const [a, b, c] = f.partTypes;
     const result = applyTemplate(f.services, { projectId: f.project.id });

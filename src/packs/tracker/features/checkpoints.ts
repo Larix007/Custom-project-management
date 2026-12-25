@@ -29,6 +29,12 @@ export const checkpointsFeature: CheckpointOptions = {
 
 /** The Milestones sheet (C-PLN-53) and the Agenda (C-PLN-63), as views of a project that can also show every project. */
 export const checkpointViews: ViewDef[] = [
-  { id: 'agenda', label: 'Agenda', kind: 'agenda', scope: 'project', entity: 'activity', order: 30, options: { menu: ['budget.open'] } },
-  { id: 'milestones', label: 'Milestones', kind: 'checkpoints', scope: 'project', entity: 'milestone', order: 31, options: { menu: ['budget.open'] } },
+  // F-PLN-57 (Agd_Menu), F-PLN-47 (Gat_Menu): what the menu of a line adds from the other subsystems - Open Budget,
+  // the documents of the workspace ("Check Milestone Template..." is an entry of the view itself).
+  // F-SCH-07 (Sch_ActivityGesture "Tasks"): Tasks... opens the checklist of the activity of the line.
+  { id: 'agenda', label: 'Agenda', kind: 'agenda', scope: 'project', entity: 'activity', order: 30, options: { menu: ['window.tasks', 'budget.open', 'menu.Doc_References'] } },
+  {
+    id: 'milestones', label: 'Milestones', kind: 'checkpoints', scope: 'project', entity: 'milestone', order: 31,
+    options: { menu: ['budget.open', 'menu.Doc_References'] },
+  },
 ];

@@ -5,6 +5,7 @@
 // its reason said; the others are done.
 import type { Writer } from '../ports/store';
 import type { Rec, Refusal, Result } from '../../domain/model/records';
+import type { Reader } from '../../domain/model/reading';
 import type { StoreRule } from '../../domain/model/rules';
 import { isDeleted } from '../../domain/data/deleted';
 import { parseNumber } from '../../domain/util/numbers';
@@ -386,20 +387,60 @@ export function changeTypeLevel(services: WorkServices, input: LevelChangeInput)
   });
 }
 
-/** R-SCH-59: a deleted item does not come back on a level its type no longer has. */
+/**
+ * The conversion inside a transaction already open (a data update, F-CFG-41): the level of the type is
+ * saved and its items converted project by project, as `changeTypeLevel` does for the choice "convert".
+ * No item deleted by an earlier conversion is brought back: the update runs once.
+ */
+export function convertLevelIn(services: WorkServices, w: Writer, typeId: string, newLevel: string): Result<LevelChangeReport> {
+  const before = levelImpact(services, typeId, newLevel);
+  if (!before.ok) return before;
+  const impact = before.value;
+  const reading = contextOf(services, w)!;
+  const levelField = reading.options.types!.fields.level;
+  if (levelField && impact.levelChanges) w.update(reading.options.types!.entity, impact.typeId, { [levelField]: impact.to.key });
+  const past = levelPastHook(services.store);
+  const report: LevelChangeReport = { converted: 0, created: 0, deleted: 0, kept: 0, lines: [], refused: [], log: '' };
+  for (const project of impact.projects) {
+    if (project.refusal) { report.refused.push(project.plan); continue; }
+    const ctx = contextOf(services, w)!;
+    if (impact.merge) mergeProject(ctx, w, impact, project, report, past); else splitProject(ctx, w, impact, project, report, past);
+  }
+  report.log = `Type '${impact.typeName}' moved from ${impact.from.label} to ${impact.to.label}: ${report.converted} item(s) converted, ${report.created} created${report.refused.length > 0 ? `, ${report.refused.length} project(s) left as they are` : ''}.`;
+  return { ok: true, value: report };
+}
+
+/** R-SCH-59: the level a deleted item would come back on that its type no longer has; undefined when it is at its place, or kept there (R-SCH-58). */
+function leftLevel(services: WorkServices, ctx: WorkContext, rec: Rec): { label: string; level: LevelDef } | undefined {
+  if (!ctx.options.types || !ctx.options.item.fields.type) return undefined;
+  const type = ctx.reader.table(ctx.options.types.entity).get(clean(rec[ctx.options.item.fields.type]));
+  const line = lineOfItem(ctx, rec);
+  const level = typeLevel(ctx, type);
+  if (!type || !line || !level || level.key === line.level.key) return undefined;
+  // R-SCH-58: one a change of level kept closed with its past comes back where it was.
+  if (levelPastHook(services.store)?.isKept(ctx, rec)) return undefined;
+  return { label: `${lineLabel(ctx, line)} - ${typeName(ctx, type)}`, level };
+}
+
+/**
+ * R-SCH-59: a deleted item does not come back on a level its type no longer has: asked for itself it
+ * is refused; deleted with its project or its line, it stays deleted (with its sub-items) when they come back.
+ */
 export function levelRestoreRule(services: WorkServices): StoreRule {
+  const reading = (reader: Reader, entity: string): WorkContext | undefined => {
+    const ctx = contextOf(services, reader);
+    return ctx && entity === ctx.options.item.entity ? ctx : undefined;
+  };
   return {
     name: 'work.levelRestore',
     onRestore(restore) {
-      const ctx = contextOf(services, restore.reader);
-      if (!ctx || restore.entity !== ctx.options.item.entity || !ctx.options.types || !ctx.options.item.fields.type) return;
-      const type = ctx.reader.table(ctx.options.types.entity).get(clean(restore.rec[ctx.options.item.fields.type]));
-      const line = lineOfItem(ctx, restore.rec);
-      const level = typeLevel(ctx, type);
-      if (!type || !line || !level || level.key === line.level.key) return;
-      // Coming back with its line (a project or a lower line restored): the restoration is not refused for it.
-      if ((restore.restoring.get(line.level.entity) ?? []).some((rec) => rec.id === line.id)) return;
-      return workRefusal('WORK_LEVEL_RESTORE', { label: `${lineLabel(ctx, line)} - ${typeName(ctx, type)}`, level: level.label, variant: level.key });
+      const ctx = reading(restore.reader, restore.entity);
+      const left = ctx ? leftLevel(services, ctx, restore.rec) : undefined;
+      return left ? workRefusal('WORK_LEVEL_RESTORE', { label: left.label, level: left.level.label, variant: left.level.key }) : undefined;
+    },
+    staysDeleted(restore) {
+      const ctx = reading(restore.reader, restore.entity);
+      return ctx ? leftLevel(services, ctx, restore.rec)?.label : undefined;
     },
   };
 }

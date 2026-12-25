@@ -1,6 +1,7 @@
 // The French wording of what a calculation and the baselines say, by code
 // (domain/planning/messages.ts holds the English one). Typed by code: a new
 // message does not compile without its translation.
+import type { AnchorDateCode } from '../../domain/planning/anchor-date';
 import type { PlanCode } from '../../domain/planning/messages';
 
 export const PLAN_FR: Record<PlanCode, string> = {
@@ -102,6 +103,7 @@ export const PLAN_FR: Record<PlanCode, string> = {
   RV_NONE_OPEN_START: "Aucune révision n'est ouverte pour ce projet.\n\nOuvrir une révision reprend la prévision du jour dans un nouveau brouillon.",
   RV_ALREADY_APPROVED: 'La version affichée est déjà approuvée. Ouvrez une révision pour la changer.',
   RV_APPROVER: 'Indiquez qui approuve cette révision.',
+  RV_UNKNOWN_APPROVER: 'Inconnu',
   RV_APPROVED_LOCKED: 'La référence v{version} est approuvée et ne peut pas être modifiée. Ouvrez une révision pour la changer.',
   RV_CHOSEN: 'Une version de référence choisie est affichée, en lecture seule.\nRetirez ce choix pour travailler sur la version active.',
   RV_START_FIRST: "Ce projet n'a pas encore de référence. Sa première version, le brouillon v{next}, part de la prévision du jour (chaque activité et chaque ajustement copiés mois par mois, le non daté compris) ou vide (ses montants saisis dans le budget). Appliquer la révision l'approuve.",
@@ -109,4 +111,20 @@ export const PLAN_FR: Record<PlanCode, string> = {
   RV_NOTHING_NONE: "Ce projet n'a pas encore de référence.\nOuvrir une révision créera sa première version.",
   RV_NOTHING_ONE: "Ce projet n'a qu'une version de référence (v{version}) : il n'y a rien à comparer.\nOuvrir une révision créera la version suivante.",
   RV_DISCARD_Q: "Abandonner la révision ouverte, le brouillon v{version} ? Ses {lines} ligne(s) sont supprimées ; la version en vigueur n'est pas touchée.",
+};
+
+/** R-SCH-108: the sentences of "Set a start date" (`plan.anchorDate.<CODE>`). */
+export const ANCHOR_DATE_FR: Record<AnchorDateCode, string> = {
+  NO_DATE: "Choisissez la date de l'élément d'ancrage.",
+  PROJECT_GONE: "Le projet n'existe plus.",
+  TYPE_GONE: "Le type « {type} » n'existe plus.",
+  NO_START: "{project} n'a aucun élément « {type} » ouvert, ni étape terminée datée, d'où partir.",
+  COMPLETED_KEPT: '« {type} » de {project} est terminé le {date} : cette date est conservée. Calculez à partir d\'elle, ou choisissez un élément ouvert.',
+  QUESTION: "{count} date(s) de fin seront écrites dans {project} : l'ancre et {calculated} calculée(s).",
+  QUESTION_COMPLETED: '{count} date(s) de fin seront écrites dans {project}, calculées à partir de « {type} » terminé le {date}.',
+  HEADING: 'Ancre : {type} le {date} ({count} élément(s) de {project})',
+  HEADING_COMPLETED: 'Départ : {type} de {project}, terminé le {date} (conservé).',
+  ANCHOR_LINE: '{label} : {old} -> {date}',
+  NO_OLD_DATE: '(aucune)',
+  DONE: '{count} date(s) de fin écrite(s) dans {project}.',
 };

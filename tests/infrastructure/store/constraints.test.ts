@@ -232,7 +232,7 @@ describe('removal policy', () => {
     h.task(project, 'A', { type });
     h.task(project, 'B', { type });
     expect(refusalOf(h.store, (w) => w.remove('taskType', type))).toMatchObject({
-      code: 'REFERENCED', message: 'This task type is still used by 2 task record(s): it cannot be removed.',
+      code: 'REFERENCED', message: 'This task type is still used by 2 task records: it cannot be removed.',
     });
     expect(h.store.table('taskType').get(type)).toBeDefined();
     // Removing the users in the same gesture frees it.

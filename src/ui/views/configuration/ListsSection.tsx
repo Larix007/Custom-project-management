@@ -5,6 +5,7 @@
 // Every change is one use case of the list service: one gesture, undoable.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { isCustomList } from '../../../domain/config/effective-pack';
 import { BASE_ROLES } from '../../../domain/model/schema';
 import { Button, IconButton } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
@@ -27,10 +28,31 @@ export function ListsSection({ item, onItem }: { item?: string; onItem(id: strin
   useDataVersion();
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState('');
+  const [listName, setListName] = useState('');
+  const [listProblem, setListProblem] = useState('');
   const defs = ws.config.pack().lists;
   const def = defs.find((list) => list.id === item) ?? defs[0];
   const readOnly = ws.store.readOnly();
-  if (!def) return <EmptyState title={t('config.noLists')} icon="list" />;
+  // CONFIGURATION-GAPS: a value list is created here, not only in the file of the configuration.
+  const createList = (): void => {
+    const added = ws.config.addCustomList(listName);
+    if (!added.ok) return setListProblem(app.say(added.refusal));
+    setListName('');
+    setListProblem('');
+    onItem(added.value.id);
+  };
+  const newList = (
+    <form class="config__add" onSubmit={(event) => { event.preventDefault(); createList(); }}>
+      <input
+        type="text" class="input" value={listName} maxLength={60} placeholder={t('config.newList')} aria-label={t('config.newList')}
+        aria-invalid={listProblem ? 'true' : undefined} disabled={readOnly.on} data-testid="list-create-name"
+        onInput={(event) => setListName(event.currentTarget.value)}
+      />
+      <Button type="submit" icon="plus" disabled={readOnly.on || listName.trim().length === 0} data-testid="list-create">{t('config.addList')}</Button>
+      {listProblem ? <p class="field__error" role="alert">{listProblem}</p> : null}
+    </form>
+  );
+  if (!def) return <div data-testid="config-lists"><EmptyState title={t('config.noLists')} icon="list" />{newList}</div>;
   const locked = readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : def.locked ? t('config.listLocked') : undefined;
   const values = ws.lists.values(def.id);
   const done = (result: { ok: boolean; refusal?: { code: string; message: string; params?: Record<string, unknown> } }): boolean => {
@@ -59,6 +81,16 @@ export function ListsSection({ item, onItem }: { item?: string; onItem(id: strin
           onChange={(next) => next && onItem(next)} searchable
         />
         <p class="muted">{t('config.listRule')}</p>
+        {isCustomList(def) ? (
+          <p class="muted" data-testid="list-custom">
+            {t('config.customList')}{' '}
+            <Button
+              size="sm" icon="trash" disabled={readOnly.on} data-testid="list-remove"
+              onClick={() => { const removed = ws.config.removeCustomList(def.id); if (done(removed)) onItem(defs[0]?.id ?? ''); }}
+            >{t('config.removeList')}</Button>
+          </p>
+        ) : null}
+        {newList}
       </div>
       <table class="table" data-testid="list-values" data-list={def.id}>
         <thead>

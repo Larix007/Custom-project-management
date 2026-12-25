@@ -9,14 +9,14 @@
 // reason. The same rules as the form and an import: applyPlan writes.
 import { amountText, futureRefusal, isAmountChange, splitRefusal, type TypedAmount } from '../../domain/budget/actuals';
 import { budgetRefusal } from '../../domain/budget/messages';
-import { monthLabel } from '../../domain/budget/periods';
+import { closedThrough } from '../../domain/budget/periods';
 import { analyseTyped, skipGroups, skipReport, type TypedCell } from '../../domain/budget/pivot-cells';
 import { hidesWrite } from '../../domain/budget/pivot-items';
-import { isMonthKey, type MonthKey } from '../../domain/util/dates';
+import type { MonthKey } from '../../domain/util/dates';
 import { formatCents } from '../../domain/util/money';
 import { clean } from '../../domain/util/text';
 import { refusalText } from '../i18n/i18n';
-import { budgetContext, periodContext, type BudgetServices } from './context';
+import { budgetContext, monthText, periodContext, type BudgetServices } from './context';
 import { applyPlan, type EntryStep } from './entries';
 import { coveredLine, ordersCovering, type Coverage } from './orders';
 import { cellAmount, cellName, lockText, pivotCell, type PivotModel, type PivotRow } from './pivot-model';
@@ -137,7 +137,7 @@ export function planCellEdits(services: BudgetServices, model: PivotModel, input
     if (refused.length > 0) {
       // R-BUD-45 (Dom_ForecastEdit.RefusalText): all or nothing; each row and reason once, eight at most.
       const lines = refused.slice(0, MAX_LISTED).map((group) => i18n.t('budget.pivot.forecast.refused.line', {
-        row: group.row, month: monthLabel(group.month), reason: group.reason, more: group.count > 1 ? i18n.t('budget.pivot.forecast.refused.more', { count: group.count - 1 }) : '',
+        row: group.row, month: monthText(services, group.month), reason: group.reason, more: group.count > 1 ? i18n.t('budget.pivot.forecast.refused.more', { count: group.count - 1 }) : '',
       }));
       if (refused.length > MAX_LISTED) lines.push(i18n.t('budget.pivot.forecast.refused.others', { count: refused.length - MAX_LISTED }));
       return { kind: 'refused', message: i18n.t('budget.pivot.forecast.refused', { count: refused.reduce((sum, group) => sum + group.count, 0), reasons: lines.join('\n') }) };
@@ -236,10 +236,11 @@ export const gestureLabel = (services: BudgetServices, view: string, count: numb
 export function reasonPrompt(services: BudgetServices, months: readonly MonthKey[], changes: readonly { old: TypedAmount; next: TypedAmount }[]): string {
   const { i18n } = services;
   const ctx = budgetContext(services);
-  const period = ctx ? periodContext(services, ctx) : { stored: null };
+  // R-BUD-25 (Bud_Corrections: Dom_BudgetPeriod.ClosedPartText): the closed month in force, not the stored one alone.
+  const inForce = ctx?.options.periods ? ((period) => closedThrough(period.stored, period.current, period.rules))(periodContext(services, ctx)) : null;
   const text = (amount: TypedAmount): string => amountText(amount, i18n.t('budget.entry.none'));
-  const names = months.map((month) => monthLabel(month)).join(', ');
-  const closed = isMonthKey(period.stored) ? ` (${i18n.t('budget.closedThrough', { month: monthLabel(period.stored) })})` : '';
+  const names = months.map((month) => monthText(services, month)).join(', ');
+  const closed = inForce ? ` (${i18n.t('budget.closedThrough', { month: monthText(services, inForce) })})` : '';
   const one = changes.length === 1;
   return i18n.t(one ? 'budget.correction.prompt.one' : 'budget.correction.prompt.many', {
     month: names, months: names, closed, count: changes.length, old: one ? text(changes[0]!.old) : '', next: one ? text(changes[0]!.next) : '', new: one ? text(changes[0]!.next) : '',

@@ -8,7 +8,8 @@ import { sameValue } from '../../domain/data/values';
 import type { Rec, Refusal } from '../../domain/model/records';
 import type { AfterWriteContext, Derivation, StoreRule, WriteContext } from '../../domain/model/rules';
 import { isBlank } from '../../domain/util/text';
-import { derivedStart, hasTextLead, parseLeadTime } from '../../domain/work/dates';
+import type { IsoDate } from '../../domain/util/dates';
+import { derivedStart, hasTextLead, leadKeepingStart, parseLeadTime } from '../../domain/work/dates';
 import { checkNewItem, initialValues, missingTitles, seedTitles } from '../../domain/work/items';
 import { workRefusal } from '../../domain/work/messages';
 import { defaultLeadOf, statusContext, subItemsOf, typeOfItem, type WorkContext } from '../../domain/work/model';
@@ -50,8 +51,8 @@ function itemOnWrite(services: WorkServices, ctx: WorkContext, write: WriteConte
   const fields = options.item.fields;
   const { before, after, set } = write;
   if (!before) {
-    for (const [field, value] of Object.entries(initialValues(ctx, after))) set(field, value);
-    const refusal = checkNewItem(ctx, after);
+    for (const [field, value] of Object.entries(initialValues(ctx, after, write.gesture.asStored === true))) set(field, value);
+    const refusal = checkNewItem(ctx, after, write.gesture.asStored === true);
     if (refusal) return refusal;
   }
   if (isRecursive(options) && (!before || !sameValue(before[options.subItems!.fields.parent], after[options.subItems!.fields.parent]) || isBlank(after[options.subItems!.fields.title]))) {
@@ -194,4 +195,19 @@ export function shownStart(ctx: WorkContext, item: Rec): unknown {
   if (!fields.start) return null;
   if (!fields.leadTime || isClosed(statusContext(ctx), item[fields.status]) || isDeleted(item)) return item[fields.start] ?? null;
   return derivedStart(item[fields.end], item[fields.leadTime], typeOfItem(ctx, item)?.[ctx.options.types?.fields.defaultLeadTime ?? '']) ?? item[fields.start] ?? null;
+}
+
+/**
+ * R-SCH-26: what an end date TYPED by the user writes on an item (a cell of a schedule, the date
+ * picker, a mass update without lead time; never a date that was calculated): the end, and the
+ * lead time that keeps the start the item showed. A closed or deleted item keeps its lead time:
+ * its start is its own, not a base of the planning (Sch_Activities.ApplyForecastDate, keepStart).
+ */
+export function typedEnd(ctx: WorkContext, item: Rec, end: IsoDate): Record<string, unknown> {
+  const fields = ctx.options.item.fields;
+  const patch: Record<string, unknown> = { [fields.end]: end };
+  if (!fields.leadTime || !fields.start || isDeleted(item) || isClosed(statusContext(ctx), item[fields.status])) return patch;
+  const lead = leadKeepingStart(shownStart(ctx, item), end, item[fields.leadTime], defaultLeadOf(ctx, item));
+  if (lead !== undefined) patch[fields.leadTime] = lead;
+  return patch;
 }

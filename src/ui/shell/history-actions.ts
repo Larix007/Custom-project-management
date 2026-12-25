@@ -4,7 +4,7 @@
 import type { ChangeSet, GestureInfo, UndoResult } from '../../domain/model/records';
 import { boundedLines } from '../kit/notify-rules';
 import type { App } from './app-model';
-import { exactTime, noteToAdopt, toastsWrite } from './history-model';
+import { exactTime, noteToAdopt, systemEntriesTaken, toastsWrite } from './history-model';
 
 const BLOCKERS_SHOWN = 6;
 
@@ -12,6 +12,13 @@ function gestureLines(app: App, gestures: readonly GestureInfo[]): string {
   const lines = gestures.map((gesture) => `• ${gesture.label}${gesture.at ? ` (${[gesture.by, exactTime(gesture.at)].filter(Boolean).join(', ')})` : ''}`);
   return boundedLines(lines, BLOCKERS_SHOWN, (count) => app.t('history.andMore', { count })).join('\n');
 }
+
+/**
+ * The line "done - Undo" of a write, and the line that follows an undo or a redo, share one place: the
+ * next one replaces it. Answering the questions of a guide or typing cells one after the other never
+ * stacks notes, and no "Undo" stays on screen for a gesture that is no longer the last.
+ */
+export const WRITE_NOTES = 'write';
 
 /** Says how a step of the history ended: one line when it worked, the reason when it was refused. */
 function told(app: App, result: UndoResult, direction: 'undo' | 'redo', back?: () => void): boolean {
@@ -24,8 +31,21 @@ function told(app: App, result: UndoResult, direction: 'undo' | 'redo', back?: (
   if (count === 0) return true;
   const text = count > 1 ? t(direction === 'undo' ? 'history.undoneMany' : 'history.redoneMany', { count })
     : t(direction === 'undo' ? 'undo.done' : 'redo.done', { label: result.gesture.label });
-  notifier.note(text, back ? { action: { label: t(direction === 'undo' ? 'shell.redo' : 'shell.undo'), run: back } } : {});
+  notifier.note(text, { group: WRITE_NOTES, ...(back ? { action: { label: t(direction === 'undo' ? 'shell.redo' : 'shell.undo'), run: back } } : {}) });
   return true;
+}
+
+/**
+ * HISTORY-PANEL-UNDOES-SEED-WITHOUT-WARNING: before the panel undoes what the application wrote itself (the
+ * delivered data), it says so, names the entries and counts their records; nothing is undone without a yes.
+ */
+async function systemAgreed(app: App, id: string, range: 'only' | 'downTo' | 'above'): Promise<boolean> {
+  const system = systemEntriesTaken(app.ws.store.undoStack(), id, range);
+  if (system.length === 0) return true;
+  const records = system.reduce((sum, gesture) => sum + (gesture.records ?? 0), 0);
+  return app.notifier.confirm(app.t('history.systemUndo', { list: gestureLines(app, system), count: records }), {
+    title: app.t('history.systemTitle'), destructive: true, yes: app.t('history.systemYes'), no: app.t('kit.cancel'),
+  });
 }
 
 /**
@@ -35,6 +55,7 @@ function told(app: App, result: UndoResult, direction: 'undo' | 'redo', back?: (
 async function stepOnly(app: App, id: string, direction: 'undo' | 'redo'): Promise<boolean> {
   const { t, notifier, ws } = app;
   const step = (cascade: boolean): UndoResult => (direction === 'undo' ? ws.store.undoOnly(id, { cascade }) : ws.store.redoOnly(id, { cascade }));
+  if (direction === 'undo' && !(await systemAgreed(app, id, 'only'))) return false;
   let result = step(false);
   const blocked = direction === 'undo' ? 'UNDO_BLOCKED' : 'REDO_BLOCKED';
   if (!result.ok && result.refusal.code === blocked && result.blockers && result.blockers.length > 0) {
@@ -60,7 +81,8 @@ export function redoEntry(app: App, id: string): Promise<boolean> {
 }
 
 /** "Annuler jusqu'ici" (the entry included) and "Revenir à ce point" (the entry kept): one step, all or nothing. */
-export function undoUpTo(app: App, id: string, inclusive: boolean): boolean {
+export async function undoUpTo(app: App, id: string, inclusive: boolean): Promise<boolean> {
+  if (!(await systemAgreed(app, id, inclusive ? 'downTo' : 'above'))) return false;
   return told(app, app.ws.store.undoTo(id, { inclusive }), 'undo');
 }
 
@@ -82,7 +104,7 @@ export function followWrites(app: App): () => void {
       if (!ws.store.undoStack().some((gesture) => gesture.id === id)) return;
       const adopt = noteToAdopt(notifier.notes(), before);
       if (adopt === 'none') return;
-      notifier.note(adopt ? adopt.text : change.gesture.label, { level: adopt?.level, action });
+      notifier.note(adopt ? adopt.text : change.gesture.label, { level: adopt?.level, action, group: WRITE_NOTES });
     }, 0);
   });
 }

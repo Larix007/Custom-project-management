@@ -93,6 +93,34 @@ describe('Import Tracker v1 (Set_Import)', () => {
     expect(ws.store.restoreCandidates().map((candidate) => [candidate.entity, candidate.id, candidate.deletedBy])).toEqual([['transition', 'x-2', 'Bob']]);
   });
 
+  it('F-DAT-26 R-IMP-94 R-DAT-61 R-DAT-48: the activities of a v1 file name their type by its code or by its name; their Forecasted Cost starts at the estimate and a Start Date typed is kept through the Lead Time (FillInitialCosts, TranslateV1StartDates)', async () => {
+    const ws = await open();
+    const type = ws.store.table('activityType').all().find((rec) => rec.level !== 'PROJECT' && typeof rec.defaultLeadTime === 'number')!;
+    const content: WorkbookContent = {
+      ...CONTENT,
+      tables: [...CONTENT.tables, {
+        name: 'tb_activities',
+        headers: ['Activity ID', 'Project Number', 'Part Number', 'Activity Type', 'Status', 'Estimated Cost', 'Start Date', 'Forecasted Completion Date', 'Lead Time'],
+        rows: [
+          ['act-1', 'P100', '0332417130', type.id, 'IN_PROGRESS', 1200, '2026-03-01T00:00:00', '2026-03-11T00:00:00', ''],
+          ['act-2', 'P100', '', String(type.name).toUpperCase(), 'COMPLETED', '', '2026-01-05T00:00:00', '2026-02-01T00:00:00', ''],
+        ],
+      }],
+    };
+    const planned = planWorkbook(ws, content, 'v1.xlsm', ids());
+    expect(planned.ok ? '' : planned.refusal.message).toBe('');
+    if (!planned.ok) return;
+    const rows = planned.value.tables.find((table) => table.def.key === 'activity')!.rows.map((row) => row.rec);
+    // R-DAT-61: the code first, the name next, spaces and case aside.
+    expect(rows.map((rec) => rec.type)).toEqual([type.id, type.id]);
+    // The open activity keeps its Start Date: its Lead Time becomes end - start; the closed one is left as it is.
+    expect(rows.map((rec) => rec.leadTime ?? null)).toEqual([10, null]);
+    expect(rows[0]!.forecastedTotalCost).toBe(rows[0]!.estimatedCost);
+    const report = workbookReport(ws, planned.value);
+    expect(report).toContain('1 row(s) of tb_activities written under an older version: Lead Time set to the days between Start Date and Forecasted Completion Date, so that each keeps its Start Date.');
+    expect(report).toContain('row(s) of tb_activities written under an older version: Forecasted Total Cost taken from Estimated Cost.');
+  });
+
   it('R-IMP-93: a v1 file that still carries the activity groups is imported as it is, with a warning said once', async () => {
     const ws = await open();
     const old: WorkbookContent = { ...CONTENT, tables: [

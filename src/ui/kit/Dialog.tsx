@@ -40,8 +40,13 @@ export function Dialog({ title, level, onClose, children, footer, wide, testId, 
     const pop = pushLayer(() => closeRef.current(), { modal: true, front, element: () => box.current });
     const mine = pop.rank;
     setDepth(pop.depth);
-    const first = (): HTMLElement | null | undefined =>
-      box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector<HTMLElement>(FOCUSABLE);
+    // The default button is the one marked, or the button around the mark (a caption marked inside its button);
+    // a default that cannot take the focus (disabled) leaves it to the first control of the dialog.
+    const first = (): HTMLElement | null | undefined => {
+      const marked = box.current?.querySelector<HTMLElement>('[data-autofocus]')?.closest<HTMLElement>(FOCUSABLE);
+      const usable = marked && !(marked as HTMLButtonElement).disabled && box.current?.contains(marked) ? marked : null;
+      return usable ?? box.current?.querySelector<HTMLElement>(`:is(${FOCUSABLE}):not(:disabled)`);
+    };
     // Drawn under a question that waits: the focus stays with the question.
     if (pop.isFront()) first()?.focus();
     // The focus never stays behind the dialog in front: it comes back in, unless it went to a list the dialog opened.

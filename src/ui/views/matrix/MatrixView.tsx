@@ -4,9 +4,9 @@
 // changes (R-SMX-15, R-SMX-16: nothing is ever stale). Every gesture of the
 // grid - typing, paste, fill, Delete - is one use case and one history entry.
 import type { JSX } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { setFamilyColor, setSheetDefaults, setStageColor, setTypeStage } from '../../../application/matrix/catalogue';
-import { applyMatrixClear, planMatrixClear } from '../../../application/matrix/clear';
+import { applyMatrixClear, keepRecords, planMatrixClear, type MatrixClearPlan } from '../../../application/matrix/clear';
 import { initialMatrixState, matrixContext, type MatrixContext } from '../../../application/matrix/context';
 import { applyEntries, lineValues, type MatrixTarget } from '../../../application/matrix/edits';
 import { massSelection, type MassPick } from '../../../application/matrix/mass';
@@ -34,7 +34,8 @@ import { BatchDialog } from './BatchDialog';
 import { fixedId, matrixColumns, matrixWords, subId, TOTAL_ID, typeId } from './columns';
 import { ColumnChooser, NotesDialog, ValuePrompt, type PromptProps } from './dialogs';
 import { MassUpdateDialog } from './MassUpdateDialog';
-import { cellFacts, cellMenu, cellScope, headerMenu, MX, nounsOf, packMenu } from './menus';
+import { cellFacts, cellMenu, cellScope, headerMenu, MX, nounsOf, packMenu, withLine } from './menus';
+import { scheduleShow } from './show';
 
 type Open =
   | { kind: 'chooser' } | { kind: 'notes' } | { kind: 'prompt'; props: Omit<PromptProps, 'onClose'> }
@@ -97,6 +98,22 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
   };
   useLayoutEffect(publish, [model, built]);
   useLayoutEffect(() => () => { if (app.ui.get().selection?.entity === work.options.item.entity) app.ui.set({ selection: null }); }, []);
+  // F-PLN-56: an item another view asked to show: its cell is selected; a row filtered out or a column hidden is said.
+  const [shown, setShown] = useState(scheduleShow.get());
+  useEffect(() => scheduleShow.subscribe(() => setShown(scheduleShow.get())), []);
+  const wanted = shown && shown.sheet === sheet.id && (state.scope === 'all' || shown.projectId === projectId) ? shown : null;
+  const wantedCell = useMemo(() => {
+    if (!wanted) return null;
+    const own = wanted.subTitle !== undefined && model.subItems ? subId(wanted.typeId, wanted.subTitle) : undefined;
+    const columnId = own && built.columns.some((column) => column.id === own) ? own : typeId(wanted.typeId);
+    const missing = (what: 'row' | 'column'): void => {
+      const key = what === 'column' ? 'matrix.show.columnHidden' : model.rows.some((row) => row.id === wanted.rowId) ? 'matrix.show.rowHidden' : 'matrix.show.notShown';
+      void notifier.inform(t(key, { sheet: label }), { level: 'warning' });
+    };
+    return { rowId: wanted.rowId, columnId, token: wanted.token, onMissing: missing };
+  }, [wanted?.token, built]);
+  // Answered once: coming back to this view later selects nothing by itself.
+  useEffect(() => { if (wanted && scheduleShow.get()?.token === wanted.token) scheduleShow.set(null); }, [wanted?.token]);
   const stageName = (id: string): string => model.stages.find((stage) => stage.id === id)?.name ?? id;
   const say = (result: { ok: boolean; refusal?: { code: string; message: string; params?: Record<string, unknown> } }): string | undefined =>
     (result.ok || !result.refusal ? undefined : app.say(result.refusal));
@@ -106,17 +123,29 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
   const edit = (batch: EditBatch<MatrixRow>): EditAnswer => {
     const cells = batch.edits.map((cell) => ({ cell, target: built.targetOf(cell.columnId, cell.rowId) })).filter((entry) => entry.target !== undefined);
     const gesture = { label: cells.length === 1 ? t('matrix.gesture.change', { view: label }) : t('matrix.gesture.changes', { count: cells.length, view: label }) };
-    if (batch.kind === 'clear' || batch.kind === 'cut') {
-      // R-SMX-63..67: Delete is decided by what each cell showed; removing records is asked once.
-      const plan = planMatrixClear(model, cells.map((entry) => entry.target!), true);
-      const run = (): EditAnswer => {
-        const done = applyMatrixClear(model, plan, { label: t('matrix.gesture.delete', { view: label }) }, words);
+    // R-SMX-63..67: Delete is decided by what each cell showed; removing records is asked once. A cell (or a block)
+    // emptied by typing is the same gesture as Delete when it aims at a record (Smx_Delete.TryHandleClear).
+    const cleared = batch.kind === 'clear' || batch.kind === 'cut' || cells.every((entry) => String(entry.cell.value ?? '').trim() === '');
+    const plan = cleared ? planMatrixClear(model, cells.map((entry) => entry.target!), true) : undefined;
+    if (plan && (batch.kind === 'clear' || batch.kind === 'cut' || plan.plan.question !== '' || plan.plan.failures.length > 0)) {
+      const run = (chosen: MatrixClearPlan): EditAnswer => {
+        const done = applyMatrixClear(model, chosen, { label: t('matrix.gesture.delete', { view: label }) }, words);
         if (done.failures.length > 0) void notifier.report(t('matrix.menu.delete'), [t('matrix.delete.failures'), ...done.failures.map((failure) => `${failure.label}: ${failure.reason}`)].join('\n'));
         else if (done.deleted > 0) notifier.note(t('matrix.delete.done', { deleted: done.deleted, cleared: done.cleared }), { action: undo });
         return { refusals: done.refusals.map((refused) => ({ rowId: refused.target.rowId, columnId: columnOf(refused.target), reason: app.say(refused.refusal) })) };
       };
-      if (plan.plan.question === '') return run();
-      void notifier.confirm(plan.plan.question, { title: t('matrix.menu.delete'), destructive: true, yes: t('matrix.menu.delete'), no: t('kit.cancel') }).then((yes) => (yes ? void run() : undefined));
+      if (plan.plan.question === '') return run(plan);
+      const others = plan.plan.cleared.length + plan.blanks.length;
+      if (others === 0) {
+        void notifier.confirm(plan.plan.question, { title: t('matrix.menu.delete'), destructive: true, yes: t('matrix.menu.delete'), no: t('kit.cancel') }).then((yes) => (yes ? void run(plan) : undefined));
+        return;
+      }
+      // R-SMX-66: the selection also holds cells to empty: delete AND empty, empty only (the records stay), or nothing.
+      const mixed = t('matrix.delete.mixed', { cells: others, records: plan.plan.items.length + plan.plan.subItems.length });
+      void notifier.ask(mixed, { title: t('matrix.menu.delete'), destructive: true, yes: t('matrix.delete.mixed.all'), no: t('matrix.delete.mixed.keep'), cancel: true, default: 'cancel' }).then((answer) => {
+        if (answer === 'yes') run(plan);
+        else if (answer === 'no') run(keepRecords(plan));
+      });
       return;
     }
     const report = applyEntries(ctx, cells.map((entry) => ({ target: entry.target!, value: entry.cell.value })), { mode: model.mode.key, words, monthFirst: app.formats().monthFirst, gesture });
@@ -288,6 +317,7 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
           viewState={gridViews.state} onViewStateChange={gridViews.onChange}
           onEdit={edit} format={built.format} today={model.today}
           onApi={(next) => { if (next) api.current = next; }}
+          activeCell={wantedCell}
           onSelectionChange={(_ids, active) => { if (active) activeRow.current = active; }}
           // F-PLN-01, F-PLN-04: the item of the active cell is what "From Selected Date" starts from (toolbar, palette, shortcuts).
           onActiveCellChange={(rowId, columnId) => { activeCell.current = rowId && columnId ? { rowId, columnId } : null; publish(); }}
@@ -298,13 +328,13 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
           menuItems={(target) => {
             const cell = target.columnId && target.rowIds[0] ? built.targetOf(target.columnId, target.rowIds[0]) : undefined;
             // R-SMX-86: the gestures of the cell, what the pack adds from the other features (judged on the item of the cell), then the grid's.
-            const added = packMenu(app, model, cellScope(model, cell, target.rowIds[0] ?? null));
+            const added = packMenu(app, model, withLine(model, cellScope(model, cell, target.rowIds[0] ?? null), target.rowIds[0] ?? null), cell);
             return [...cellMenu(app, model, cell, readOnly.on), ...(added.length > 0 ? [{ kind: 'separator' as const }, ...added] : []), { kind: 'separator' }, ...app.menu([...GRID_MENU_IDS])];
           }}
           onMenuRun={(id, target) => {
             const rowId = target.rowIds[0] ?? '';
             const cell = target.columnId ? built.targetOf(target.columnId, rowId) : undefined;
-            if (!id.startsWith(MX)) return void app.run(id, options.menu.includes(id) ? cellScope(model, cell, rowId) : undefined);
+            if (!id.startsWith(MX)) return void app.run(id, options.menu.includes(id) ? withLine(model, cellScope(model, cell, rowId), rowId) : undefined);
             const action = id.slice(MX.length);
             if (action === 'massUpdate') massUpdate();
             else if (action === 'delete') api.current?.run('clear');

@@ -31,6 +31,8 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.cell.openSubItem': 'Edit Task…',
   'matrix.cell.addSubItem': 'Add Task…',
   'matrix.cell.openLine': 'Edit {line}…',
+  // R-SCH-78 (Sch_Context.RefusedOnTaskCell): an activity gesture asked on a task cell.
+  'matrix.reason.subCell': 'The selected activity cell could not be resolved.',
   'matrix.reason.selectRow': "Select a cell on the project's row first, then right-click the header again.",
   'matrix.reason.rowHasItem': 'This project already has this activity: double-click its cell to open it.',
   'matrix.reason.rowLacksItem': 'Select a cell on a row that holds this activity first, then right-click the header again.',
@@ -60,7 +62,7 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.mass.n.closedSubItem_one': '{count} closed task',
   'matrix.mass.n.closedSubItem_other': '{count} closed tasks',
   'matrix.mass.parents': 'Activities reopened by their tasks: {count}',
-  'matrix.mass.tooLong': '{label}: {field} would exceed 32767 characters (the limit of a cell): left as is',
+  'matrix.mass.tooLong': '{label}: {field} would exceed {max} characters (the limit of a cell): left as is',
   'matrix.mass.more': '... and {count} more',
   'matrix.mass.result': '{records} updated ({writes} values written).',
   'matrix.mass.resultCreated': '{records} updated ({writes} values written, {created} activities created).',
@@ -89,6 +91,24 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.batch.invalidDate': '{field} is not a valid date.',
   'matrix.batch.onAll': 'already on all the PN Levels',
   'matrix.batch.review': 'Review',
+  // R-SCH-126, R-SCH-128, R-SMX-94 (Dom_Batch, Sch_Batch.DefaultsProblem): the Forecasted Cost in common and the rows edited in Review.
+  'matrix.batch.amount.several': 'Several currencies ({codes}): enter the cost per row in Review.',
+  'matrix.batch.amount.cleared': 'The Forecasted Cost was cleared: the PN Levels are in several currencies ({codes}). Enter the cost per row in Review.',
+  'matrix.batch.edit': 'Edit...',
+  'matrix.batch.leadTime': 'Lead Time',
+  'matrix.batch.edited.one': '1 activity edited in Review keeps its values; the values here apply to the others.',
+  'matrix.batch.edited.many': '{count} activities edited in Review keep their values; the values here apply to the others.',
+  'matrix.batch.refused.one': '1 activity is refused: fix it with Edit... or remove it, then Create.',
+  'matrix.batch.refused.many': '{count} activities are refused: fix them with Edit... or remove them, then Create.',
+  'refusal.MX_BATCH_NEGATIVE': 'Forecasted Cost cannot be negative.',
+  'refusal.MX_BATCH_CURRENCIES': 'The selected parts belong to projects in {codes}: a Forecasted Cost cannot be in all of them. Leave it blank, or add the activities of each currency separately.',
+  // F-PLN-56 (Smx_ShowActivity): Show in Schedule, its warnings word for word ("Refresh the agenda" has no object: the views follow the data).
+  'matrix.show': 'Show in Schedule',
+  'matrix.show.select': 'Select an activity first.',
+  'matrix.show.absent': 'This activity no longer exists.',
+  'matrix.show.notShown': 'This activity is not shown on the {sheet}.',
+  'matrix.show.rowHidden': 'The row of this activity is hidden by the filter of the {sheet}: show all rows, then try again.',
+  'matrix.show.columnHidden': 'The column of this activity is hidden on the {sheet} (Columns... or a hidden column).',
   // R-SMX-51: where a column that is not typed in the Schedule is edited.
   'refusal.MX_READ_ONLY_COLUMN': READ_ONLY,
   'refusal.MX_READ_ONLY_COLUMN.project': `${READ_ONLY} Edit it in the project's form (Home tab, Data, Projects).`,
@@ -102,11 +122,23 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   // R-SMX-55.
   'refusal.MX_NO_ROLE_RECORD': 'This PN Level has no such supplier yet, so {column} cannot be typed: nothing was changed.\nChoose the supplier first (right-click > Suppliers...).',
   // R-SMX-52, R-SMX-54.
+  // F-SCH-32 (Sch_Sourcing.ChangeRoleLine).
+  'refusal.MX_ROLE_NEEDS_PICK': 'This PN Level has no {role} supplier: choose the supplier first (type its number or name, or right-click > Suppliers...). Nothing was changed.',
   'refusal.MX_ROLE_NOT_EMPTIED': '{column} cannot be emptied in the Schedule: remove the supplier in Suppliers... (right-click > Suppliers...).',
   'refusal.MX_PICK_UNKNOWN': "{column}: no supplier is named '{value}' (Setup > Suppliers lists them; a name typed here chooses another supplier, it never renames one).",
   'refusal.MX_PICK_UNKNOWN.ASNO': "{column}: supplier '{value}' does not exist (Setup > Suppliers lists them).",
   'refusal.MX_PICK_UNKNOWN.FSNO': "{column}: supplier '{value}' does not exist (Setup > Suppliers lists them).",
   'refusal.MX_PICK_AMBIGUOUS': "'{value}' is the name of several suppliers ({matches}): type the supplier number instead.",
+  // R-SMX-52 (Smx_Fields.BlankProblem), R-SMX-54 (Smx_Fields.ProjectProblem), R-SMX-64 (Smx_Delete.PastedBlankRefusal).
+  'refusal.MX_BLANK_REQUIRED': '{column} cannot be empty (accepted: {accepted}). Nothing was changed.',
+  'refusal.MX_NAMES_UNKNOWN': "{column}: no project has the number '{value}'. Nothing was changed.",
+  'refusal.MX_BLANK_ON_STATE': 'A blank pasted on a cell showing a state (Completed, Cancelled) changes nothing. To delete the {record}, select that cell alone and press Delete.',
+  // R-SMX-66 (Smx_Delete.MixedMessage): the three answers of a Delete over dates, other cells and states.
+  'matrix.delete.mixed': 'The selection mixes {cells} cell(s) to empty and {records} activity(ies) or task(s) showing a state.\n\n'
+    + '  Yes    -- delete the {records} activity(ies) or task(s) AND clear the {cells} cell(s)\n  No     -- clear the {cells} cell(s) only, nothing deleted\n'
+    + '  Cancel -- change nothing\n\nNothing is erased: Setup > Restore Deleted... brings each of them back.',
+  'matrix.delete.mixed.all': 'Yes',
+  'matrix.delete.mixed.keep': 'No',
   // R-SMX-56.
   'refusal.MX_CONFLICT': 'The same record {record} receives several values for {column} in one gesture ({values}): it keeps its value. Nothing was changed.',
   // R-SMX-44.
@@ -125,6 +157,7 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   // R-SMX-50, R-SMX-45.
   'refusal.MX_SUB_NO_ITEM': "This PN Level has no '{type}' activity, so its task '{title}' cannot be created: nothing was changed.\nCreate the activity first, then type the entry again.",
   'refusal.MX_SUB_CLOSED': 'The task shown in this cell is closed: nothing was changed.',
+  'refusal.MX_SUB_DEADLINE_INVALID': 'This cell shows the deadline of a task: enter a date using yyyy-mm-dd or dd-mm-yyyy, or an activity status. Nothing was changed.',
   'refusal.MX_TOTAL': "The Total Forecasted Cost is the sum of the row's activities: type the amounts of the activities. Nothing was changed.",
   'refusal.MX_AMOUNT_APART': 'In the Forecasted Cost view, type the amounts apart from the other columns: nothing was changed.',
   'refusal.MX_AMOUNT_DATE': 'A date is not an amount. Nothing was changed.',

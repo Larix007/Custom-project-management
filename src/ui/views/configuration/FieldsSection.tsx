@@ -11,6 +11,7 @@ import { Dialog } from '../../kit/Dialog';
 import { Toggle } from '../../kit/Segmented';
 import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
+import { nounOf } from '../../../domain/records';
 
 interface Draft {
   key?: string;
@@ -171,7 +172,7 @@ export function FieldsSection({ item, onItem }: { item?: string; onItem(id: stri
             </>
           )}
         >
-          <p data-testid="field-impact">{t('config.removeImpact', { count: usage.records, total: usage.total, entity: def.labelPlural.toLowerCase() })}</p>
+          <p data-testid="field-impact">{t('config.removeImpact', { count: usage.records, total: usage.total, entity: nounOf(def.labelPlural) })}</p>
           {usage.deleted > 0 ? <p class="muted">{t('config.removeImpactBin', { count: usage.deleted })}</p> : null}
           {usage.records > 0 ? <Toggle checked={purge} label={t('config.purge')} onChange={setPurge} /> : null}
           <p class="muted">{purge ? t('config.purgeText') : t('config.keepText')}</p>

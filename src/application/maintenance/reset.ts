@@ -3,9 +3,10 @@
 // name work data forgotten. Here it is ONE gesture of the history, undone in
 // one step, and the caller takes a restore point first: the Tracker emptied a
 // copy and left the working file on disk (R-APP-48 to R-APP-52).
-import { SETTING_ENTITY } from '../../domain/model/kernel';
+import { LIST_VALUE_ENTITY, SETTING_ENTITY } from '../../domain/model/kernel';
 import { ok, type GestureInfo, type Result } from '../../domain/model/records';
 import { relationsOf } from '../../domain/maintenance/integrity';
+import { normalizeCode } from '../../domain/util/text';
 import { resetPlan, type ResetOptions, type ResetPlan } from '../../domain/maintenance/reset';
 import { runPackUpdates, type UpdateHandler } from '../config/updates';
 import { cleanKey, seedKey } from './rebuild';
@@ -20,6 +21,8 @@ export interface ResetReport {
   forgotten: number;
   /** Reference rows written back from the delivered values. */
   restored: number;
+  /** Stored values of the value lists removed: each list reads its delivered values again (R-APP-51). */
+  listValues: number;
 }
 
 /** Children before parents: a table is emptied after those that cite it. */
@@ -62,7 +65,7 @@ export function previewReset(ctx: Pick<ResetContext, 'services' | 'restore' | 'o
 export function resetWorkspace(ctx: ResetContext): Result<ResetReport> {
   const { store, config, settings } = ctx.services;
   const plan = previewReset(ctx);
-  const report: ResetReport = { plan, erased: 0, forgotten: 0, restored: 0 };
+  const report: ResetReport = { plan, erased: 0, forgotten: 0, restored: 0, listValues: 0 };
   const forgotten = new Set(plan.forgotten.map((key) => key.toLowerCase()));
   const pack = config.delivered();
   let failure: Result<ResetReport> | null = null;
@@ -84,6 +87,17 @@ export function resetWorkspace(ctx: ResetContext): Result<ResetReport> {
         }
       }
       if (!ctx.restore) return;
+      // R-APP-51 (Set_Rules.REFERENCE_TABLES: tb_value_lists is emptied with the reference lists, then "written when
+      // first opened"): what the team stored for a delivered list goes - values added, deactivated, renamed labels,
+      // their order - and the list reads its delivered values again. A list the pack does not deliver is left alone.
+      if (w.entityDef(LIST_VALUE_ENTITY)) {
+        const lists = new Set(pack.lists.map((list) => normalizeCode(list.id)));
+        for (const row of w.table(LIST_VALUE_ENTITY).all({ includeDeleted: true })) {
+          if (!lists.has(normalizeCode(String((row as unknown as { list?: unknown }).list ?? '')))) continue;
+          w.remove(LIST_VALUE_ENTITY, row.id, { purge: true });
+          report.listValues += 1;
+        }
+      }
       // What the team added goes, children first; a delivered row goes back to its delivered values and keeps its id.
       const delivered = new Map<string, Map<string, Record<string, unknown>>>();
       const keyOf = (entity: string, row: Record<string, unknown>): string | null => {

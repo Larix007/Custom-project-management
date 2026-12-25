@@ -199,3 +199,27 @@ export function settingChoices(def: Pick<SettingDef, 'options'> | undefined): Se
     typeof item === 'object' && item !== null && typeof (item as SettingChoice).value === 'string' && typeof (item as SettingChoice).label === 'string');
   return choices.length > 0 ? choices : undefined;
 }
+
+/** A setting that holds SEVERAL of its choices in one text keeps them joined by this (`options.separator`: "ROOT|ITEM"). */
+export function settingSeparator(def: Pick<SettingDef, 'options'> | undefined): string | undefined {
+  const separator = def?.options?.separator;
+  return typeof separator === 'string' && separator !== '' && settingChoices(def) ? separator : undefined;
+}
+
+/** The choices a stored value of such a setting names, in the order it holds them. */
+export function settingParts(def: Pick<SettingDef, 'options'> | undefined, value: unknown): string[] {
+  const separator = settingSeparator(def);
+  const parts = Array.isArray(value) ? value.map(String) : typeof value === 'string' && separator ? value.split(separator) : value === null || value === undefined || value === '' ? [] : [String(value)];
+  return parts.map((part) => part.trim()).filter((part) => part !== '');
+}
+
+/**
+ * PREFERENCES-RAW-CODES-NOT-VALIDATED: true when the value is one of the choices of the setting, or, for a setting
+ * that takes several, when each of its parts is one. A setting without choices accepts everything its kind does.
+ */
+export function fitsChoices(def: Pick<SettingDef, 'options'> | undefined, value: unknown): boolean {
+  const choices = settingChoices(def);
+  if (!choices) return true;
+  if (settingSeparator(def) === undefined) return choices.some((choice) => choice.value === value);
+  return settingParts(def, value).every((part) => choices.some((choice) => choice.value === part));
+}

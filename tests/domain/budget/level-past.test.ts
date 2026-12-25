@@ -11,7 +11,8 @@ import { equalParts } from '../../../src/domain/work/levelchange';
 import type { StatusContext } from '../../../src/domain/work/status';
 
 const FIRST = '2027-03-01';
-const WORDS = { head: 'Change of level (V-299)' };
+// The words of the Tracker: its note head and the nouns of its labels (an activity, Activity Types).
+const WORDS = { head: 'Change of level (V-299)', item: 'activity', items: 'activities', types: 'Activity Types' };
 const MAX_COMMENTS = 30000;
 const ROLES: Record<string, string[]> = { COMPLETED: ['closed', 'done'], COMPLETE: ['closed', 'done'], CANCELLED: ['closed', 'cancelled'], CANCELED: ['closed', 'cancelled'] };
 const status = { list: 'STATUS', lists: { hasRole: (_list: string, value: unknown, role: string) => (ROLES[String(value ?? '').trim().toUpperCase()] ?? []).includes(role) } } as unknown as StatusContext;
@@ -78,7 +79,7 @@ describe('the cut of an item at the current month (Dom_LevelPast)', () => {
     expect(textLeadBlocks('2027-12-31', 'after Gate B', 180, FIRST)).toBe(false);
     expect(textLeadBlocks('2027-06-30', 180, null, FIRST)).toBe(false);
     expect(textLeadBlocks(null, 'after Gate B', 180, FIRST)).toBe(false);
-    expect(textLeadRefusal('PN Level P1', ' after Gate B ', FIRST).startsWith(
+    expect(textLeadRefusal('PN Level P1', ' after Gate B ', FIRST, WORDS).startsWith(
       'the activity of this type on PN Level P1 has a lead time that is a text (after Gate B): its window cannot be cut at 2027-03')).toBe(true);
   });
 
@@ -117,10 +118,13 @@ describe('the cut of an item at the current month (Dom_LevelPast)', () => {
     expect(pastText(2, true, { actual: 0, baseline: 0, past: 0 }, places).startsWith('2 of them keep(s) the past, closed on the PN Level')).toBe(true);
     expect(fateText(2, 1)).toBe('2 deleted the same day, 1 closed with the past');
     expect(fateText(0, 1)).toBe('1 closed with the past');
-    expect(baselineSentence()).toBe('The baseline is not changed: take a baseline revision to bring the new activities in.');
+    expect(baselineSentence(WORDS)).toBe('The baseline is not changed: take a baseline revision to bring the new activities in.');
+    // The engine itself names no concept of a workspace: without its words, an "item".
+    expect(baselineSentence()).toBe('The baseline is not changed: take a baseline revision to bring the new items in.');
+    expect(targetRefusal('Line 1', false, 40000, FIRST).startsWith('the item of this type on Line 1 already has a forecast of 400.00')).toBe(true);
     // An item already there that cannot take a part says why.
-    expect(targetRefusal('PN Level P1', false, 40000, FIRST).startsWith('the activity of this type on PN Level P1 already has a forecast of 400.00 in the months before 2027-03')).toBe(true);
-    expect(targetRefusal('PN Level P2', true, 0, FIRST)).toContain('kept Cancelled');
+    expect(targetRefusal('PN Level P1', false, 40000, FIRST, WORDS).startsWith('the activity of this type on PN Level P1 already has a forecast of 400.00 in the months before 2027-03')).toBe(true);
+    expect(targetRefusal('PN Level P2', true, 0, FIRST, WORDS)).toContain('kept Cancelled');
   });
 
   it('R-SCH-57 a new item whose window is all past takes the end of the source, then starts at the current month (LaterEnd)', () => {

@@ -3,7 +3,7 @@
 // brings back the element and everything that was deleted with it.
 import type { JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { pickerLabel, restoreChoices, restoredWith, recordTitle, type RestoreChoice } from '../../../domain/records';
+import { deletedLabel, restoreChoices, restoredWith, type RestoreChoice } from '../../../domain/records';
 import { restoreDeleted } from '../../../application/records/actions';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
@@ -17,8 +17,8 @@ export function RestoreDeleted(): JSX.Element {
   const readOnly = ws.store.readOnly();
   const choices = useMemo(
     () => restoreChoices(ws.store.restoreCandidates(), (entity) => ws.store.entityDef(entity), (def, candidate) => {
-      // R-APP-53: named as the lists of choices name it ("P1 - Name" where the pack says so).
-      const title = def ? pickerLabel(ws.store, def, candidate.rec) : candidate.id;
+      // R-APP-53, R-DAT-39: named as the pack names a deleted record ("PN Level P1 / 123"), else as the lists of choices name it ("P1 - Name").
+      const title = def ? deletedLabel(ws.store, def, candidate.rec) : candidate.id;
       const by = candidate.deletedBy.length > 0 ? t('restore.by', { user: candidate.deletedBy }) : '';
       return t('restore.label', { entity: def?.label ?? candidate.entity, title, day: candidate.deletedOn.slice(0, 10), by }).trim();
     }),
@@ -33,10 +33,15 @@ export function RestoreDeleted(): JSX.Element {
       void notifier.inform(report.refusal ? app.say(report.refusal) : t('restore.refused'), { level: 'warning' });
       return;
     }
-    const title = `${def?.label ?? candidate.entity} ${def ? recordTitle(def, candidate.rec) : candidate.id}`;
+    // R-APP-56: the sentence names what came back as the list named it, never by a technical identifier.
+    const title = `${def?.label ?? candidate.entity} ${def ? deletedLabel(ws.store, def, candidate.rec) : candidate.id}`;
     notifier.note(t('restore.done', { label: title, count: restoredWith(report.restored) }), {
       action: { label: t('shell.undo'), run: () => void app.run('core.undo') },
     });
+    // R-SCH-59: what was deleted with it and is no longer at its place stays deleted, and is named.
+    if (report.stayed && report.stayed.length > 0) {
+      void notifier.inform(t('restore.stayed', { count: report.stayed.length, labels: report.stayed.map((stay) => stay.label).join(', ') }), { level: 'warning' });
+    }
   };
 
   const columns: GridColumn<RestoreChoice>[] = [

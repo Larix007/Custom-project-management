@@ -13,6 +13,7 @@ import { deviceIdentity, type Booted } from '../../application/workspace/session
 import { createI18n, refusalText } from '../../application/i18n/i18n';
 import type { GestureInfo, Refusal } from '../../domain/model/records';
 import { settingsWordedIn } from '../../domain/config/effective-pack';
+import { SURFACE_PREFIX } from '../../domain/maintenance/surface';
 import type { EntityDef, FieldDef, SettingDef, ViewDef } from '../../domain/model/schema';
 import { containerField, refOptions, refTitle, type DraftProblem, type RefOption } from '../../domain/records';
 import type { DisplayFormats, Translate } from '../kit/context';
@@ -229,8 +230,12 @@ export function createApp(parts: AppParts): App {
       return state.enabled ? state : { enabled: false, reason: lockedReason(id) ?? state.reason };
     },
     menu(ids, extra) {
-      return registry.menu(ids, app.ctx(extra)).map((item) =>
-        (item.kind === 'command' && !item.enabled ? { ...item, reason: lockedReason(item.id) ?? item.reason } : item));
+      return registry.menu(ids, app.ctx(extra)).map((item) => {
+        if (item.kind !== 'command') return item;
+        // A control of the command surface reads by its own name in a menu, not by its place ("Home › Data › Parts": the palette).
+        const label = item.id.startsWith(SURFACE_PREFIX) ? item.label.split(' › ').pop() ?? item.label : item.label;
+        return item.enabled ? { ...item, label } : { ...item, label, reason: lockedReason(item.id) ?? item.reason };
+      });
     },
     async run(id, extra) {
       // A gesture that cannot be undone says so, and waits for a yes, before it runs (architecture § 8 bis A).

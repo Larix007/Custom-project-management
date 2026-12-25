@@ -177,9 +177,9 @@ describe('Tracker pack: tables and columns of schema/tables.yaml', () => {
     });
     expect(field('activity', 'budgetType').emptyMeans).toBe('MANAGED');
     expect(field('activity', 'spreadMode').emptyMeans).toBe('EQUAL');
-    expect(field('project', 'budgetCurrency')).toMatchObject({
-      inherit: [{ setting: 'Tracker_DefaultCurrency' }], emptyMeans: 'USD',
-    });
+    // R-DAT-56 (Dom_Rules.StoredCurrency): stored at the creation of the project; blank, it reads USD and follows no default.
+    expect(field('project', 'budgetCurrency').emptyMeans).toBe('USD');
+    expect(field('project', 'budgetCurrency').inherit).toBeUndefined();
     expect(field('activityType', 'level').emptyMeans).toBe('TRANSITION');
     expect(field('role', 'scope').emptyMeans).toBe('BOTH');
     // The delivered catalogue holds half steps: the Sort Order of a type is not an integer.
