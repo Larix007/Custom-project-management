@@ -1,7 +1,7 @@
 /* The matrix views: a toolbar over the generic grid, and their dialogs. */
 .matrix { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; }
 .matrix__bar { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
-.matrix__bar .matrix__end { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.matrix__bar .matrix__end { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .matrix__info { color: var(--muted); font-size: 12px; flex: none; }
 .matrix__grid { flex: 1 1 auto; min-height: 260px; display: flex; flex-direction: column; }
 .mx-help { color: var(--muted); font-size: 12px; margin: 0 0 8px; }

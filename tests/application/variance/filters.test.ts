@@ -3,8 +3,9 @@
 // StoreAll), tests/Tst_VarianceAlert.bas (TestTexts, TestEventsOfMonth),
 // tests/Tst_EarnedValue.bas (the status month as typed).
 import { beforeEach, describe, expect, it } from 'vitest';
+import { refusalText } from '../../../src/application/i18n/i18n';
 import { varianceContext } from '../../../src/application/variance/context';
-import { commentPreset, eventsOf, monthEvents, monthNote } from '../../../src/application/variance/events';
+import { commentPreset, commentProblem, eventsOf, monthEvents, monthNote } from '../../../src/application/variance/events';
 import { checkFilters, FILTERS_COMMAND, limitsOf, readFilters, saveFilters, typedFilters } from '../../../src/application/variance/filters';
 import { planningOptions } from '../../../src/application/planning/context';
 import { hasVersions } from '../../../src/application/variance/reader';
@@ -124,6 +125,23 @@ describe('the events beside the months (F-VAR-11..13, R-VAR-42)', () => {
     f.insert(preset.entity, { ...preset.values, description: 'Variance of Nov 2026: late tooling invoice' });
     expect(f.entries()).toHaveLength(before);
     expect(monthEvents(ctx(), f.project.id).get('2026-11')?.count).toBe(1);
+  });
+});
+
+describe('the comment of a variance left as it was begun', () => {
+  it('V-134, R-SCH-74, C-VAR-45 EventProblem with a prefill: the first words alone describe nothing, spaces aside; completed or replaced, they do', () => {
+    const { values } = commentPreset(ctx(), f.project.id, '2026-11', 'Nov 2026')!;
+    const problem = (description: string, opening: Record<string, unknown> = values) => {
+      const refusal = commentProblem(ctx(), opening, description, () => 'Nov 2026');
+      return refusal ? refusalText(f.services.i18n, refusal) : '';
+    };
+    expect(problem('Variance of Nov 2026: ')).toBe('Describe the event.');
+    expect(problem('  Variance of Nov 2026:\r\n')).toBe('Describe the event.');
+    expect(problem('Variance of Nov 2026: supplier late')).toBe('');
+    expect(problem('Supplier late')).toBe('');
+    // No prefill: any description, even one typed before the window opened.
+    expect(problem('Variance of Nov 2026:', { ...values, description: '' })).toBe('');
+    expect(problem('Supplier late', { ...values, description: 'Supplier late' })).toBe('');
   });
 });
 

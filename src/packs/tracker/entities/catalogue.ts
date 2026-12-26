@@ -91,9 +91,11 @@ export const milestoneTemplate: EntityDef = {
   label: 'Milestone Template',
   labelPlural: 'Milestone Templates',
   ...table('tb_milestone_templates', '_MilestoneTemplates', 'sequence', 'Template ID', {
-    renamedFrom: 'tb_gate_templates', defaultId: 'DEFAULT',
+    renamedFrom: 'tb_gate_templates', defaultId: 'DEFAULT', area: 'templates',
   }),
   idSpec: { kind: 'sequence', prefix: 'TPL-', pad: 2 },
+  // R-CFG-28 (Ref_Gates.SaveProblems): two templates never carry the same name, case and spaces around aside.
+  uniques: [{ name: 'name', fields: ['name'], scope: 'all', message: "- Two templates are named '{value}'." }],
   titleField: 'name',
   removal: 'hard',
   undo: true,
@@ -134,7 +136,8 @@ export const phaseTemplate: EntityDef = {
   key: 'phaseTemplate',
   label: 'Phase Template',
   labelPlural: 'Phase Templates',
-  ...table('tb_phase_templates', '_PhaseTemplates', 'sequence', 'Template ID'),
+  // F-SCH-38: listed on the Templates page, where one is applied to a project.
+  ...table('tb_phase_templates', '_PhaseTemplates', 'sequence', 'Template ID', { area: 'templates' }),
   idSpec: { kind: 'sequence', prefix: 'PTPL-', pad: 2 },
   // Unique, case included.
   uniques: [{ fields: ['name'], scope: 'all' }],

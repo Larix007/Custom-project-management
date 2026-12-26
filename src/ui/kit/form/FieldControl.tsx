@@ -2,7 +2,7 @@
 import type { JSX } from 'preact';
 import type { FieldDef } from '../../../domain/model/schema';
 import { emptyRefLabel } from '../../../domain/records/refs';
-import type { Choice } from '../choices';
+import type { Choice, NewChoice } from '../choices';
 import { ColorInput, DateInput, MoneyInput, NumberInput, TextInput } from '../inputs';
 import { Toggle } from '../Segmented';
 import { MultiSelect, Select } from '../Select';
@@ -15,6 +15,8 @@ export interface FieldControlProps {
   onEntry(entry: unknown): void;
   /** Choices of a list or reference field. */
   choices?: readonly Choice[];
+  /** Adds to the list a reference field chooses from. */
+  create?: NewChoice;
   invalid: boolean;
   /** The field must be filled, and the form can be changed. */
   required?: boolean;
@@ -24,7 +26,7 @@ export interface FieldControlProps {
   no: string;
 }
 
-export function FieldControl({ id, field, entry, onEntry, choices, invalid, required, describedBy, autoFocus, yes, no }: FieldControlProps): JSX.Element {
+export function FieldControl({ id, field, entry, onEntry, choices, create, invalid, required, describedBy, autoFocus, yes, no }: FieldControlProps): JSX.Element {
   const text = typeof entry === 'string' ? entry : '';
   const common = { id, value: text, onInput: onEntry, invalid, required, describedBy, autoFocus, name: field.key };
   switch (field.kind) {
@@ -35,14 +37,14 @@ export function FieldControl({ id, field, entry, onEntry, choices, invalid, requ
         <Select
           id={id} choices={choices ?? []} value={typeof entry === 'string' && entry.length > 0 ? entry : null} onChange={onEntry}
           invalid={invalid} required={required} label={field.label} describedBy={describedBy} clearable={field.required !== true}
-          placeholder={field.kind === 'ref' ? emptyRefLabel(field) : undefined}
+          placeholder={field.kind === 'ref' ? emptyRefLabel(field) : undefined} create={create}
         />
       );
     case 'multilist': case 'multiref':
       return (
         <MultiSelect
           id={id} choices={choices ?? []} value={Array.isArray(entry) ? (entry as string[]) : []} onChange={onEntry}
-          invalid={invalid} required={required} label={field.label} describedBy={describedBy}
+          invalid={invalid} required={required} label={field.label} describedBy={describedBy} create={create}
         />
       );
     case 'integer': case 'number': case 'percent':

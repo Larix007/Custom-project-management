@@ -104,6 +104,44 @@ describe('pack updates — R-APP-57..61', () => {
     expect(second.logs).toContain('INFO Pack update 1: Activity type BUILD: Lead time was changed, left as it is');
   });
 
+  it('R-IMP-75 (Dom_ESyncList.RenameStep) a delivered text is recognised case and spaces aside; the exact new text is already done', async () => {
+    const first = await open();
+    const store = first.ws.store;
+    const design = store.table('activityType').byKey({ code: 'DESIGN' })!;
+    store.tx({ label: 'edit' }, (w) => w.update('activityType', design.id, { name: ' design  study' }));
+    const rename: PackUpdate = { number: 1, description: 'Name', ops: [{ op: 'fixDelivered', entity: 'activityType', match: { code: 'DESIGN' }, field: 'name', from: ['Design Study'], to: 'Design review' }] };
+    const second = await reopen(first, withUpdates(rename));
+    expect(second.ws.store.table('activityType').byKey({ code: 'DESIGN' })?.name).toBe('Design review');
+    expect(second.ws.updates.kept).toEqual([]);
+    const again = runPackUpdates({ store: second.ws.store, pack: second.ws.config.pack(), settings: second.ws.settings }, { fromZero: true });
+    expect([again.labels, again.kept]).toEqual([[], []]);
+  });
+
+  it('R-IMP-75, R-APP-58 a correction the rules refuse is left out alone: the rest of the update and the next ones go on, the reason is said and logged', async () => {
+    const pack = withUpdates(
+      { number: 1, description: 'Names', ops: [
+        { op: 'fixDelivered', entity: 'activityType', match: { code: 'DESIGN' }, field: 'name', from: ['Design'], to: 'Build' },
+        { op: 'fixDelivered', entity: 'activityType', match: { code: 'BUILD' }, field: 'leadTime', from: [20], to: 25 },
+      ] },
+      { number: 2, description: 'After', ops: [{ op: 'setSettingIfUnset', key: 'company', value: 'ACME' }] },
+    );
+    pack.entities.find((def) => def.key === 'activityType')!.uniques = [{ fields: ['name'], scope: 'all' }];
+    const base = withUpdates();
+    base.entities = pack.entities;
+    const second = await reopen(await open(base), pack);
+    const { updates, store, settings } = second.ws;
+    expect(updates.done).toEqual([1, 2]);
+    expect(store.table('activityType').byKey({ code: 'DESIGN' })?.name).toBe('Design');
+    expect(store.table('activityType').byKey({ code: 'BUILD' })?.leadTime).toBe(25);
+    expect(settings.get('company')).toBe('ACME');
+    expect(updates.refused).toHaveLength(1);
+    expect(updates.refused[0]).toMatch(/^Activity type DESIGN: Name 'Design' not changed to 'Build' \(.*already used/);
+    expect(updates.summary).toContain(updates.refused[0]);
+    expect(second.logs).toContain(`WARN Pack update 1: ${updates.refused[0]}`);
+    // R-APP-60: the lines are kept in the report for the log that opens after the workspace.
+    expect(updates.journal.map((line) => `${line.level} ${line.message}`)).toEqual(second.logs.filter((line) => line.includes('Pack update')));
+  });
+
   it('removes a delivered record only while it is exactly as delivered', async () => {
     const first = await open();
     const store = first.ws.store;

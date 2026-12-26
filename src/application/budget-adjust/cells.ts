@@ -8,7 +8,7 @@ import { isAdjustmentCategory } from '../../domain/budget-adjust/model';
 import { ADJUSTMENT_LEAF, ADJUSTMENTS_LINE, TOTAL_LINE } from '../../domain/budget/options';
 import type { MonthKey } from '../../domain/util/dates';
 import type { CellExtension } from '../budget/extensions';
-import { cellAmount, type PivotModel, type PivotRow } from '../budget/pivot-model';
+import { cellAmount, rowPlace, type PivotModel, type PivotRow } from '../budget/pivot-model';
 import { adjustContext, textKit, type AdjustContext } from './context';
 import { cellRoute, lineFacts, rowHint, saveSubtotal, subtotalQuestion, type SubtotalCell, type SubtotalWindow } from './group';
 import { offTargetMarks, offTargetNoticeOf } from './overview';
@@ -48,10 +48,8 @@ export function subtotalCell(a: AdjustContext, model: PivotModel, row: PivotRow,
   const column = model.columns[index];
   if (!node || !column) return undefined;
   const month: MonthKey | null = column.kind === 'month' && column.start ? column.start : null;
-  const path = model.rows.filter((candidate) => candidate.role !== 'total' && candidate.role !== 'grouped' && candidate.scenario === row.scenario && candidate.path.length <= row.path.length
-    && candidate.path.every((value, position) => row.path[position] === value)).map((candidate) => candidate.label).join(' / ');
   return {
-    project: model.projectId, node, path: row.role === 'rollup' ? path || row.label : row.label, month, filter: filterOfModel(a, model), filtered: model.kept !== null,
+    project: model.projectId, node, path: row.role === 'rollup' ? rowPlace(model, row) : row.label, month, filter: filterOfModel(a, model), filtered: model.kept !== null,
     totalShown: model.rows.some((candidate) => candidate.role === 'total' && candidate.nature === node.nature), shown: month ? cellAmount(model, row, index) : undefined, typed,
   };
 }
@@ -100,7 +98,13 @@ export function adjustExtension(host: AdjustHost): CellExtension {
       if (!a) return [];
       const kit = textKit(services, a, model.projectId);
       // R-BUD-60: a gesture of several cells writes no total (refusesGesture refused it when it changes one): its totals are left as they are.
-      if (inputs.length > 1 || others) return [];
+      // R-BUD-77 (Bmx_Text.PasteReport, V-222): the cells of the computed total are counted in the report, its other cells are written.
+      if (inputs.length > 1 || others) {
+        return inputs.flatMap((input) => {
+          const node = nodeOfRow(a, model, input.row);
+          return node?.role === 'total' && node.nature === 'computed' ? [{ rowId: input.row.id, column: input.index, reason: kit.say('ADJ_ONE_AT_A_TIME'), outcome: 'left' as const }] : [];
+        });
+      }
       const input = inputs[0]!;
       // R-BUD-52: the line of the adjustments of the computed total is typed in its total.
       if (nodeOfRow(a, model, input.row)?.role === 'direct') return [{ rowId: input.row.id, column: input.index, reason: kit.say('ADJ_LINE_TYPED') }];
@@ -108,7 +112,8 @@ export function adjustExtension(host: AdjustHost): CellExtension {
       if (!cell) return [];
       const asked = subtotalQuestion(services, cell);
       if (asked.kind === 'refused') return [{ rowId: input.row.id, column: input.index, reason: asked.message }];
-      if (asked.kind === 'done') { if (asked.note) host.note(asked.note); return []; }
+      const answered = [{ rowId: input.row.id, column: input.index, reason: '', outcome: 'answered' as const }];
+      if (asked.kind === 'done') { if (asked.note) host.note(asked.note); return answered; }
       // A removal that asks nothing is written at once; the rest opens its window.
       const { window: shown } = asked;
       if (shown.removing && !shown.asksReason && !('types' in shown && shown.types.length > 0)) {
@@ -116,7 +121,7 @@ export function adjustExtension(host: AdjustHost): CellExtension {
         return saved.kind === 'refused' ? [{ rowId: input.row.id, column: input.index, reason: saved.message }] : [];
       }
       host.ask(cell, shown);
-      return [];
+      return answered;
     },
     // R-BUD-60: a gesture of several cells that puts another value into a total is refused whole; a block blanked leaves its totals to the rest of the gesture.
     refusesGesture(services, model, inputs, others) {

@@ -187,7 +187,7 @@ try {
   await view(tracker, 'milestones');
   await page.waitForSelector(testId('checkpoints-view'));
   await page.waitForFunction((selector) => document.querySelectorAll(`${selector} tbody tr[data-row-id]`).length === 7, testId('checkpoints-grid'));
-  await expectText(testId('checkpoints-info'), 'Show: All Milestones | Project: P-100 | 7 of 7 Milestone(s)');
+  await expectText(testId('checkpoints-info'), 'Show: All Milestones | Project: P-100 - Alpha | 7 of 7 Milestone(s)');
   await expectText(testId('checkpoints-grid'), 'No Closing Activity');
   await page.click(testId('checkpoints-show-MISSING'));
   await expectText(testId('checkpoints-info'), 'Show: Missing Required');
@@ -218,7 +218,7 @@ try {
   await expectText(testId('guide-table'), 'eSync (proposed)');
   await expectText(testId('guide-preview'), 'What P-100 will receive from eSync');
   await page.click(testId('guide-create'));
-  await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some((area) => area.value.includes('it now follows eSync') && area.value.includes("Phase Template 'eSync' applied to P-100.")));
+  await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some((area) => area.value.includes('it now follows eSync') && area.value.includes("Phase Template 'eSync' applied to project P-100.")));
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelectorAll('textarea').length === 0);
   await expectText(testId('guide-table'), '11 created');

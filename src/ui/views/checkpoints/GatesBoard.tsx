@@ -79,12 +79,13 @@ export function GatesBoard({ projectId }: ViewProps): JSX.Element {
     return (
       <EmptyState icon="list" title={t('gates.board.empty')}>
         {locked || !phases ? null : <Button icon="plus" onClick={() => app.openCreate(phases.entity, { [phases.fields.project]: projectId }, [phases.fields.project])} data-testid="gates-add-phase">{t('gates.board.addPhase')}</Button>}
+        {locked ? null : app.menu(['templates.addSteps'], { project: projectId }).map((item) => (item.kind === 'command' && item.enabled ? <Button key={item.id} icon="templates" onClick={() => void app.run(item.id, { project: projectId })} data-testid={`empty-${item.id}`}>{item.label}</Button> : null))}
         {locked ? null : <Button icon="plus" onClick={() => addGate()}>{t('gates.board.addGate')}</Button>}
       </EmptyState>
     );
   }
   // The commands of the project that belong with its lifecycle (keep it as a template…), when the pack offers them.
-  const actions = app.menu(['templates.saveProject'], { project: projectId });
+  const actions = app.menu(['templates.addSteps', 'templates.saveProject'], { project: projectId });
   return (
     <div class="gates-board" data-testid="gates-board">
       {actions.length > 0 ? (

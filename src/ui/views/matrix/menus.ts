@@ -5,6 +5,7 @@ import type { MenuItem } from '../../../application/commands';
 import type { MatrixTarget } from '../../../application/matrix/edits';
 import type { MatrixModel } from '../../../application/matrix/model';
 import { cellMenuRows, headerMenuRows, type CellFacts, type HeaderFacts, type MenuRow } from '../../../domain/matrix/menus';
+import { sheetMenu } from '../../../domain/matrix/options';
 import { statusContext } from '../../../domain/work/model';
 import { isClosed } from '../../../domain/work/status';
 import type { App } from '../../shell/app-model';
@@ -74,11 +75,12 @@ export function withLine(model: MatrixModel, scope: CellScope, rowId: string | n
 
 /** R-SMX-86: the lines the pack adds to the menu of a cell (`features.matrix.menu`), judged on the item of the cell. */
 export function packMenu(app: App, model: MatrixModel, scope: CellScope, target?: MatrixTarget): MenuItem[] {
-  const judged = app.menu(model.ctx.options.menu, { ...scope });
+  const offered = sheetMenu(model.ctx.options, model.ctx.sheet);
+  const judged = app.menu(offered, { ...scope });
   // R-SCH-78: a sub-item cell is not its item: a gesture of the item that would run on the item's own cell says so here.
   const item = target?.kind === 'sub' ? model.item(target.rowId, target.typeId) : undefined;
   if (!item) return judged;
-  const onItem = app.menu(model.ctx.options.menu, { ...scope, selection: { entity: model.ctx.work.options.item.entity, ids: [item.id] } });
+  const onItem = app.menu(offered, { ...scope, selection: { entity: model.ctx.work.options.item.entity, ids: [item.id] } });
   return judged.map((line, index) => {
     const other = onItem[index];
     return line.kind === 'command' && !line.enabled && other?.kind === 'command' && other.id === line.id && other.enabled ? { ...line, reason: app.t('matrix.reason.subCell') } : line;

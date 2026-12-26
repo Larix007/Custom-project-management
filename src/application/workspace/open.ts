@@ -2,11 +2,12 @@
 // effective schema → seeding → pack updates → persistence (R-APP-02, R-DAT-13).
 // A use case over the ports: the store engine, the clock and the storage are
 // handed in by the composition root.
-import { applyOverrides, storeEntities } from '../../domain/config/effective-pack';
+import { applyOverrides, settingsWordedIn, storeEntities } from '../../domain/config/effective-pack';
 import { DEFAULT_COALESCE_SECONDS, DEFAULT_HISTORY_CHANGES, HISTORY_SETTINGS, META, SETTING_ENTITY } from '../../domain/model/kernel';
 import type { ConfigPack } from '../../domain/model/pack';
 import type { Snapshot, Verdict } from '../../domain/model/records';
 import type { Derivation } from '../../domain/model/rules';
+import type { SettingDef } from '../../domain/model/schema';
 import { compatibility, ENGINE_SCHEMA, MIN_ENGINE_SCHEMA } from '../../domain/workspace/format';
 import { createConfigService } from '../config/config-service';
 import { seedWorkspace, type SeedReport } from '../config/seed';
@@ -15,7 +16,7 @@ import { runPackUpdates, type UpdateHandler, type UpdateReport } from '../config
 import { installBudget } from '../budget/install';
 import { installCheckpoints } from '../checkpoints/install';
 import { installDocuments } from '../documents/rules';
-import { createI18n } from '../i18n/i18n';
+import { createI18n, wordedRefusal, type Dictionary, type Locale } from '../i18n/i18n';
 import { installPlanning } from '../planning/install';
 import { installInUseGuard } from '../records/in-use';
 import { installPlacement } from '../records/placement';
@@ -68,6 +69,8 @@ export interface Workspace extends KernelServices {
   settings: SettingsService;
   lists: ListEditor;
   i18n: I18n;
+  /** The language of the user and the texts of the interface: `i18n` words everything with them from now on. */
+  speak(locale: Locale, texts: Record<Locale, Dictionary>): void;
   /** CURRENT for a workspace just created. */
   verdict: Verdict;
   created: boolean;
@@ -122,8 +125,11 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   const user = options.user ?? (() => '');
   const engine = options.engineSchema ?? ENGINE_SCHEMA;
   const snapshot = await options.adapter.load();
+  // The services name their gestures and word their texts through this one object; the interface tells it the language of the user (`speak`).
+  let texts: I18n | undefined;
   const store = options.createStore({
     entities: storeEntities(applyOverrides(options.pack, snapshot?.overrides ?? {})), clock, user, newUuid: options.newId,
+    word: (refusal) => (texts ? wordedRefusal(texts, refusal) : refusal),
   });
   for (const [name, derive] of options.derivations ?? []) store.registerDerivation(name, derive);
   const notices: string[] = [];
@@ -156,14 +162,19 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
     store.setMeta(META.createdBy, user());
   }
 
-  // The services name their gestures in the language of the pack: the history panel reads them.
-  let texts: I18n | undefined;
   const name: GestureNamer = (key, fallback, params) => (texts?.has(key) ? texts.t(key, params) : fallback);
   const config = createConfigService(store, options.pack, name);
   const i18n = createI18n({ locale: config.pack().locale, labels: () => config.pack().labels });
   texts = i18n;
   const lists = createListService(store, () => config.pack().lists, name, () => config.reference().lists);
-  const settings = createSettingsService(store, () => config.pack().settings, options.userKey ?? user, name, lists);
+  // The settings of the application itself are named in the language spoken; worded again only when it or the pack changes.
+  let worded: { pack: ConfigPack; locale: Locale; settings: readonly SettingDef[] } | undefined;
+  const settingDefs = (): readonly SettingDef[] => {
+    const pack = config.pack();
+    if (worded?.pack !== pack || worded.locale !== i18n.locale) worded = { pack, locale: i18n.locale, settings: settingsWordedIn(pack.settings, pack.locale, i18n.locale) };
+    return worded.settings;
+  };
+  const settings = createSettingsService(store, settingDefs, options.userKey ?? user, name, lists);
   store.addRule(listFieldRule(() => config.pack().lists));
   // The work rules of the pack run in every transaction, whatever writes (form, grid, paste, import).
   installWork({ store, config, settings, lists, clock, user });
@@ -179,7 +190,7 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   followHistorySettings(store, settings);
 
   let seed: SeedReport = { lists: {}, records: {} };
-  let updates: UpdateReport = { done: [], labels: [], warnings: [], kept: [], summary: '' };
+  let updates: UpdateReport = { done: [], labels: [], warnings: [], kept: [], refused: [], journal: [], summary: '' };
   if (readOnly) {
     store.setReadOnly(readOnly);
   } else {
@@ -198,6 +209,11 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   await persistence?.flush();
 
   return {
-    store, config, settings, lists, i18n, clock, user, verdict, created: !snapshot, notices, seed, updates, persistence,
+    store, config, settings, lists, i18n,
+    speak(locale, words) {
+      for (const known of ['en', 'fr'] as const) i18n.register(known, words[known]);
+      i18n.speak(locale);
+    },
+    clock, user, verdict, created: !snapshot, notices, seed, updates, persistence,
   };
 }

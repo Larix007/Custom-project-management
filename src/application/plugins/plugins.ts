@@ -108,6 +108,13 @@ export interface PendingWrite {
  */
 export type WriteQuestion<THost> = (host: THost, entity: string, write: PendingWrite) => string | undefined;
 
+/**
+ * R-CFG-23: a write that needs more than a Yes (the level of a type its items depend on: convert, delete, leave).
+ * The feature saves the record itself, with what the user answers: true once saved, false on Cancel (nothing is
+ * written). `whole`: the save of the form of the record; else a cell typed or pasted. Undefined: the usual save.
+ */
+export type WriteTakeover<THost> = (host: THost, entity: string, write: PendingWrite, whole: boolean) => (() => Promise<boolean>) | undefined;
+
 /** A question to ask before a gesture writes, and the record it is about (absent: a record being created). */
 export interface WriteAsk {
   id?: string;
@@ -136,6 +143,8 @@ export interface SavedReport {
   text: string;
   title?: string;
   level?: 'info' | 'warning';
+  /** An information said in passing (a note), never a message to close. */
+  brief?: boolean;
 }
 
 /** Reads the change a gesture just wrote and returns what must be said of it; undone and redone gestures are not reported. */
@@ -177,6 +186,8 @@ export interface Plugins<P extends Presentation = Presentation> {
   fieldLocks: Registry<FieldLock<P['host']>>;
   /** By feature: what it asks before a record is written, whatever the screen that writes it (form, grid, paste). */
   writeQuestions: Registry<WriteQuestion<P['host']>>;
+  /** By feature: the writes it saves itself once the user answered (form, grid, paste). */
+  writeTakeovers: Registry<WriteTakeover<P['host']>>;
   /** Lists derived from the records of a feature, asked by name by another screen (the setup guide: `list.source`). */
   listSources: Registry<ListSource<P['host']>>;
   /** By name (`features.forms[entity].parts`): what a feature adds to the generated form of a record. */
@@ -206,6 +217,7 @@ export function createPlugins<P extends Presentation = Presentation>(): Plugins<
     saveReports: createRegistry('save report'),
     fieldLocks: createRegistry('field lock'),
     writeQuestions: createRegistry('write question'),
+    writeTakeovers: createRegistry('write takeover'),
     listSources: createRegistry('list source'),
     formParts: createRegistry('form part'),
     listParts: createRegistry('list part'),
@@ -263,4 +275,13 @@ export function writeQuestionsFor<THost>(plugins: { writeQuestions: Registry<Wri
     }
   }
   return asks;
+}
+
+/** The first feature that saves this write itself, if any. */
+export function writeTakeoverFor<THost>(plugins: { writeTakeovers: Registry<WriteTakeover<THost>> }, host: THost, entity: string, write: PendingWrite, whole: boolean): (() => Promise<boolean>) | undefined {
+  for (const takeover of plugins.writeTakeovers.values()) {
+    const save = takeover(host, entity, write, whole);
+    if (save) return save;
+  }
+  return undefined;
 }

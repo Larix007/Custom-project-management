@@ -1,3 +1,8 @@
 /* The templates of the projects: the preview of what it would receive. */
 .guide-preview { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--fill); font: inherit; white-space: pre-wrap; max-height: 220px; overflow-y: auto; }
 .dialog__text--error { color: var(--red); }
+
+.template-steps { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.template-steps__row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.template-steps__row .muted { margin-left: auto; }
+.template-steps__row--taken { opacity: 0.6; }

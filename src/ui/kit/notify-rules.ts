@@ -37,6 +37,8 @@ export function boundedLines(lines: readonly string[], max: number, more: (count
 
 /** Distance between the notes and the edge of the window they stand by. */
 export const NOTE_EDGE = 20;
+/** The same in a narrow window, where the notes stand above the rail (overlays.css). */
+export const NOTE_EDGE_NARROW = 64;
 export const NOTE_GAP = 8;
 
 /**
@@ -56,7 +58,7 @@ export function noteRoom(position: string, notesHeight: number): number {
  * then take no room under the page. `notesBottom` and `windowHeight` are measured, in pixels.
  */
 export function notesAtBottom(windowHeight: number, notesBottom: number): boolean {
-  return windowHeight - notesBottom <= NOTE_EDGE + 1;
+  return windowHeight - notesBottom <= NOTE_EDGE_NARROW + 1;
 }
 
 /** The most notes shown at once: an older one leaves when a fourth comes. */

@@ -6,6 +6,11 @@
 export const documentLabels: Record<string, string> = {
   'documents.replace.same': 'The file you picked has the same name as the document that is filed.\n{path}\n\nYes: overwrite it. The version filed now is lost.\nNo: change nothing.',
   'documents.replace.other': 'The new document will be filed beside the current one, which STAYS in the library with nothing pointing at it:\n{path}\n\nContinue?',
+  // F-IMP-15 (Doc_References.DeleteReference, Doc_Quotes.DeleteQuote).
+  'records.deleteOne.externalRef': 'Delete the document {title}?',
+  'records.deleteOne.quote': 'Delete the quote {title}?',
+  'records.deleteMany.externalRef': 'Delete the {count} selected documents?',
+  'records.deleteMany.quote': 'Delete the {count} selected quotes?',
   'documents.types.restored_one': 'Document types: {count} type(s) added; the types already present are unchanged.',
   'documents.types.restored_other': 'Document types: {count} type(s) added; the types already present are unchanged.',
   'documents.command.restoreTypes': 'Restore Default Document Types',

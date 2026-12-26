@@ -52,6 +52,19 @@ describe.each(PACKS)('the help of the %s pack', (_name, pack) => {
   });
 });
 
+describe('the French help of the Tracker pack', () => {
+  it('names the views, the commands and the fields as the French interface shows them (§ 8 bis D)', () => {
+    const texts = trackerPack.translations?.fr?.texts ?? {};
+    const help = readHelp(trackerPack.features.help, 'fr', 'en');
+    const wrong = help.topics.flatMap((topic) => {
+      const bold = [...topic.body.matchAll(/\*\*([^*]+)\*\*/g)].map((match) => match[1]!);
+      const menus = [...topic.body.matchAll(/(?:[^\s|*(][^|*(\n→.]* → )+/g)].flatMap((match) => match[0].split(' → ').map((part) => part.trim()));
+      return [...bold, ...menus].filter((name) => name in texts && texts[name] !== name).map((name) => `${topic.id}: ${name} = ${texts[name]}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe('docs/guide-utilisateur.md', () => {
   it('is the French guide of the Tracker pack, written from the topics of the help (node tools/guide.mjs)', () => {
     const file = Object.values(GUIDE_FILES)[0] ?? '';

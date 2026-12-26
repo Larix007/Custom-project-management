@@ -130,11 +130,12 @@ function cellEdit(schema: Schema, entry: HistoryEntry): { change: RecChange; fie
 
 /**
  * The two entries as one when `next` edits again, within `windowMs`, the very
- * cell `previous` edited (same record, same fields, same user, nothing written
- * in between); null when they stay two entries.
+ * cell `previous` edited (same record, same fields, same user, same command,
+ * nothing written in between); null when they stay two entries. Two commands
+ * are two gestures however quick (a file attached, then detached: F-IMP-15).
  */
 export function coalesced(schema: Schema, previous: HistoryEntry, next: HistoryEntry, windowMs: number): HistoryEntry | null {
-  if (!(windowMs > 0) || previous.gesture.by !== next.gesture.by) return null;
+  if (!(windowMs > 0) || previous.gesture.by !== next.gesture.by || previous.gesture.command !== next.gesture.command) return null;
   const elapsed = instant(next.gesture) - instant(previous.gesture);
   if (!(elapsed >= 0 && elapsed <= windowMs)) return null;
   const first = cellEdit(schema, previous);

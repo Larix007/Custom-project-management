@@ -23,6 +23,7 @@
   border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-float);
 }
 .dialog--wide { width: min(720px, 100%); }
+.dialog--full { width: min(1200px, 100%); }
 .dialog__header { display: flex; align-items: center; gap: 10px; padding: 16px 18px 0; }
 .dialog__icon { flex: none; }
 .dialog__icon--warning { color: var(--orange); }
@@ -35,6 +36,8 @@
 
 .toasts { position: fixed; left: 50%; bottom: 20px; z-index: 130; display: flex; flex-direction: column; gap: 8px; align-items: center; transform: translateX(-50%); pointer-events: none; }
 .toasts--top { bottom: auto; top: 64px; }
+/* Above the rail, which lies at the bottom of a narrow window. */
+@media (max-width: 760px) { .toasts:not(.toasts--top) { bottom: 64px; } }
 /* While a dialog is open, the notes stand at the top of the window: none covers the buttons at the foot of the dialog, however narrow the window. */
 :root:has(.scrim) .toasts:not(.toasts--top) { bottom: auto; top: 12px; }
 .toasts--bottom-start { left: 88px; transform: none; align-items: flex-start; }
@@ -43,7 +46,7 @@
   display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: var(--radius-control-lg);
   background: var(--ink); color: var(--surface); box-shadow: var(--shadow-float); pointer-events: auto;
 }
-.toast--warning { background: var(--orange-dark); color: #fff; }
+.toast--warning { background: var(--orange-dark); color: var(--surface); }
 .toast__text { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .toast__action { border: 0; background: transparent; color: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; padding: 0; }
 
@@ -52,6 +55,8 @@
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 95; display: flex; flex-direction: column; width: min(520px, 100vw);
   border-left: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-float);
 }
+/* The drawer itself takes the focus when it holds no field: its frame is the mark, no ring around the whole side. */
+.drawer:focus-visible { outline: none; box-shadow: var(--shadow-float); border-radius: 0; }
 .drawer--wide { width: min(720px, 100vw); }
 /* Over a dialog (the help asked from a window): in front of every dialog (110-119) and of the lists they open (120). */
 .drawer--front { z-index: 125; }

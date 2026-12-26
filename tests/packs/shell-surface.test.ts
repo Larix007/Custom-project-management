@@ -19,6 +19,10 @@ const SOURCES: Record<string, string> = {
 /** Every command id the interface registers, read in its source. */
 const COMMANDS = new Set<string>();
 for (const text of Object.values(SOURCES)) for (const found of text.matchAll(/\bid: '([a-zA-Z][\w]*(?:\.[\w]+)+)'/g)) COMMANDS.add(found[1]!);
+// The six calculations of dates are registered from a pattern (views/planning/commands.ts): `planning.<scope>.<mode>`.
+if (Object.values(SOURCES).some((text) => text.includes('id: `planning.${scope}.${mode}`'))) {
+  for (const scope of ['line', 'all']) for (const mode of ['selected', 'first', 'last']) COMMANDS.add(`planning.${scope}.${mode}`);
+}
 const PAGES = ['projects', 'templates', 'settings', 'dashboard', 'preferences', 'configuration', 'referentials'];
 
 /** The controls of ribbon/base.xml of the Tracker, in the order of the file (buttons, toggles, menus). */
@@ -61,6 +65,13 @@ describe('command surface of the Tracker: the whole ribbon', () => {
     // What Excel alone did stays in the surface, greyed, and says what replaces it.
     const replaced = controls.filter(({ control }) => controlTarget(control) === 'replaced').map(({ control }) => control.id);
     expect(replaced.sort()).toEqual(['App_ReloadRibbon', 'Set_FreezePanes', 'Set_UnfreezePanes']);
+  });
+
+  it('F-SCH-35, F-SCH-20, F-SCH-21 (Sch_Ribbon.Dispatch) Add Parts Activities and the six Update commands of the ribbon run their gesture, whatever the view shown', () => {
+    const commandOf = (id: string): string | undefined => controls.find(({ control }) => control.id === id)?.control.command;
+    expect(commandOf('Sch_AddPartsActivities')).toBe('matrix.batch');
+    expect(['Sch_UpdateDates', 'Sch_UpdateLineFromFirst', 'Sch_UpdateLineFromLast', 'Sch_UpdateWholeColumn', 'Sch_UpdateAllFromFirst', 'Sch_UpdateAllFromLast'].map(commandOf))
+      .toEqual(['planning.line.selected', 'planning.line.first', 'planning.line.last', 'planning.all.selected', 'planning.all.first', 'planning.all.last']);
   });
 
   it('F-APP-07 R-APP-14 the tabs of the ribbon: four permanent ones, the contextual ones in front of their views only', () => {

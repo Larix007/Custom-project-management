@@ -7,7 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { factsOf, guideOf, guideState, setGuideState } from '../../../application/guide/context';
 import { filteredEmptyText, newChosen } from '../../../domain/guide/lists';
 import {
-  backCaption, backStep, closeCaption, holds, nextCaption, nextStep, NO_STEP, sentences, stageOf, stepOf, type GuideAction, type GuideStep,
+  backCaption, backStep, closeCaption, emptyText, holds, nextCaption, nextStep, NO_STEP, sentences, stageOf, stepOf, type GuideAction, type GuideFacts, type GuideStep,
 } from '../../../domain/guide/model';
 import { Button } from '../../kit/Button';
 import { IconButton } from '../../kit/Button';
@@ -15,9 +15,10 @@ import { Segmented } from '../../kit/Segmented';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { RecordList } from '../records/RecordList';
 import { DerivedStepList } from './DerivedStepList';
+import { enterStep } from './commands';
 import { guideUi, type GuideUiState } from './state';
 
-function StepList({ step, ui }: { step: GuideStep; ui: GuideUiState }): JSX.Element | null {
+function StepList({ step, ui, facts }: { step: GuideStep; ui: GuideUiState; facts: GuideFacts }): JSX.Element | null {
   const app = useApp();
   const { t, ws } = app;
   const list = step.list;
@@ -36,7 +37,7 @@ function StepList({ step, ui }: { step: GuideStep; ui: GuideUiState }): JSX.Elem
         options={[{ value: 'new', label: t('guide.list.new', { count: fresh }) }, { value: 'all', label: t('guide.list.all', { count: living.length }) }]}
       />
       {shown === 0
-        ? <p class="guide__empty" data-testid="guide-empty">{filteredEmptyText(living.length, onlyNew, '', list.empty ?? t('guide.list.empty'), nouns, t)}</p>
+        ? <p class="guide__empty" data-testid="guide-empty">{filteredEmptyText(living.length, onlyNew, '', emptyText(list, facts) ?? t('guide.list.empty'), nouns, t)}</p>
         : null}
       <RecordList
         key={`${step.id}.${onlyNew}`} entity={list.entity} testId="guide-records" only={onlyNew ? (rec) => !known.has(rec.id) : undefined}
@@ -59,7 +60,7 @@ export function GuideWindow(): JSX.Element | null {
   const state = guideState(ws);
   const locked = ws.store.readOnly().on;
   const captions = { nextTo: t('guide.nextTo'), back: t('guide.back'), close: t('guide.close') };
-  const go = (id: string): void => { if (id !== NO_STEP) guideUi.set({ step: id, visited: ui.visited.includes(id) ? ui.visited : [...ui.visited, id] }); };
+  const go = (id: string): void => { if (id !== NO_STEP) enterStep(app, id); };
   const next = nextStep(guide, step.id, facts);
   const back = backStep(guide, step.id, facts);
   const done = step.done !== undefined && holds(step.done, facts);
@@ -114,6 +115,7 @@ export function GuideWindow(): JSX.Element | null {
         </fieldset>
       ) : null}
       {summary.map((line) => <p key={line} class="guide__text" data-testid="guide-summary">{line}</p>)}
+      {ui.result?.step === step.id ? <p class="guide__text guide__result" role="status" data-testid="guide-result">{ui.result.text}</p> : null}
       {remaining.length > 0 ? (
         <div class="guide__remaining" data-testid="guide-remaining">
           <p>{step.remainingHeading ?? t('guide.remaining')}</p>
@@ -131,7 +133,7 @@ export function GuideWindow(): JSX.Element | null {
           })}
         </div>
       ) : null}
-      {step.list?.source !== undefined ? <DerivedStepList step={step} ui={ui} /> : <StepList step={step} ui={ui} />}
+      {step.list?.source !== undefined ? <DerivedStepList step={step} ui={ui} /> : <StepList step={step} ui={ui} facts={facts} />}
       {step.help ? <p class="guide__help">{step.help}</p> : null}
       </div>
       <footer class="guide__footer">

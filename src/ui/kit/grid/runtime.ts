@@ -40,6 +40,8 @@ export interface GridRuntime<R> {
   /** One line for screen readers only. */
   announce(message: string): void;
   focus(): void;
+  /** Escape was the last key typed on a cell: Tab leaves the grid. */
+  leaving: { current: boolean };
   scroller(): HTMLDivElement | null;
   /** Rows and columns a "page" key moves by. */
   pageRows: number;

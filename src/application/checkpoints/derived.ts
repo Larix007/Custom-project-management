@@ -21,6 +21,11 @@ export interface CheckpointRow extends DerivedRow {
   lineId: string;
   lineLevel: string;
   lineName: string;
+  /** What the view writes (Gat_View.SheetValues): "number - name" for the project and for the line, the names of the types. */
+  projectText: string;
+  lineText: string;
+  missingNames: string;
+  unjustifiedNames: string;
   key: string;
 }
 export interface DerivedView { rows: CheckpointRow[]; projects: number; today: IsoDate; options: DerivedOptions }
@@ -53,6 +58,26 @@ export function templateOfProject(ctx: WorkContext, project: Rec): string {
   return field ? textOf(project[field]) : '';
 }
 
+/** Gat_View.LabelOf: the fields the pack lists for a level, joined ("P-100 - Alpha"); '' when it lists none or they are all empty. */
+function namedLine(ctx: WorkContext, fields: readonly string[] | undefined, entity: string, id: string): string {
+  const read = (path: string): string => {
+    let def = ctx.reader.entityDef(entity);
+    let rec = ctx.reader.table(entity).get(id);
+    const steps = path.split('.');
+    for (const step of steps.slice(0, -1)) {
+      const ref = def?.fields.find((field) => field.key === step)?.ref;
+      if (!ref || !rec) return '';
+      rec = ctx.reader.table(ref).get(textOf(rec[step]));
+      def = ctx.reader.entityDef(ref);
+    }
+    return clean(rec?.[steps[steps.length - 1]!]);
+  };
+  return (fields ?? []).map(read).filter((part) => part !== '').join(' - ');
+}
+
+/** Gat_View.NamesOf: the names of a list of types, in its order; an unknown code shows itself. */
+const namesOf = (ctx: WorkContext, codes: readonly string[]): string => codes.map((code) => typeName(ctx, typeRec(ctx, code)) || code).join(', ');
+
 function projectRows({ ctx, options, today }: Setup, project: Rec, templateId: string): CheckpointRow[] {
   const defs = defsOfTemplate(ctx, templateId);
   if (defs.length === 0) return [];
@@ -60,6 +85,7 @@ function projectRows({ ctx, options, today }: Setup, project: Rec, templateId: s
   const fields = ctx.options.item.fields;
   const status = statusContext(ctx);
   const projectLabel = lineLabel(ctx, { level: root, id: project.id });
+  const projectText = namedLine(ctx, options.labels?.[root.key], root.entity, project.id) || projectLabel;
   const items = ctx.reader.table(ctx.options.item.entity).find(root.workItemField ?? '', project.id).filter((item) => !ctx.reader.isHidden(ctx.options.item.entity, item.id));
   const rows: CheckpointRow[] = [];
   for (const level of ctx.levels) {
@@ -76,7 +102,11 @@ function projectRows({ ctx, options, today }: Setup, project: Rec, templateId: s
     for (const row of evaluateProject(mine.map((def) => ({ ...def, root: isRoot })), projectLabel, lines.map((line) => line.id), scope, today, options.soonDays)) {
       const full = row.line === '' ? '' : lineLabel(ctx, { level, id: row.line });
       const lineName = full.startsWith(`${projectLabel} / `) ? full.slice(projectLabel.length + 3) : full;
-      rows.push({ ...row, projectId: project.id, lineId: row.line, lineLevel: level.key, lineName, line: lineName, key: `${project.id}|${row.line}|${row.def.id}` });
+      rows.push({
+        ...row, projectId: project.id, lineId: row.line, lineLevel: level.key, lineName, line: lineName, key: `${project.id}|${row.line}|${row.def.id}`,
+        projectText, lineText: (row.line === '' ? '' : namedLine(ctx, options.labels?.[level.key], level.entity, row.line)) || lineName,
+        missingNames: namesOf(ctx, row.missing), unjustifiedNames: namesOf(ctx, row.unjustified),
+      });
     }
   }
   return rows;

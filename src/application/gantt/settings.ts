@@ -6,7 +6,7 @@ import { SCALES, type Scale } from '../../domain/gantt/axis';
 import { COLUMN_IDS, GANTT_FEATURE, type ColumnId, type GanttColors, type GanttOptions } from '../../domain/gantt/options';
 import type { LevelFlags } from '../../domain/gantt/rows';
 import { levelsText, readSettings, scaleWord, type GanttSettings } from '../../domain/gantt/settings';
-import { hexToRgb } from '../../domain/gantt/spans';
+import { hexToRgb } from '../../domain/util/colors';
 import { ok, refused, type Result } from '../../domain/model/records';
 import { PLANNING_FEATURE } from '../../domain/planning/options';
 import { textOf } from '../../domain/util/text';

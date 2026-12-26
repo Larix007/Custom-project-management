@@ -3,7 +3,7 @@
 // function for every surface (architecture § 8 bis C): forms, grids and
 // pasted blocks refuse and accept exactly the same entries.
 import type { FieldDef } from '../model/schema';
-import { matchLabel } from '../lists/rules';
+import { matchLabel, splitListEntry } from '../lists/rules';
 import type { ListLookup } from '../model/reading';
 import { isIsoDate, isMonthKey, monthKey, parseDateEntry } from '../util/dates';
 import { formatCents, parseMoney } from '../util/money';
@@ -101,7 +101,9 @@ function readList(field: FieldDef, text: string, ctx: EntryContext): Entry {
   if (resolved !== undefined) return accepted(resolved);
   // A list that is not strict keeps what was typed (provenance lists).
   if (!ctx.lists || ctx.lists.def(listId)?.strict === false) return accepted(text);
-  return refusedEntry('ENTRY_LIST', field, text, `${field.label}: '${text}' is not in the list.`);
+  const refused = refusedEntry('ENTRY_LIST', field, text, `${field.label}: '${text}' is not in the list.`);
+  const offered = (ctx.lists.values?.(listId) ?? []).filter((item) => item.active !== false).map((item) => item.value).join(', ');
+  return refused.ok ? refused : { ...refused, params: { ...refused.params, accepted: offered } };
 }
 
 function readRef(field: FieldDef, text: string, ctx: EntryContext): Entry {
@@ -120,14 +122,14 @@ function readRef(field: FieldDef, text: string, ctx: EntryContext): Entry {
   return refusedEntry('ENTRY_REF_NONE', field, text, `${field.label}: '${text}' was not found.`);
 }
 
-function splitMany(typed: unknown): string[] {
+function splitMany(typed: unknown, known: (piece: string) => boolean): string[] {
   if (Array.isArray(typed)) return typed.map((item) => textOf(item).trim()).filter((item) => item.length > 0);
-  return textOf(typed).split(/[;\n]+/).map((item) => item.trim()).filter((item) => item.length > 0);
+  return splitListEntry(textOf(typed), known);
 }
 
 function readMany(field: FieldDef, typed: unknown, ctx: EntryContext, one: (f: FieldDef, t: string, c: EntryContext) => Entry): Entry {
   const values: string[] = [];
-  for (const item of splitMany(typed)) {
+  for (const item of splitMany(typed, (piece) => one(field, piece, ctx).ok)) {
     const read = one(field, item, ctx);
     if (!read.ok) return read;
     const value = String(read.value);

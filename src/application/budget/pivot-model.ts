@@ -364,8 +364,22 @@ export function pivotCell(services: BudgetServices, model: PivotModel, row: Pivo
 }
 
 /** How a cell is named in a message: its line and its month ("MANAGED | TOOLING | P/N 0332 - Mar 2027"). */
-export function cellName(model: PivotModel, row: PivotRow, month: MonthKey | null): string {
+export function cellName(model: PivotModel, row: PivotRow, month: MonthKey | null, names?: readonly string[]): string {
   const dims = row.dims ?? {};
   const line = model.ctx.options.ledger.dimensions.map((dimension) => dimensionLabel(model.ctx, dimension, dims[dimension.key] ?? '')).filter((part) => part !== '').join(' | ') || row.label;
-  return month ? `${line} - ${monthLabel(month)}` : line;
+  return month ? `${line} - ${monthLabel(month, names)}` : line;
 }
+
+/** The rows that head a row, outermost first, then the row itself: where several scenarios are shown, the line that names the place (the scenario rows only say their scenario). */
+function headings(model: PivotModel, row: PivotRow): PivotRow[] {
+  if (row.role === 'total' || row.role === 'grouped' || row.path.length === 0) return [row];
+  return row.path.map((_value, index) => {
+    const at = model.rows.filter((other) => other.role !== 'total' && other.role !== 'grouped' && other.path.length === index + 1 && other.path.every((value, position) => row.path[position] === value));
+    return at.find((other) => other.scenario === null) ?? at.find((other) => other.scenario === row.scenario);
+  }).filter((other): other is PivotRow => other !== undefined);
+}
+
+/** Where a row sits, whatever the scenarios shown: "P/N 0332417130 / MANAGED / TOOLING" (Dom_BudgetRows.RowPath); a total by its own name. */
+export const rowPlace = (model: PivotModel, row: PivotRow): string => headings(model, row).map((held) => held.label).join(' / ') || row.label;
+/** The name of a row alone: "TOOLING", also on its line of one scenario among several. */
+export const rowName = (model: PivotModel, row: PivotRow): string => headings(model, row).at(-1)?.label ?? row.label;

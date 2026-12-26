@@ -17,6 +17,7 @@
 // items, in the words of the pack (`PastWords`).
 import type { StatusContext } from '../work/status';
 import { isCancelled, isClosed, isDone } from '../work/status';
+import { englishLevelSay, type LevelSay } from '../work/level-texts';
 import { effectiveLead, hasTextLead } from '../work/dates';
 import { addDays, diffDays, monthKey, monthStart, parseDate, type IsoDate, type MonthKey } from '../util/dates';
 import { formatCents, type Cents } from '../util/money';
@@ -32,7 +33,12 @@ const keptHead = (head: string): string => `${head}: closed`;
  * What the sentences name: the head of the notes, the words of the two closed states, and the nouns of the workspace
  * (an item, several, the list of its types) - the engine says "item"; a workspace says "activity", "Activity Types".
  */
-export interface PastWords { head?: string; completed?: string; cancelled?: string; item?: string; items?: string; types?: string }
+export interface PastWords {
+  head?: string; completed?: string; cancelled?: string; item?: string; items?: string; types?: string;
+  /** The sentences shown (not those written in the comments), in the language of the interface; the engine's own when absent. */
+  say?: LevelSay;
+}
+const sayOf = (words?: PastWords): LevelSay => words?.say ?? englishLevelSay;
 const headOf = (words?: PastWords): string => words?.head ?? PAST_HEAD;
 const itemOf = (words?: PastWords): string => words?.item ?? 'item';
 
@@ -151,18 +157,14 @@ export function reopenedLine(statusText: string, words?: PastWords): string {
 
 /** Why a project is not converted: the item of the type already on `place` cannot take a part. */
 export function targetRefusal(place: string, keptCancelled: boolean, pastForecast: Cents, currentMonth: IsoDate, words?: PastWords): string {
-  const cancelled = words?.cancelled ?? 'Cancelled';
-  if (keptCancelled) {
-    return `the ${itemOf(words)} of this type on ${place} was kept ${cancelled} by an earlier change of level, with its actual and baseline: a ${cancelled} ${itemOf(words)} takes no forecast`;
-  }
-  return `the ${itemOf(words)} of this type on ${place} already has a forecast of ${amountText(pastForecast)} in the months before ${monthKey(currentMonth)}: a part added to it would be spread over its window `
-    + 'and change those months, while the past must stay as it is';
+  return sayOf(words)(keptCancelled ? 'work.level.past.keptCancelled' : 'work.level.past.ownPast', {
+    item: itemOf(words), place, cancelled: words?.cancelled ?? 'Cancelled', amount: amountText(pastForecast), month: monthKey(currentMonth),
+  });
 }
 
 /** Why a project is not converted: the item of the type at `place` has a lead time that is a text. */
 export function textLeadRefusal(place: string, lead: unknown, currentMonth: IsoDate, words?: PastWords): string {
-  return `the ${itemOf(words)} of this type on ${place} has a lead time that is a text (${clean(lead)}): its window cannot be cut at ${monthKey(currentMonth)}, while the past must stay as it is. `
-    + `Type its lead time in days in its ${itemOf(words)} form, then open the type again in ${words?.types ?? 'the list of the types'} and Save: the conversion is offered again for what is left on the other level`;
+  return sayOf(words)('work.level.past.textLead', { item: itemOf(words), place, lead: clean(lead), month: monthKey(currentMonth), types: words?.types ?? 'the list of the types' });
 }
 
 /** True for an old item a change of level kept (the note heads its comments) while it stays closed. */
@@ -187,20 +189,26 @@ export function commentsWithLine(current: unknown, line: string, atHead: boolean
 }
 
 /** What goes to the new item: "forecast 800.00 from 2026-12". */
-export const takenText = (converted: Cents, currentMonth: IsoDate): string => `forecast ${amountText(converted)} from ${monthKey(currentMonth)}`;
+export const takenText = (converted: Cents, currentMonth: IsoDate, words?: PastWords): string =>
+  sayOf(words)('work.level.past.taken', { amount: amountText(converted), month: monthKey(currentMonth) });
 
-/** What stays on the old level, for the question and the report; '' when no old item is kept. */
+/** What stays on the old level, for the question and the report; '' when no old item is kept. `places`: "the PN Level", "the project row". */
 export function pastText(keptCount: number, merging: boolean, amounts: { actual: Cents; baseline: Cents; past: Cents }, places: { lower: string; upper: string }, words?: PastWords): string {
   if (keptCount <= 0) return '';
-  const head = merging ? `${keptCount} of them keep(s) the past, closed on the ${places.lower}` : `it keeps its past, closed on the ${places.upper}`;
-  return `${head} (${words?.completed ?? 'Completed'} at the end of last month unless already closed): actual ${amountText(amounts.actual)}, baseline shown ${amountText(amounts.baseline)}, `
-    + `forecast of the past months ${amountText(amounts.past)}`;
+  return sayOf(words)(merging ? 'work.level.past.merge' : 'work.level.past.split', {
+    count: keptCount, where: merging ? places.lower : places.upper, done: words?.completed ?? 'Completed',
+    actual: amountText(amounts.actual), baseline: amountText(amounts.baseline), past: amountText(amounts.past),
+  });
 }
 
 /** How the old items of a project end: "2 deleted the same day, 1 closed with the past". */
-export function fateText(deletedCount: number, keptCount: number): string {
-  return [deletedCount > 0 ? `${deletedCount} deleted the same day` : '', keptCount > 0 ? `${keptCount} closed with the past` : ''].filter((part) => part !== '').join(', ');
+export function fateText(deletedCount: number, keptCount: number, say: LevelSay = englishLevelSay): string {
+  return [deletedCount > 0 ? say('work.level.past.deleted', { count: deletedCount }) : '', keptCount > 0 ? say('work.level.past.closed', { count: keptCount }) : ''].filter((part) => part !== '').join(', ');
 }
 
 /** The sentence of the question and of the report on the baseline. */
-export const baselineSentence = (words?: PastWords): string => `The baseline is not changed: take a baseline revision to bring the new ${words?.items ?? 'items'} in.`;
+export const baselineSentence = (words?: PastWords): string => sayOf(words)('work.level.past.baseline', { items: words?.items ?? 'items' });
+
+/** The totals of the type in a project, "forecast 1,200.00, actual 300.00, baseline 0.00" (Dom_LevelConvert.CheckedText). */
+export const totalsText = (totals: { forecast: Cents; actual: Cents; baseline: Cents }, words?: PastWords): string =>
+  sayOf(words)('work.level.past.totals', { forecast: amountText(totals.forecast), actual: amountText(totals.actual), baseline: amountText(totals.baseline) });

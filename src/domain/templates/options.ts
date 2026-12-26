@@ -30,6 +30,15 @@ export interface ProjectTemplateOptions {
     naming: string[];
   };
   parts: TemplatePart[];
+  /** The steps kept on their own (the phases of the house, each with its usual duration): picked and added to a project. */
+  steps?: StepCatalogueOptions;
+}
+
+export interface StepCatalogueOptions {
+  entity: string;
+  fields: { name: string; duration?: string; notes?: string };
+  /** The step of a project made from one. */
+  target: { entity: string; fields: { project: string; name: string; start?: string; end?: string; notes?: string; sort?: string } };
 }
 
 export function readProjectTemplateOptions(raw: unknown): ProjectTemplateOptions | undefined {

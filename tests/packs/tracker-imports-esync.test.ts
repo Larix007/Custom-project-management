@@ -4,6 +4,7 @@
 // by the pack update of the delivered names. Expected values: the inventory
 // (C-IMP-40..47), itself read from Dom_ESync / Dom_ESyncList and Tst_ESyncList.
 import { beforeAll, describe, expect, it } from 'vitest';
+import { runPackUpdates } from '../../src/application/config/updates';
 import { trackerPack } from '../../src/packs/tracker';
 import { esyncItems, typeRenames } from '../../src/packs/tracker/seeds';
 import { ESYNC_TUPLES } from '../../src/packs/tracker/seeds/esync.data';
@@ -113,6 +114,35 @@ describe('eSync: the state the data updates lead to', () => {
     const ops = update.ops.filter((op) => op.op === 'fixDelivered' && op.entity === 'activityType');
     expect(ops).toHaveLength(11);
     expect(ops[0]).toMatchObject({ match: { id: 'INIT_SOURCE_SELECTION' }, field: 'name', from: ['Source Selection'], to: 'Source Selected' });
+  });
+
+  it('R-IMP-75, R-APP-58 (Set_ESyncUpdate.RenameTypes) a name typed in another case is renamed, a name the team gave is kept', async () => {
+    const { ws } = await trackerFixture();
+    const names = (code: string) => ws.store.table('activityType').get(code)!.name;
+    ws.store.tx({ label: 'an older tracker' }, (w) => {
+      for (const rename of typeRenames) w.update('activityType', rename.code, { name: rename.from });
+      w.update('activityType', 'LAUNCH_GATE_B', { name: 'nnpo placed' });
+      w.update('activityType', 'DEV_PPAP', { name: 'Our PPAP' });
+    });
+    const report = runPackUpdates({ store: ws.store, pack: ws.config.pack(), settings: ws.settings, name: (key, fallback, params) => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback) }, { fromZero: true });
+    expect(report.failed?.number).not.toBe(1);
+    expect(names('LAUNCH_GATE_B')).toBe('Gate B Completion (NNPO Placed)');
+    expect(names('DEV_PPAP')).toBe('Our PPAP');
+    expect(report.kept).toContain('activity type Our PPAP kept (named by the team)');
+    expect(report.labels.find((label) => label.includes('renamed as in'))).toMatch(/^\d+ activity type\(s\) renamed as in the eSync list$/);
+    expect(report.summary).toMatch(/^Tracker data updated: /);
+  });
+
+  it('R-IMP-75 a rename whose new name is that of another type leaves that type and goes on', async () => {
+    const { ws } = await trackerFixture();
+    ws.store.tx({ label: 'an older tracker' }, (w) => {
+      for (const rename of typeRenames) w.update('activityType', rename.code, { name: rename.from });
+      w.insert('activityType', { name: 'GATE B COMPLETION (NNPO placed)', id: 'TEAM_GATE' });
+    });
+    const report = runPackUpdates({ store: ws.store, pack: ws.config.pack(), settings: ws.settings, name: (key, fallback, params) => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback) }, { fromZero: true });
+    expect(report.refused).toEqual(['activity type NNPO Placed not renamed (the name is that of the type GATE B COMPLETION (NNPO placed))']);
+    expect(report.labels).toContain('10 activity type(s) renamed as in the eSync list');
+    expect(ws.store.table('activityType').get('DEV_DVPM')!.name).toBe('DVPM Approval');
   });
 
   it('R-IMP-76 holds the two new types of the revised list, and R-IMP-77 the two types moved to the level of the project (C-IMP-45)', () => {

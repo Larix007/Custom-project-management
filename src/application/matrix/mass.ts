@@ -238,3 +238,22 @@ export function massResultText(t: Say, family: MassFamily, done: { records: numb
   return t(`matrix.mass.result.${family}`, { records: done.records, writes: done.writes, created: done.created > 0 ? t('matrix.mass.result.created', { count: done.created }) : '' });
 }
 
+/** How many records left as is are named; the others are counted. */
+const MAX_LISTED = 10;
+
+/** R-SMX-73, R-SMX-74 (Smx_MassPlan.ListText): the records left as is and why, under their heading; nothing without one. */
+export function massRefusalLines(t: Say, refusals: MassPlan['refusals'], maxText?: number): string[] {
+  if (refusals.length === 0) return [];
+  const lines = refusals.slice(0, MAX_LISTED).map((refusal) => (refusal.code === 'TOO_LONG'
+    ? t('matrix.mass.tooLong', { label: refusal.label, field: refusal.reason, max: maxText ?? '' })
+    : t('matrix.mass.notCreated', { label: refusal.label, reason: refusal.reason })));
+  return [t('matrix.mass.leftAsIs'), ...lines, ...(refusals.length > MAX_LISTED ? [t('matrix.mass.more', { count: refusals.length - MAX_LISTED })] : [])];
+}
+
+/** R-SMX-73 (Smx_MassPlan.NoChangeText): the plan writes nothing - the values already held, the cells left empty, the records left as is. */
+export function massNothingText(t: Say, plan: Pick<MassPlan, 'refusals'> & { counts: Pick<MassPlan['counts'], 'unchanged' | 'skipped'> }, maxText?: number): string {
+  const held = plan.refusals.length === 0 || plan.counts.unchanged > 0;
+  const head = `${t(held ? 'matrix.mass.nothing' : 'matrix.mass.nothingAtAll')}${plan.counts.skipped > 0 ? ` ${t('matrix.mass.nothingSkipped', { count: plan.counts.skipped })}` : ''}`;
+  const left = massRefusalLines(t, plan.refusals, maxText);
+  return left.length > 0 ? `${head}\n\n${left.join('\n')}` : head;
+}

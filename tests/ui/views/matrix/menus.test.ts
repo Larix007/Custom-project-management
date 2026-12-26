@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Ctx } from '../../../../src/application/commands';
 import { MATRIX_TEXTS } from '../../../../src/application/matrix/texts';
 import { PLANNING_TEXTS } from '../../../../src/application/planning/texts';
-import { readMatrixOptions } from '../../../../src/domain/matrix/options';
+import { readMatrixOptions, sheetMenu } from '../../../../src/domain/matrix/options';
 import { recordTitle, refTitle } from '../../../../src/domain/records';
 import { trackerPack } from '../../../../src/packs/tracker';
 import { fillTemplate } from '../../../../src/domain/util/text';
@@ -112,7 +112,21 @@ describe('menus of a matrix (Tracker pack)', () => {
     const recorder = { menu: (ids: readonly string[], extra?: Partial<Ctx>) => { asked.push([ids, extra]); return []; } } as unknown as App;
     const scope = { project: fx.project.id, selection: { entity: 'activity', ids: ['A1'] } };
     packMenu(recorder, model, scope);
-    expect(asked).toEqual([[model.ctx.options.menu, scope]]);
+    // The entries of the sheet: those it never offers aside (Smx_MenuSpec: flags X:PART and X:PROJECT).
+    expect(asked).toEqual([[sheetMenu(model.ctx.options, model.ctx.sheet), scope]]);
+  });
+
+  it('R-SMX-86, F-SCH-35 (Smx_MenuSpec) Add Parts Activities... is offered on the PN Levels, Add Project Activity... on the projects - each only there; what concerns a PN Level is not offered on a project', async () => {
+    const fx = await matrixFixture();
+    const offered = (sheet: 'line' | 'project'): string[] => { const { ctx } = fx.model(sheet); return sheetMenu(ctx.options, ctx.sheet); };
+    const [line, project] = [offered('line'), offered('project')];
+    expect([line.includes('matrix.batch'), line.includes('work.addRootItem')]).toEqual([true, false]);
+    expect([project.includes('matrix.batch'), project.includes('work.addRootItem'), project.includes('window.suppliers'), project.includes('work.subset')]).toEqual([false, true, false, false]);
+    expect(['work.predecessors', 'budget.open', 'planning.line.first'].every((id) => line.includes(id) && project.includes(id))).toBe(true);
+    expect([trackerPack.labels['matrix.batch.open'], trackerPack.labels['work.subset']]).toEqual(['Add Parts Activities...', 'Set type...']);
+    // A sheet that names nothing offers the whole menu.
+    const plain = readMatrixOptions({ sheets: [{ id: 's', level: 'l' }], menu: ['a.b', '-', 'c.d'] })!;
+    expect(sheetMenu(plain, plain.sheets[0]!)).toEqual(['a.b', '-', 'c.d']);
   });
 
   it('R-SCH-78 a task cell is not its activity: an activity gesture that would run on the activity cell is refused there with the sentence of the original', async () => {

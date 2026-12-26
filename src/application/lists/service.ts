@@ -10,8 +10,9 @@ import type { StoreRule } from '../../domain/model/rules';
 import { clean, listKey, normalizeCode } from '../../domain/util/text';
 import {
   activeValues, checkAddValue, checkDeactivateValue, displayLabel, hasRole, listValueProblem, matchValue,
-  offeredValues, renumber, resolveValue, sortValues, validateList, valuesWithRole,
+  offeredValues, renumber, resolveValue, sortValues, splitListEntry, validateList, valuesWithRole,
 } from '../../domain/lists/rules';
+import { recordTitle } from '../../domain/records/policy';
 import { listUsage, roleChangeProblem, transitionProblem } from '../../domain/lists/workflow';
 
 function fromDef(listId: string, def: ListValueDef, index: number): ListValue {
@@ -122,8 +123,8 @@ export function createListService(
 
   const lockedRefusal = (listId: string): Refusal | null => {
     const def = findDef(listId);
-    if (!def) return { code: 'LIST_UNKNOWN', message: `Unknown list '${listId}'.` };
-    if (def.locked) return { code: 'LIST_LOCKED', message: `${def.label}: this list cannot be changed.` };
+    if (!def) return { code: 'LIST_UNKNOWN', message: `Unknown list '${listId}'.`, params: { list: listId } };
+    if (def.locked) return { code: 'LIST_LOCKED', message: `${def.label}: this list cannot be changed.`, params: { label: def.label } };
     return null;
   };
 
@@ -289,16 +290,19 @@ export function listFieldRule(listDefs: () => readonly ListDef[]): StoreRule {
           if (def.strict === false) return { value: candidate };
           // A pack may word the refusal of ONE field in its own sentence ("refusal.LIST_VALUE_UNKNOWN.<entity>.<field>").
           const refused = outcome.refusal!;
-          return { value: candidate, refusal: { ...refused, params: { ...refused.params, variant: `${ctx.entity}.${field.key}` }, entity: ctx.entity, id: ctx.after.id, field: field.key } };
+          return { value: candidate, refusal: { ...refused, params: { ...refused.params, title: recordTitle(ctx.def, ctx.after as Rec), variant: `${ctx.entity}.${field.key}` }, entity: ctx.entity, id: ctx.after.id, field: field.key } };
         };
-        if (Array.isArray(raw)) {
-          const resolved: unknown[] = [];
-          for (const item of raw) {
-            const outcome = resolveOne(item);
-            if (outcome.refusal) return outcome.refusal;
-            resolved.push(outcome.value);
+        if (Array.isArray(raw) || (field.kind === 'multilist' && typeof raw === 'string')) {
+          // A field of several values takes a text too, "a; b" or "a, b" (R-SCH-65); every value it does not know is said at once.
+          const items: unknown[] = Array.isArray(raw) ? raw : splitListEntry(raw, (piece) => matchValue(piece, all) !== undefined);
+          const outcomes = items.map(resolveOne);
+          const refused = outcomes.flatMap((outcome) => (outcome.refusal ? [outcome.refusal] : []));
+          if (refused.length === 1) return refused[0];
+          if (refused.length > 1) {
+            const many = listValueProblem(field.label, refused.map((item) => String(item.params?.value ?? '')).join("', '"), accepted).refusal!;
+            return { ...refused[0]!, message: many.message, params: { ...refused[0]!.params, ...many.params } };
           }
-          ctx.set(field.key, resolved);
+          ctx.set(field.key, outcomes.map((outcome) => outcome.value));
         } else {
           const outcome = resolveOne(raw);
           if (outcome.refusal) return outcome.refusal;

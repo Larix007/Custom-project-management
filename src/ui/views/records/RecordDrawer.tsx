@@ -7,11 +7,12 @@ import { workspaceLayout } from '../../../domain/config/form-layout';
 import { gestureLabel, isPresetOpening, layoutWithTaken, listWindowsOf, missingRequirement, withCaptions } from '../../../domain/config/form-windows';
 import type { EntityDef, FieldDef } from '../../../domain/model/schema';
 import { childPreset, containerField, listPolicy, recordTitle, type DraftProblem } from '../../../domain/records';
+import { quickCreate, quickEntity } from '../../../application/records/quick-create';
 import { fieldLocksFor } from '../../../application/plugins/plugins';
 import { IconButton } from '../../kit/Button';
 import { Drawer } from '../../kit/Drawer';
 import { EntityForm, formGroups, type FormState } from '../../kit/form';
-import { Tabs } from '../../kit/Tabs';
+import { tabPanel, Tabs } from '../../kit/Tabs';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { setDrawerGuard, type App } from '../../shell/app-model';
 import type { DrawerState } from '../../shell/ui-state';
@@ -116,6 +117,13 @@ function DrawerBody({ drawer, def: entityDef }: { drawer: DrawerState; def: Enti
     def, lists: ws.lists, narrow: true, kinds: (kind: string) => app.plugins.fieldKinds.get(kind),
     refs: (field: Parameters<App['refs']>[1]) => app.refs(def, field, record ?? (drawer.mode === 'create' ? drawer.preset : undefined)),
     refLabel: app.refLabel,
+    createRef: (field: FieldDef) => {
+      const target = quickEntity(ws.store, field);
+      return target ? { add: (name: string) => {
+        const made = quickCreate(ws.store, target, name, app.gesture('create', target).label);
+        return made.ok ? { value: made.value.id } : { problem: app.say(made.refusal) };
+      } } : undefined;
+    },
     // What the pack says of a required field left empty wins over the sentence of the engine.
     problemText: (problem: DraftProblem) => (problem.code === 'REQUIRED' && problem.field ? win.spec.required?.[problem.field] : undefined) ?? app.problemText(problem),
     onDirtyChange: (value: boolean) => { dirty.current = value; },
@@ -220,7 +228,8 @@ function DrawerBody({ drawer, def: entityDef }: { drawer: DrawerState; def: Enti
           : null}
       </>}
     >
-      {tabs.length > 1 ? <Tabs tabs={tabs} active={active} onChange={setTab} label={def.label} class="drawer__tabs" /> : null}
+      {tabs.length > 1 ? <Tabs tabs={tabs} active={active} onChange={setTab} label={def.label} panel="record-panel" class="drawer__tabs" /> : null}
+      <div class="tabs__panel" {...(tabs.length > 1 ? tabPanel('record-panel', active) : {})}>
       {shownWindow ? <WindowList spec={shownWindow} parentDef={entityDef} parent={record} /> : shownPanel ? <shownPanel.component entity={def.key} id={record.id} /> : shownChild ? (
         <RecordList
           entity={shownChild.def.key} embedded testId={`children-${shownChild.def.key}`}
@@ -246,6 +255,7 @@ function DrawerBody({ drawer, def: entityDef }: { drawer: DrawerState; def: Enti
           </section>
         ) : null}
       </>)}
+      </div>
     </Drawer>
   );
 }

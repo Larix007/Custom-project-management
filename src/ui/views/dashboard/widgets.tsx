@@ -128,7 +128,7 @@ export function RecentWidget(): JSX.Element {
     <ul class="widget__list" data-testid="widget-recent-body">
       {lines.map((line) => (
         <li key={line.id} class="widget__line">
-          <span class="widget__item-title">{line.label}</span>
+          <span class="widget__item-title">{app.gestureName(line.label)}</span>
           <span class="widget__item-meta muted">
             <span>{line.by}</span>
             <span>{formats.date(line.at.replace('T', ' ').replace(/(:\d\d)(\.\d+)?Z$/, '$1'))}</span>

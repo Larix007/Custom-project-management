@@ -29,9 +29,9 @@ function journalValue(ctx: BudgetContext, key: string, value: string): string {
 }
 
 /** R-BUD-25: the journal exists, and the reason is given. */
-export function correctionProblem(ctx: BudgetContext, reason: string | undefined, months: readonly MonthKey[]): Refusal | null {
+export function correctionProblem(ctx: BudgetContext, reason: string | undefined, months: readonly MonthKey[], names?: readonly string[]): Refusal | null {
   if (!ctx.options.corrections || !ctx.reader.entityDef(ctx.options.corrections.entity)) return budgetRefusal('BUD_NO_JOURNAL');
-  if (clean(reason) === '') return budgetRefusal('BUD_REASON_REQUIRED', { months: months.map((month) => monthLabel(month)).join(', ') });
+  if (clean(reason) === '') return budgetRefusal('BUD_REASON_REQUIRED', { months: months.map((month) => monthLabel(month, names)).join(', ') });
   return null;
 }
 

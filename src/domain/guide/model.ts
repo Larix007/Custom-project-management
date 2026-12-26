@@ -48,6 +48,8 @@ export interface GuideList {
   columns?: readonly string[];
   /** Said when the entity holds no record at all. */
   empty?: string;
+  /** Said instead of `empty`, the first whose condition holds: what is missing first (a project, a part). */
+  emptyWhen?: readonly GuideSentence[];
   /** One record, in the sentences of the filter ("project"). */
   noun?: string;
   nounPlural?: string;
@@ -97,6 +99,8 @@ export interface GuideStep {
   required?: readonly string[];
   ask?: GuideQuestion;
   list?: GuideList;
+  /** R-CFG-40: opening the step creates the lines of the only project from the records typed since the guide opened (`lines` of the pack), once. */
+  auto?: 'lines';
   actions?: readonly GuideAction[];
   /** True when the data says the step is done; a step without one is done once shown. */
   done?: Predicate;
@@ -213,6 +217,9 @@ export function sentences(list: readonly GuideSentence[] | undefined, facts: Gui
   const shown = (list ?? []).filter((sentence) => holds(sentence.when, facts)).map((sentence) => fillSentence(sentence.text, facts));
   return numbered ? shown.map((line, index) => `${index + 1}. ${line}`) : shown;
 }
+
+/** What the list of a step says while its entity holds nothing. */
+export const emptyText = (list: GuideList, facts: GuideFacts): string | undefined => sentences(list.emptyWhen, facts)[0] ?? list.empty;
 
 export type StepState = 'done' | 'todo' | 'skipped';
 export interface StepProgress { id: string; name: string; optional: boolean; state: StepState }

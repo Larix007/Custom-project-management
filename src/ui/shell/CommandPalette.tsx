@@ -5,6 +5,7 @@ import type { JSX, TargetedKeyboardEvent } from 'preact';
 import { createPortal } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { stepIndex } from '../kit/choices';
+import { focusOrigin, giveFocusBack } from '../kit/focus-return';
 import { Icon } from '../kit/icons';
 import { KeyCap, Shortcut } from '../kit/KeyCap';
 import { layerHost, pushLayer } from '../kit/layers';
@@ -30,7 +31,16 @@ function PalettePanel(): JSX.Element {
 
   // With the layout, not after the paint: a key typed right after Ctrl K reaches the field, never the
   // control that had the focus behind (a space would press it), and Escape closes at once.
-  useLayoutEffect(() => pushLayer(close), []);
+  // F-APP-39: closed, the focus goes back to the control it was opened from.
+  const box = useRef<HTMLDivElement>(null);
+  const [origin] = useState(focusOrigin);
+  useLayoutEffect(() => {
+    const pop = pushLayer(close);
+    return () => {
+      pop();
+      giveFocusBack(origin, box.current);
+    };
+  }, []);
   useLayoutEffect(() => input.current?.focus(), [target]);
 
   const all = useMemo(() => paletteEntries(app), []);
@@ -96,7 +106,7 @@ function PalettePanel(): JSX.Element {
   let position = -1;
   return createPortal(
     <div class="scrim scrim--top" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div class="palette" role="dialog" aria-modal="true" aria-label={t('common.search')} data-testid="palette">
+      <div ref={box} class="palette" role="dialog" aria-modal="true" aria-label={t('common.search')} data-testid="palette">
         <div class="palette__field">
           <Icon name="search" />
           {target ? <span class="palette__target">{target.title}</span> : null}

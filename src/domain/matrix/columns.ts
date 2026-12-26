@@ -108,20 +108,18 @@ export function isTypeHidden(stageId: string, hiddenStages: readonly string[]): 
 }
 
 /**
- * R-SMX-11: the sub-item columns of a type: the titles of its checklist
- * first, then those met on its items in the order met; a title counts once
- * whatever its case.
+ * R-SMX-11 (Smx_Index.OrderedTitles): the sub-item columns of a type are the titles met on its items, as the first
+ * one spells them, a title once whatever its case: those of its checklist first, in its order, then the others as
+ * met. A title of the checklist that no item carries has no column.
  */
 export function subItemTitles(checklist: readonly string[], met: readonly string[]): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of [...checklist, ...met]) {
+  const spelled = new Map<string, string>();
+  for (const raw of met) {
     const title = clean(raw);
-    if (title === '' || seen.has(title.toLowerCase())) continue;
-    seen.add(title.toLowerCase());
-    out.push(title);
+    if (title !== '' && !spelled.has(title.toLowerCase())) spelled.set(title.toLowerCase(), title);
   }
-  return out;
+  const ordered = [...checklist.map((title) => clean(title).toLowerCase()).filter((key) => spelled.has(key)), ...spelled.keys()];
+  return [...new Set(ordered)].map((key) => spelled.get(key)!);
 }
 
 /** R-SMX-14, R-SMX-28: "<stage> - <type>"; a type without stage says so. */

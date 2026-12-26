@@ -1,8 +1,9 @@
 // The events of a project beside the months of the report (R-VAR-42, F-VAR-11..13): how many a month has, what they say, and the event a comment of
 // a variance starts from. An event explains a month; it changes no amount.
-import type { Rec } from '../../domain/model/records';
+import type { Rec, Refusal } from '../../domain/model/records';
 import { isMonthKey, type MonthKey } from '../../domain/util/dates';
-import { clean } from '../../domain/util/text';
+import { clean, cleanBlock } from '../../domain/util/text';
+import { workRefusal } from '../../domain/work/messages';
 import { budgetToday } from '../budget/context';
 import { eventLine, projectEvents } from '../work/events';
 import type { VarianceContext } from './context';
@@ -48,7 +49,7 @@ export function eventsOf(ctx: VarianceContext, projectId: string, month?: MonthK
  * F-VAR-11, R-VAR-42, C-VAR-45: the event a comment of the variance of a month starts
  * from: the project, today, the month, and the description begun by the pack's
  * prefix ("Variance of Nov 2026: "). Saved with that prefix alone it is
- * refused by the rule of the events: a description of its own is required.
+ * refused (commentProblem): a description of its own is required.
  */
 export function commentPreset(ctx: VarianceContext, projectId: string, month: MonthKey, monthText: string): { entity: string; values: Record<string, unknown>; hidden: string[] } | undefined {
   const options = eventOptions(ctx);
@@ -59,4 +60,19 @@ export function commentPreset(ctx: VarianceContext, projectId: string, month: Mo
   };
   if (options.fields.month) values[options.fields.month] = month;
   return { entity: options.entity, values, hidden: [options.fields.project] };
+}
+
+/**
+ * V-134, R-SCH-74 (Dom_ProjectEvent.EventProblem, `prefill`): a comment left as it was begun explains nothing. `opening`: what
+ * the window opened with; a description that did not come from commentPreset is judged by the rule of the events alone.
+ */
+export function commentProblem(ctx: VarianceContext, opening: Readonly<Record<string, unknown>>, description: unknown, monthText: (month: MonthKey) => string): Refusal | undefined {
+  const options = eventOptions(ctx);
+  const month = options?.fields.month ? monthOf(opening[options.fields.month]) : null;
+  if (!options || !month) return undefined;
+  const begun = cleanBlock(ctx.services.i18n.t('variance.comment.prefill', { month: monthText(month) }));
+  if (cleanBlock(opening[options.fields.description]) !== begun || cleanBlock(description) !== begun) return undefined;
+  const field = options.fields.description;
+  const label = ctx.budget.reader.entityDef(options.entity)?.fields.find((candidate) => candidate.key === field)?.label ?? field;
+  return workRefusal('WORK_EVENT_REQUIRED', { field: label, variant: `${options.entity}.${field}` }, { field });
 }

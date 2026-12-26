@@ -1,6 +1,9 @@
 // Oracles ported from the VBA tests of the Tracker (tests/Tst_Phases.bas: names, deletion, a type once, the plan, items, the report, the project form, subsets).
+import { sayOf } from '../../../src/application/work/say';
+import { TEMPLATE_APPLY_TEXTS } from '../../../src/domain/work/template-texts';
+import { templateApplyLabels } from '../../../src/packs/tracker/features/template-messages';
 import { describe, expect, it } from 'vitest';
-import { freeName, keepCodesOfLevel, milestoneProblem, neighbour, nextPrefixedId, nextStageId, normalizeColor, requiredWithClosing, stageLabel, yesOrEmpty } from '../../../src/domain/work/catalogue';
+import { freeName, keepCodesOfLevel, milestoneProblem, neighbour, nextPrefixedId, nextStageId, normalizeColor, requiredWithClosing, stageLabel } from '../../../src/domain/work/catalogue';
 import { checklistTitles, normalizeChecklist } from '../../../src/domain/work/items';
 import {
   addTypeProblem, appliesTo, applyChoiceProblem, countLowerTypes, followedTemplate, leadTimeOf, ownPredecessors, planApplication, reportText,
@@ -61,7 +64,7 @@ describe('templates (R-SCH-63..73)', () => {
     expect(plan[2]!.item.titles).toBe('b1');
     expect(plan[2]!.item.predecessors).toBe('A');
     expect(plan.filter((entry) => !entry.exists)).toHaveLength(3);
-    expect(skipped).toEqual(['Charlie (C): inactive in the catalogue.', 'X: not in the catalogue.']);
+    expect(skipped).toEqual([{ type: 'C', name: 'Charlie' }, { type: 'X' }]);
     const fresh = planApplication(sample, types, [{ key: 'P3', subsetValue: '' }], false, new Set());
     expect(fresh.plan.map((entry) => entry.line)).toEqual(['P3', 'P3']);
     expect(fresh.skipped).toHaveLength(2);
@@ -123,16 +126,16 @@ describe('templates (R-SCH-63..73)', () => {
   });
 
   it('R-SCH-72 words the report of an application', () => {
-    const base = { template: 'eSync', target: 'project P-1', createdLines: [], notes: [] };
-    const nouns = { template: 'Phase Template', item: 'activity', items: 'activities', subItem: 'task(s)', line: 'PN Level' };
-    const text = reportText({ ...base, created: 1, subItems: 3, waiting: 2 }, nouns);
+    const base = { template: 'eSync', target: 'P-1', createdLines: [], notes: [], lineNoun: 'PN Level' };
+    const say = sayOf({ config: { pack: () => ({ labels: templateApplyLabels }) } as never }, TEMPLATE_APPLY_TEXTS);
+    const text = reportText({ ...base, created: 1, subItems: 3, waiting: 2 }, say);
     expect(text).toContain("Phase Template 'eSync' applied to project P-1.");
     expect(text).toContain('1 activity created, with 3 task(s).');
     expect(text).toContain('2 PN Level activities will be created with each new PN Level.');
-    const none = reportText({ ...base, created: 0, subItems: 0, waiting: 0 }, nouns);
+    const none = reportText({ ...base, created: 0, subItems: 0, waiting: 0 }, say);
     expect(none).toContain('Nothing was missing: no activity or task was created.');
     expect(none).not.toContain('PN Level activit');
-    expect(reportText({ ...base, created: 2, subItems: 0, waiting: 0, createdLines: ['P-1: Kickoff'], notes: ['X: not in the catalogue.'] }, nouns))
+    expect(reportText({ ...base, created: 2, subItems: 0, waiting: 0, createdLines: ['P-1: Kickoff'], notes: ['X: not in the catalogue.'] }, say))
       .toContain('Existing activities are left as they are.\n\nCreated:\n- P-1: Kickoff\n\nSkipped or adjusted:\n- X: not in the catalogue.\n');
   });
 
@@ -182,7 +185,6 @@ describe('stages, milestones, orders (R-SCH-16..20)', () => {
     expect(neighbour(['a', 'b', 'c'], 1, 1)).toBe('c');
     expect(neighbour(['a', 'b', 'c'], 0, -1)).toBeUndefined();
     expect(neighbour(['a', 'b', 'c'], 2, 1)).toBeUndefined();
-    expect([yesOrEmpty(true), yesOrEmpty('yes'), yesOrEmpty('No'), yesOrEmpty('')]).toEqual(['Yes', 'Yes', '', '']);
   });
 });
 

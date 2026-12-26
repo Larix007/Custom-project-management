@@ -81,5 +81,3 @@ export function neighbour<T>(ordered: readonly T[], index: number, direction: -1
   return index >= 0 && index < ordered.length && other >= 0 && other < ordered.length ? ordered[other] : undefined;
 }
 
-/** R-SCH-16: a flag is written "Yes" or left empty, never "No". */
-export const yesOrEmpty = (flag: unknown): 'Yes' | '' => (flag === true || /^(yes|true|1)$/i.test(clean(flag)) ? 'Yes' : '');

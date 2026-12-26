@@ -17,16 +17,18 @@ import { fitZoom, SCALE_ZOOM, clampZoom, type Scale } from '../../../domain/gant
 import { firstWeekday } from '../../../domain/personal/formats';
 import { keysOf } from '../../../domain/gantt/settings';
 import { effective, readGanttState, writeGanttState, type GanttState } from '../../../domain/gantt/settings';
+import { onDarkScreen } from '../../../domain/gantt/options';
 import { unfolded, type GanttRow } from '../../../domain/gantt/rows';
 import { DataGrid, ROW_HEIGHTS, type GridDisplay, type GridViewState } from '../../kit/grid';
 import { ContextMenu } from '../../kit/Menu';
+import { usePrintSheet } from '../../kit/print-sheet';
 import { EmptyState } from '../../kit/EmptyState';
-import { useApp, useDataVersion } from '../../shell/app-context';
+import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import type { ViewProps } from '../../shell/plugins';
 import { useGridViews } from '../records/GridViews';
 import { ALL_COLUMNS, ganttColumns } from './columns';
 import { BaselineDialog, DragDialog, SettingsDialog, type SettingsValues } from './dialogs';
-import { exportChart, tooltipOf } from './export';
+import { chartSheet, exportChart, tooltipOf } from './export';
 import { openRow, rowMenu, type RowMenu } from './menus';
 import { OptionsDialog } from './OptionsDialog';
 import { ganttHub, servicesOf, type ChartApi } from './state';
@@ -88,6 +90,9 @@ export function GanttView({ view, projectId }: ViewProps): JSX.Element {
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState<Open | null>(null);
   const panes = useRef<HTMLDivElement>(null);
+  // The chart is drawn on the surface of the theme: a dark one asks for lighter lines and texts.
+  const dark = useUi((state) => state.theme) === 'dark';
+  const colors = useMemo(() => (dark ? onDarkScreen(model.options.colors) : model.options.colors), [dark, model.options.colors]);
   const timeline = useRef<TimelineApi | null>(null);
   const gridMenu = useRef<RowMenu | null>(null);
   const scroller = (): HTMLElement | null => panes.current?.querySelector('.grid__scroll') ?? null;
@@ -138,8 +143,13 @@ export function GanttView({ view, projectId }: ViewProps): JSX.Element {
     });
     setOpen(null);
   };
+  const exported = (): Parameters<typeof exportChart>[1] => ({ model, rows: shown.filter((row): row is GanttRow => row !== null), scale: eff.scale, zoom: eff.zoom, floats: eff.floats, links: eff.links, months, first: first - 7, last: end + 7, name: view.label });
+  const paper = usePrintSheet(() => chartSheet(app, exported()), 'gantt-printing');
   const exportAs = (format: 'svg' | 'png' | 'print'): void => {
-    void exportChart(app, { model, rows: shown.filter((row): row is GanttRow => row !== null), scale: eff.scale, zoom: eff.zoom, floats: eff.floats, links: eff.links, months, first: first - 7, last: end + 7, name: view.label }, format);
+    if (format !== 'print') return void exportChart(app, exported(), format);
+    const { host } = app.env;
+    if (host) paper.print(() => host.print());
+    else app.notifier.note(t('maintenance.print.none'), { level: 'warning' });
   };
   const api: ChartApi = {
     openSettings: () => setOpen({ kind: 'settings' }), openOptions: () => setOpen({ kind: 'options' }), openBaseline: () => setOpen({ kind: 'baseline', projectId }),
@@ -207,7 +217,7 @@ export function GanttView({ view, projectId }: ViewProps): JSX.Element {
             <DataGrid<GanttRow>
               columns={columns} rows={rows} rowId={(row) => row.id} label={view.label} testId="gantt-grid" selectable={false}
               rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]} features={{ group: false }} outline={GANTT_OUTLINE}
-              viewState={gridState} onViewStateChange={(next) => gridViews.onChange({ ...next, groupBy: [], frozenRows: 0 })}
+              viewState={gridState} onViewStateChange={(next, spelled) => gridViews.onChange({ ...next, groupBy: [], frozenRows: 0 }, spelled ? { ...spelled, groupBy: [], frozenRows: 0 } : undefined)}
               onDisplay={follow} onOpenRow={(row) => openRow(app, model, row)}
               rowClass={(row) => `gantt__row gantt__row--${row.level}`}
               menuItems={(target) => { const row = byId.get(target.rowIds[0] ?? '') ?? null; const menu = rowMenu(app, model, row, host); gridMenu.current = menu; return menu.items; }}
@@ -222,7 +232,7 @@ export function GanttView({ view, projectId }: ViewProps): JSX.Element {
             />
             <div class="gantt__chart" style={{ paddingTop: `${offset}px` }}>
               <Timeline
-                rows={shown} model={model} zoom={eff.zoom} scale={eff.scale} origin={first - pad} last={end + pad} rowHeight={display.rowHeight} headerHeight={display.headerHeight}
+                rows={shown} model={model} colors={colors} zoom={eff.zoom} scale={eff.scale} origin={first - pad} last={end + pad} rowHeight={display.rowHeight} headerHeight={display.headerHeight}
                 top={top} floats={eff.floats} links={eff.links} months={months} firstWeekday={firstWeekday(app.personal.prefs.weekStart())} label={`${view.label} - ${model.info(eff.scale)}`} help={t('gantt.keys')}
                 canMove={canMove} canLink={!locked && canLink(services)} tooltip={(row, hit) => tooltipOf(app, model, row, hit)} floatText={(days) => t('gantt.float', { days })}
                 onScrollBy={(pixels) => { const element = scroller(); if (element) element.scrollTop += pixels; }}

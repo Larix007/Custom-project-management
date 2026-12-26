@@ -149,7 +149,7 @@ export function ViewsSection({ item, onItem }: { item?: string; onItem(id: strin
       />
       {removed.length > 0 ? (
         <p class="muted" data-testid="views-removed">
-          {t('config.view.removed')}{' : '}
+          {t('config.view.removed')}{' '}
           {removed.map((view) => (
             <Button key={view.id} size="sm" icon="restore" disabled={locked} data-testid="view-bring-back" onClick={() => settled(app, restoreDeliveredView(deps, view.id))}>{view.label}</Button>
           ))}

@@ -17,10 +17,11 @@ import type { MonthKey } from '../../../domain/util/dates';
 import type { ReportRow } from '../../../domain/variance/report';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
+import { usePrintSheet } from '../../kit/print-sheet';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import type { ViewProps } from '../../shell/plugins';
 import { SCurve, VarianceBars } from './Charts';
-import { printReport } from './print';
+import { printSheet } from './print';
 import { SectionGrid } from './SectionGrid';
 import { chartDimensionLabel, originOf, servicesOf, varianceUi } from './state';
 
@@ -87,6 +88,10 @@ export function ReportView({ view, projectId }: ViewProps): JSX.Element {
   const hasCharts = result.curve.length > 0 || result.bars.length > 0;
   const dimensionLabel = chartDimensionLabel(app, ctx);
 
+  // C-VAR-55: the report alone on the page, through the printing of the host.
+  const { host } = app.env;
+  const paper = usePrintSheet(() => printSheet(report, signs), 'variance-printing');
+
   return (
     <div class="variance" data-testid="variance-view">
       <div class="variance__bar" role="toolbar" aria-label={report.title}>
@@ -98,7 +103,7 @@ export function ReportView({ view, projectId }: ViewProps): JSX.Element {
         <span class="variance__spacer" />
         {hasCharts ? <Button size="sm" pressed={charts} onClick={() => { chartsShown = !charts; setCharts(chartsShown); }} data-testid="variance-charts-toggle">{t('variance.toolbar.charts')}</Button> : null}
         <Button size="sm" icon="download" onClick={exportAll} data-testid="variance-export">{t('variance.toolbar.export')}</Button>
-        <Button size="sm" onClick={() => printReport(report, signs)} data-testid="variance-print-open">{t('variance.toolbar.print')}</Button>
+        <Button size="sm" disabled={host ? false : t('maintenance.print.none')} onClick={() => { if (host) paper.print(() => host.print()); }} data-testid="variance-print-open">{t('variance.toolbar.print')}</Button>
         {readOnly ? null : <Button size="sm" icon="settings" onClick={() => varianceUi.set({ options: true })} data-testid="variance-options-open">{t('variance.toolbar.options')}</Button>}
       </div>
       <div class="variance__body">

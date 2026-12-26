@@ -18,7 +18,7 @@ export const budgetFeature: BudgetOptions = {
       { key: 'type', field: 'budgetType', kind: 'value', list: 'BUDGET_TYPE', label: 'Budget Type' },
       { key: 'category', field: 'expenseCategory', kind: 'value', list: 'EXPENSE_CATEGORY', label: 'Expense Category' },
       { key: 'line', field: 'transition', kind: 'line', label: 'PN Level' },
-      { key: 'item', field: 'activity', kind: 'item', label: 'activity' },
+      { key: 'item', field: 'activity', kind: 'item', label: 'Activity' },
     ],
     sourceList: 'SOURCE_TYPE',
     sourceRoles: { entered: 'entered', derived: 'derived' },
@@ -198,6 +198,9 @@ export const budgetLabels: Record<string, string> = {
   'budget.held.one': '{month} already holds an ACTUAL entry on this line: {entry}.\n\nYes: add another entry of {new}; both are kept.\n'
     + 'No: replace the existing entry with this one; the amount, PO Number, Source Reference and Comments of the existing entry are lost.\n'
     + 'Cancel: write nothing and go back to the form.',
+  // Dom_BudgetCell.HeldQuestion words its answers Yes, No and Cancel: the buttons say the same.
+  'budget.held.add': 'Yes',
+  'budget.held.replace': 'No',
   'budget.held.many': '{month} already holds {count} ACTUAL entries on this line, {total} in total.\n\nOK: add another entry of {new}; the others are kept.\n'
     + 'Cancel: write nothing and go back to the form.\n\nTo change one of them, cancel, close the form, then double-click the cell and choose it.',
   'budget.held.movingOne': '{month} already holds an ACTUAL entry on that line: {entry}.\n\nOK: move this entry there, {new}; what the cell holds is kept beside it.\n'

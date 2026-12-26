@@ -3,8 +3,9 @@
 // from a referential, the lead times and the start date of a project.
 import type { Command, Ctx } from '../../../application/commands';
 import { factsOf, guideOf, guideProgress, setGuideState } from '../../../application/guide/context';
+import { createLines, plannedLines, type LineOptions } from '../../../application/guide/lines';
 import { contextOf } from '../../../application/work/context';
-import { firstStep, type GuideOptions } from '../../../domain/guide/model';
+import { firstStep, stepOf, type GuideOptions } from '../../../domain/guide/model';
 import type { App } from '../../shell/app-model';
 import { guideUi } from './state';
 
@@ -22,8 +23,29 @@ export function openGuide(app: App, step?: string): void {
   const first = step ?? firstStep(guide, factsOf(app.ws, guide));
   guideUi.reset();
   guideUi.set({ open: true, step: first, visited: [first], baseline });
+  enterStep(app, first);
   // Opening the guide again brings its progress back in the shell.
   if (!app.ws.store.readOnly().on) setGuideState(app.ws, { later: false }, { label: app.t('guide.gesture.resume') });
+}
+
+/** Shows a step; one that creates lines by itself does it now, once, and says how many (R-CFG-40). */
+export function enterStep(app: App, step: string): void {
+  const ui = guideUi.get();
+  guideUi.set({ step, visited: ui.visited.includes(step) ? ui.visited : [...ui.visited, step], ...(ui.result && ui.result.step !== step ? { result: undefined } : {}) });
+  const guide = guideOf(app.ws) as (GuideOptions & GuideExtras) | undefined;
+  const options = guide?.lines as LineOptions | undefined;
+  const def = options ? app.ws.store.entityDef(options.entity) : undefined;
+  if (!options || !def || stepOf(guide!, step)?.auto !== 'lines') return;
+  const plan = plannedLines(app.ws, options, ui);
+  if (!plan) return;
+  // Noted first: what is refused is not tried again at each opening of the step.
+  guideUi.set({ tried: plan.tried });
+  const done = createLines(app.ws, options, plan.parentId, plan.subjects, {}, app.gesture('create', def));
+  if (!done.ok) { app.notifier.note(app.say(done.refusal), { level: 'warning' }); return; }
+  const project = app.ws.store.entityDef(app.projectEntity);
+  const rec = app.ws.store.table(app.projectEntity).get(plan.parentId);
+  const text = app.t('guide.lines.auto', { count: done.value.created.length, project: String(rec?.[project?.businessKey?.[0] ?? project?.titleField ?? 'id'] ?? ''), noun: def.labelPlural ?? def.label });
+  guideUi.set({ result: { step, text } });
 }
 
 const idsOf = (ctx: Ctx): string[] => (Array.isArray(ctx.args?.ids) ? (ctx.args.ids as string[]) : ctx.selection?.ids ?? []);

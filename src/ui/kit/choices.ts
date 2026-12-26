@@ -27,6 +27,18 @@ export function filterChoices(choices: readonly Choice[], query: string): Choice
   return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).map((item) => item.choice);
 }
 
+/** What a list may add to: a record that is not in it yet, by the text searched. */
+export interface NewChoice {
+  /** Adds it; the value to pick, or why it cannot be added. */
+  add(text: string): { value: string } | { problem: string };
+}
+
+/** The text a list offers to add: what was searched, unless a choice already bears that name. */
+export function textToAdd(choices: readonly Choice[], query: string): string | undefined {
+  const text = query.trim();
+  return text === '' || choices.some((choice) => foldText(choice.label) === foldText(text)) ? undefined : text;
+}
+
 /** The label of a value among the choices; the value itself when it is not among them. */
 export function choiceLabel(choices: readonly Choice[], value: string | null | undefined): string {
   if (value === null || value === undefined || value === '') return '';
@@ -43,4 +55,28 @@ export function stepIndex(count: number, from: number, delta: number): number {
 /** The name assistive technologies read for a control: "Statut (obligatoire)" when a value must be given. */
 export function requiredName(label: string | undefined, required: boolean | undefined, t: (key: string) => string): string | undefined {
   return label !== undefined && required ? `${label} (${t('form.required')})` : label;
+}
+
+/**
+ * F-APP-39: where a key moves in a list of `count` items (a menu, a row of tabs), the active one being `from`: the arrows of
+ * its direction wrap around, Home and End go to the ends. Null when the key is not one of the list.
+ */
+export function listKeyIndex(key: string, count: number, from: number, direction: 'vertical' | 'horizontal'): number | null {
+  if (count <= 0) return null;
+  const [back, on] = direction === 'vertical' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+  if (key === on) return stepIndex(count, from, 1);
+  if (key === back) return stepIndex(count, from, -1);
+  if (key === 'Home') return 0;
+  return key === 'End' ? count - 1 : null;
+}
+
+/** The next item whose label starts with the letter typed, after the active one; null when none does. */
+export function letterIndex(labels: readonly string[], letter: string, from: number): number | null {
+  const wanted = foldText(letter);
+  if (wanted.trim() === '') return null;
+  for (let step = 1; step <= labels.length; step++) {
+    const index = (from + step) % labels.length;
+    if (foldText(labels[index] ?? '').startsWith(wanted)) return index;
+  }
+  return null;
 }

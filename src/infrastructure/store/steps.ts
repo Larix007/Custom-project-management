@@ -17,6 +17,8 @@ export interface StepHost {
   /** Runs `fn` atomically without rules nor derivations; everything is rolled back when it throws. */
   runRaw(gesture: GestureInfo, fn: (tx: TxState) => void): { changes: RecChange[]; meta: string[] };
   announce(direction: Direction, gesture: GestureInfo, changes: RecChange[], meta: string[]): void;
+  /** The lists of the history changed without the data (a refused gesture left them). */
+  historyChanged(label: string): void;
 }
 
 /** A gesture of the step no longer applies: the whole step is rolled back. */
@@ -105,7 +107,10 @@ export class Steps {
       };
     }
     const refuse = (entry: UndoEntry, problem: string, detail?: StepProblem): UndoResult => {
-      if (!kept) from.splice(from.indexOf(entry), 1);
+      if (!kept) {
+        from.splice(from.indexOf(entry), 1);
+        this.host.historyChanged(entry.gesture.label);
+      }
       const refusal: Refusal = undoRefusal(entry.gesture.label, problem, direction, kept, detail);
       return { ok: false, removed: !kept, gesture: entry.gesture, refusal };
     };
@@ -133,6 +138,13 @@ export class Steps {
     return { ok: true, gesture: last.gesture, gestures: entries.map((entry) => entry.gesture) };
   }
 
+  /** Puts back what an atomic group wrote before it failed: no history on either side, the screens are told. */
+  takeBack(entry: UndoEntry): void {
+    const gesture: GestureInfo = { label: entry.gesture.label, undoable: false };
+    const outcome = this.host.runRaw(gesture, (tx) => this.write(entry, 'undo', tx));
+    this.host.announce('undo', gesture, outcome.changes, outcome.meta);
+  }
+
   private write(entry: UndoEntry, direction: Direction, tx: TxState): void {
     const { core } = this.host;
     const stamp = core.clock();
@@ -143,7 +155,13 @@ export class Steps {
       const next = steppedRecord(core, change, direction, stamp, by);
       logWrite(core, tx, change.entity, change.id, true);
       if (next) table.put(next);
-      else table.delete(change.id);
+      else {
+        // The version of a record never goes down (R-DAT-31): the picture that would bring it back takes the version it leaves with.
+        const leaving = table.get(change.id)?._v ?? 0;
+        const picture = direction === 'undo' ? change.after : change.before;
+        if (picture && picture._v < leaving) change[direction === 'undo' ? 'after' : 'before'] = { ...picture, _v: leaving };
+        table.delete(change.id);
+      }
     }
     for (const change of entry.meta ?? []) {
       core.writeMeta(tx, change.key, clone(direction === 'undo' ? change.before : change.after));

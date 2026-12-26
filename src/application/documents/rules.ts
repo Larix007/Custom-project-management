@@ -27,6 +27,24 @@ const DEFAULT_SORT_STEP = 10;
 const living = (reader: Reader, entity: string, field: string, id: string): Rec[] =>
   reader.table(entity).find(field, id).filter((rec) => !reader.isHidden(entity, rec.id));
 
+/**
+ * R-IMP-56, R-IMP-60, R-GAP-08: the path of a file is written by the actions that file it (attach, replace, link,
+ * detach), never typed: a form, a grid, a paste or an import that writes another one is refused (Doc_References.SaveReference).
+ */
+function pathRule(services: DocumentServices, entity: string): StoreRule {
+  return {
+    name: `documents.path.${entity}`,
+    entity,
+    onWrite(ctx) {
+      const { gesture } = ctx;
+      if (gesture.asStored || gesture.system || gesture.command?.startsWith('documents.') || isTakeOver(ctx)) return;
+      const field = documentOptions(services)?.holders.find((item) => item.entity === entity)?.pathField;
+      if (!field || same(ctx.before?.[field], ctx.after[field])) return;
+      return refusalOf(services.i18n, { code: 'DOC_PATH_TYPED', params: { field: labelOf(ctx.def, field) } }, { entity, field });
+    },
+  };
+}
+
 function referenceRule(services: DocumentServices, entity: string): StoreRule {
   const current = (): { holder: HolderDef; options: DocumentOptions } | undefined => {
     const options = documentOptions(services);
@@ -212,6 +230,7 @@ export function installDocuments(services: DocumentServices): void {
   const options = documentOptions(services);
   if (!options) return;
   for (const holder of options.holders) {
+    services.store.addRule(pathRule(services, holder.entity));
     if (holder.reference) services.store.addRule(referenceRule(services, holder.entity));
     if (holder.quote) services.store.addRule(quoteRule(services, holder.entity));
   }

@@ -10,14 +10,16 @@ import { startDerivation, typeFollowRule, workItemRule } from './store-rules';
 import { eventRule } from './events';
 import { installUpdateHandler } from '../config/updates';
 import { levelRestoreRule } from './level-change';
+import { levelQuestionRule } from './level-question';
 import { LEVEL_MOVE_HANDLER, levelMoveHandler } from './level-update';
 import { lineRule } from './line-rules';
+import { itemLinkRule } from './link-rule';
 import { templateRule } from './templates';
 
 export function workRules(services: WorkServices): StoreRule[] {
   return [
     workItemRule(services), typeFollowRule(services), typeCatalogueRule(services), ownPredecessorRule(services), milestoneRule(services),
-    stageRule(services), peopleRule(services), sourcingRule(services), templateRule(services), levelRestoreRule(services), eventRule(services), lineRule(services),
+    stageRule(services), peopleRule(services), sourcingRule(services), templateRule(services), levelRestoreRule(services), levelQuestionRule(services), eventRule(services), lineRule(services), itemLinkRule(services),
   ];
 }
 

@@ -42,6 +42,9 @@ export function viewChangeKind(before: ViewShown, after: ViewShown): ViewChangeK
   if (!same(a.sort, b.sort)) return 'sort';
   if (!same(a.filters, b.filters)) return 'filter';
   if (!same(a.groupBy, b.groupBy) || !same(a.collapsed, b.collapsed) || !same(a.subtotals, b.subtotals)) return 'group';
+  // A column dropped among the frozen ones takes their pin: what the user made is a move, named as one.
+  const ids = (state: GridViewState, other: GridViewState): string[] => state.columns.map((column) => column.id).filter((id) => other.columns.some((column) => column.id === id));
+  if (!same(ids(a, b), ids(b, a))) return 'columns';
   const pins = (state: GridViewState): unknown => state.columns.filter((column) => column.pin !== undefined).map((column) => [column.id, column.pin]);
   if (a.frozenRows !== b.frozenRows || !same(pins(a), pins(b))) return 'freeze';
   if (!same(a.columns, b.columns)) return 'columns';
@@ -100,8 +103,10 @@ export const withoutTarget = (history: ViewHistory, target: string): ViewHistory
 export interface ViewHistoryHolder {
   /** A screen shown says how to put an arrangement back; the function returned is called when it leaves. */
   attach(target: string, show: (shown: ViewShown) => void): () => void;
-  /** An arrangement the user just made on a screen. */
-  record(target: string, before: ViewShown, after: ViewShown): void;
+  /** An arrangement the user just made on a screen; `spelled`: the state replaced with every column written out, to name the gesture. */
+  record(target: string, before: ViewShown, after: ViewShown, spelled?: GridViewState): void;
+  /** Told each time what Ctrl+Z or Ctrl+Y would do may have changed: the buttons that say it are drawn again. */
+  subscribe(fn: () => void): () => void;
   undoable(): ViewStep | undefined;
   redoable(): ViewStep | undefined;
   /** Puts back what the last arrangement replaced; false when there is none to undo now. */
@@ -119,20 +124,28 @@ export function createViewHistory(data: DataStack, now: () => number = () => Dat
   const settle = (): void => { history = settled(history, ids(), data.redoStack().length > 0); };
   // A new gesture of the data closes what could be redone: said at once, not at the next key.
   data.subscribe?.(() => { if (history.undo.length > 0 || history.redo.length > 0) settle(); });
+  const listeners = new Set<() => void>();
+  const changed = (): void => listeners.forEach((listener) => listener());
   const holder: ViewHistoryHolder = {
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
     attach(target, show) {
       shows.set(target, show);
       return () => {
         if (shows.get(target) !== show) return;
         shows.delete(target);
         history = withoutTarget(history, target);
+        changed();
       };
     },
-    record(target, before, after) {
-      const kind = viewChangeKind(before, after);
-      if (kind === null) return;
+    record(target, before, after, spelled) {
+      if (viewChangeKind(before, after) === null) return;
+      const kind = viewChangeKind(spelled ? { viewId: before.viewId, state: spelled } : before, after) ?? 'columns';
       settle();
       history = recorded(history, { target, before, after, kind, anchor: top(), at: now() });
+      changed();
     },
     undoable() { settle(); return undoableStep(history, top()); },
     redoable() { settle(); return redoableStep(history, top()); },
@@ -142,6 +155,7 @@ export function createViewHistory(data: DataStack, now: () => number = () => Dat
       if (!step || !show) return false;
       history = afterUndo(history);
       show(step.before);
+      changed();
       return true;
     },
     redo() {
@@ -150,6 +164,7 @@ export function createViewHistory(data: DataStack, now: () => number = () => Dat
       if (!step || !show) return false;
       history = afterRedo(history);
       show(step.after);
+      changed();
       return true;
     },
   };

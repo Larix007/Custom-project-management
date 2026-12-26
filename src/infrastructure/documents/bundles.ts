@@ -15,7 +15,7 @@ export const zipBundles: BundleCodec = {
       const files = unzipSync(bytes);
       return ok(Object.entries(files).filter(([path]) => !path.endsWith('/')).map(([path, content]) => ({ path, bytes: content })));
     } catch (error) {
-      return refused({ code: 'BUNDLE_UNREADABLE', message: `The file is not a zip archive that can be read (${error instanceof Error ? error.message : String(error)}).` });
+      return refused({ code: 'BUNDLE_UNREADABLE', message: `The file is not a zip archive that can be read (${error instanceof Error ? error.message : String(error)}).`, params: { problem: error instanceof Error ? error.message : String(error) } });
     }
   },
   // "PK\x03\x04": the signature of the first file of a zip.

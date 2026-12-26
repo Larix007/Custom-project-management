@@ -9,7 +9,7 @@ import { controlCommandId, controlLabel, visibleTabs, type SurfaceControl, type 
 import { Button } from '../kit/Button';
 import { Dialog } from '../kit/Dialog';
 import { Shortcut } from '../kit/KeyCap';
-import { Tabs } from '../kit/Tabs';
+import { tabPanel, Tabs } from '../kit/Tabs';
 import { useApp, useDataVersion, useUi } from './app-context';
 import { controlState, runControl, surfaceOf, viewLabel } from './surface';
 
@@ -68,9 +68,9 @@ export function SurfaceMenu(): JSX.Element | null {
           data-testid="surface-search" data-autofocus onInput={(event) => setQuery(event.currentTarget.value)}
         />
         {wanted.length === 0 ? (
-          <Tabs tabs={tabs.map((tab) => ({ id: tab.id, label: tab.label }))} active={shown.id} onChange={setActive} label={t('maintenance.menu.title')} class="surface__tabs" />
+          <Tabs tabs={tabs.map((tab) => ({ id: tab.id, label: tab.label }))} active={shown.id} onChange={setActive} label={t('maintenance.menu.title')} panel="surface-panel" class="surface__tabs" />
         ) : null}
-        <div class="surface__body" data-testid="surface-body" data-tab={shown.id}>
+        <div class="surface__body" {...(wanted.length === 0 ? tabPanel('surface-panel', shown.id) : {})} data-testid="surface-body" data-tab={shown.id}>
           {drawn.map((tab) => tab.groups.map((group) => {
             const controls = group.controls.filter((control): control is SurfaceControl => control !== '-' && matches(control));
             if (controls.length === 0) return null;

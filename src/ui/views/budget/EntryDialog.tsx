@@ -14,10 +14,10 @@ import { budgetContext, monthText } from '../../../application/budget/context';
 import type { EntryAnswers, EntryStep, PlanOutcome } from '../../../application/budget/entries';
 import { dimensionEntity, dimensionLabel, natureOf, type StoredEntry } from '../../../application/budget/ledger';
 import { citedOrderWarning } from '../../../application/budget/order-report';
-import { cellEntries, deleteEntry, entryComment, entryReference, formRefusal, isMove, leaveQuestion, openedEntries, saveForm } from '../../../application/budget/pivot-cell';
+import { deleteEntry, entryComment, entryReference, formRefusal, heldQuestion, isMove, leaveQuestion, openedEntries, saveForm } from '../../../application/budget/pivot-cell';
 import { reasonPrompt } from '../../../application/budget/pivot-edit';
-import { entryChoices, entryText } from '../../../domain/budget/actuals';
 import { totalOf } from '../../../domain/budget/entries';
+import { entryChoices, entryText } from '../../../domain/budget/actuals';
 import { budgetRefusal } from '../../../domain/budget/messages';
 import type { LedgerDimension } from '../../../domain/budget/options';
 import { isMonthKey, type MonthKey } from '../../../domain/util/dates';
@@ -116,20 +116,15 @@ export function EntryDialog({ projectId, preset, create, onClose }: { projectId:
       if (question !== '' && !(await app.notifier.confirm(question, { title: app.t('budget.leave.title') }))) return;
     }
     // R-BUD-16: a month that already holds an entry: add another beside it, or replace its amount (never for an entry that moves).
-    if (natureOf(ctx, scenario) === 'actual' && amount.trim() !== '' && (!original || moving)) {
-      const there = cellEntries(ctx, projectId, { scenario, dims, month: month as MonthKey }).filter((entry) => entry.id !== original?.id);
-      const params = { month: monthText(app.ws, month as MonthKey), count: there.length, total: formatCents(totalOf(there), { group: ',' }), new: entryText(null, order, words).replace('(none) ', `${amount.trim()} `), entry: there[0] ? entryText(there[0].amount, there[0].order, words) : '' };
-      if (there.length > 0 && moving) {
-        if (!(await app.notifier.confirm(app.t(there.length === 1 ? 'budget.held.movingOne' : 'budget.held.movingMany', params), { title: app.t('budget.held.title'), yes: app.t('kit.ok'), no: app.t('kit.cancel') }))) return;
-        beside = true;
-      } else if (there.length === 1) {
-        const answer = await app.notifier.ask(app.t('budget.held.one', params), { title: app.t('budget.held.title'), yes: app.t('budget.held.add'), no: app.t('budget.held.replace'), cancel: true });
-        if (answer === 'cancel') return;
-        step.target = answer === 'no' ? { id: there[0]!.id } : 'new';
-      } else if (there.length > 1) {
-        if (!(await app.notifier.confirm(app.t('budget.held.many', params), { title: app.t('budget.held.title'), yes: app.t('kit.ok'), no: app.t('kit.cancel') }))) return;
-        step.target = 'new';
-      }
+    // The words of the text are those of the buttons; the way out is the default, as in the original.
+    const question = heldQuestion(services, ctx, projectId, { original, step });
+    if (question?.kind === 'choose') {
+      const answer = await app.notifier.ask(question.text, { title: app.t('budget.held.title'), yes: app.t('budget.held.add'), no: app.t('budget.held.replace'), cancel: true, default: 'cancel' });
+      if (answer === 'cancel') return;
+      step.target = answer === 'no' ? { id: question.held[0]!.id } : 'new';
+    } else if (question) {
+      if (!(await app.notifier.confirm(question.text, { title: app.t('budget.held.title'), yes: app.t('kit.ok'), no: app.t('kit.cancel') }))) return;
+      if (moving) beside = true; else step.target = 'new';
     }
     await run((answers) => saveForm(services, ctx, { original, step }, { label: app.t('budget.entry.gesture'), command: 'budget.entry' }, answers, beside));
   };

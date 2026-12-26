@@ -111,7 +111,7 @@ describe('the cut of an item at the current month (Dom_LevelPast)', () => {
       .toBe('Change of level (V-299): takes the forecast from 2027-03 of the PN Level activities P1, P2; their past (actual 100.00, baseline 0.00) stays on them.');
     expect(targetNote(FIRST, 'the project activity', 1, { actual: 0, baseline: 0 }, WORDS)).toContain('its past');
     expect(takenText(80000, FIRST)).toBe('forecast 800.00 from 2027-03');
-    const places = { lower: 'PN Level', upper: 'project row' };
+    const places = { lower: 'the PN Level', upper: 'the project row' };
     expect(pastText(0, true, { actual: 1000, baseline: 1000, past: 1000 }, places)).toBe('');
     expect(pastText(1, false, { actual: 1000, baseline: 2000, past: 3000 }, places)).toBe(
       'it keeps its past, closed on the project row (Completed at the end of last month unless already closed): actual 10.00, baseline shown 20.00, forecast of the past months 30.00');

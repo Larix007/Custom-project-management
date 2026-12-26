@@ -17,6 +17,17 @@ export const shellLabels: Record<string, string> = {
   'maintenance.cmd.inspectorClose': 'Hide Data Sheets',
   'maintenance.cmd.reset': 'Reset Workbook Data...',
   'shell.loadDemo': 'Demo Workbook',
+  // The groups of the settings, by their key (settings.ts).
+  'settings.group.agenda': 'Agenda',
+  'settings.group.budget': 'Budget',
+  'settings.group.currencies': 'Currencies',
+  'settings.group.developer': 'Developer',
+  'settings.group.documents': 'Documents',
+  'settings.group.gantt': 'Gantt Chart',
+  'settings.group.milestones': 'Milestones',
+  'settings.group.schedule': 'Schedule',
+  'settings.group.technical': 'Technical',
+  'settings.group.variance': 'Budget Variance',
 
   'maintenance.verify.title': 'Verify',
   'maintenance.verify.complete': 'Verification complete. All the expected sheets, tables and columns are in place, no key is duplicated and no reference is orphaned.',
@@ -27,6 +38,7 @@ export const shellLabels: Record<string, string> = {
   'maintenance.verify.f.duplicateId': '{table}: {count} duplicated {key} ({examples}).',
   'maintenance.verify.f.blankId': '{table}: {count} row(s) without {key}.',
   'maintenance.verify.f.orphans': '{table}.{field}: {count} row(s) cite a missing {parent} ({examples}).',
+  'maintenance.verify.f.pendingUpdates': 'Data updates: this tracker received {done} of {last}; the next writable opening, or {rebuild}, adds the missing delivered data.',
   'maintenance.verify.f.noSchema': 'tb_meta has no schema_version.',
   'maintenance.verify.f.schemaDiffers': 'Schema version {stored} in the workbook, {engine} in the add-in.',
 
@@ -54,20 +66,27 @@ export const shellLabels: Record<string, string> = {
   'maintenance.error.code': '(error {code})',
 
   'maintenance.update.title': 'New version available',
-  'maintenance.update.available': '{title} {version} ({build}) is available: save your work and restart Excel.',
-  'maintenance.update.readOnlyUntil': 'Until you restart, a tracker already updated by this version opens read-only.',
+  'maintenance.update.available': '{title} {version} ({build}) is available: save your work, then open the tracker with the new application file.',
+  'maintenance.update.readOnlyUntil': 'Until you do, a tracker already updated by this version opens read-only.',
 
 
-  // The opening (Dat_Migrations.TooOldMessage, NewerMessage; R-GAP-01).
-  'open.tooOld': 'This tracker was updated by a newer Tracker add-in (tracker schema {stored}, it needs add-in schema {min} or later; this one is schema {engine}), so it is open read-only.\n\nSave your other work, close Excel completely and open it again to load the new add-in.',
-  'open.newer': 'This tracker was updated by a newer Tracker add-in (tracker schema {stored}, this one is schema {engine}): you can keep working.\n\nWhen convenient, save, close Excel completely and open it again to load the new add-in.',
+  // The delivered data corrected at the opening (Set_DataUpdates.AddedSummary, SayWarnings; Set_ESyncUpdate.RenameTypes).
+  'update.summary': 'Tracker data updated: {labels}.',
+  'update.warnings.title': 'Tracker data updated',
+  'update.warnings': "The update of this tracker's data reports:\n\n{lines}\n\nThe whole report is in the log (Setup > Maintenance > Open Log).",
+  'update.typeName.done': '{count} activity type(s) renamed as in the eSync list',
+  'update.typeName.kept': 'activity type {from} kept (named by the team)',
+  'update.typeName.refused': 'activity type {from} not renamed ({reason})',
+  'update.typeName.taken': 'the name is that of the type {holder}',
+
+  // The opening (Dat_Migrations.TooOldMessage, NewerMessage; R-GAP-01), said for an application that is one file opened in a browser (R-DAT-14):
+  // there is no Excel to close and no %TEMP% log to send.
+  'open.tooOld': 'This tracker was updated by a newer version of the application (tracker schema {stored}, it needs schema {min} or later; this version is schema {engine}), so it is open read-only.\n\nOpen it with the new version of the application file (index.html): ask the tracker owner for it.',
+  'open.newer': 'This tracker was updated by a newer version of the application (tracker schema {stored}, this version is schema {engine}): you can keep working.\n\nWhen convenient, open it with the new version of the application file (index.html): ask the tracker owner for it.',
   // The conversion at the opening (R-GAP-02).
-  'open.converted': 'This tracker was updated to this version of the Tracker add-in. Every user must close Excel and reopen it to load the new add-in.',
+  'open.converted': 'This tracker was updated to this version of the application. Anyone who opens a copy of it needs this version of the application file (index.html), or a later one.',
   'open.convertedCopy': 'A copy of the tracker as it was before the update: {where}',
-  'open.notConverted': 'This tracker could not be updated to this add-in ({problem}): nothing was changed.\n\nOpen it in edit mode from its folder when nobody else has it open; if this comes back, send the log (Tracker-log.txt in %TEMP%) to the tracker owner.',
-  'open.stepFailed': 'This tracker could not be fully updated to this add-in ({problem}): the update is tried again the next time it is opened in edit mode.\n\nSend the log (Tracker-log.txt in %TEMP%) to the tracker owner.',
-  // App_Main.PreparationFailed (R-APP-10).
+  'open.stepFailed': 'This tracker could not be fully updated to this version of the application ({problem}), so it is open read-only: the update is tried again the next time it is opened.\n\nSend the log (Setup > Maintenance > Open Log) to the tracker owner.',
   // Dat_Store.RefusalOf (R-APP-08): the tracker somebody else holds.
   'open.readOnly': 'This tracker is open read-only (locked by someone else, opened as read-only, or a version from the history): your changes cannot be saved.\n\nTo work in it, close it without saving and open it again when it is free.',
-  'open.failed': 'This tracker could not be prepared ({problem}), so it is open read-only.\n\nClose it WITHOUT saving and open it again; if this happens again, send the log (Tracker-log.txt in %TEMP%) to the tracker owner.',
 };

@@ -34,7 +34,11 @@ function toggleActive<R>(rt: GridRuntime<R>): void {
 
 export function handleGridKey<R>(rt: GridRuntime<R>, event: TargetedKeyboardEvent<HTMLDivElement>): void {
   if (event.defaultPrevented || event.isComposing || (event.target as HTMLElement).closest('[data-grid-ignore]')) return;
-  const action = gridKeyAction(event, { editing: rt.editing !== null });
+  const action = gridKeyAction(event, { editing: rt.editing !== null, leaving: rt.leaving.current });
+  // Escape on a cell stays the key of the layer above (a drawer closes on it): the grid only lets the next Tab go.
+  // Shift alone comes before a Shift+Tab: it is no gesture of its own.
+  if (event.key !== 'Shift') rt.leaving.current = event.key === 'Escape' && rt.editing === null;
+  if (rt.leaving.current && event.key === 'Escape') rt.announce(rt.t('grid.leaving'));
   if (!action) return;
   const { model, selection } = rt;
   const bounds = model.bounds;

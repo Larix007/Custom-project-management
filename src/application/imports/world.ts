@@ -12,10 +12,20 @@ import { numberText } from '../../domain/util/numbers';
 import { clean, textOf } from '../../domain/util/text';
 import type { KernelServices } from '../ports/services';
 
+/** A record as a file names it: its code, else its title. */
+export function fileText(reader: Reader, entity: string, id: unknown): string {
+  const def = reader.entityDef(entity);
+  const rec = reader.table(entity).get(clean(id));
+  if (!def || !rec) return clean(id);
+  const key = def.businessKey?.[0];
+  return key !== undefined && clean(rec[key]) !== '' ? clean(rec[key]) : recordTitle(def, rec, reader);
+}
+
 export function worldOf(services: Pick<KernelServices, 'lists'>, reader: Reader, year: number, now?: string): ImportWorld {
   const cache = new Map<string, WorldRecord[]>();
   const context: EntryContext = { lists: services.lists, refs: (field) => refOptions(reader, field) };
   const fieldOf = (entity: string, key: string) => reader.entityDef(entity)?.fields.find((field) => field.key === key);
+  const refText = (entity: string, id: unknown): string => fileText(reader, entity, id);
   return {
     year,
     now,
@@ -36,15 +46,9 @@ export function worldOf(services: Pick<KernelServices, 'lists'>, reader: Reader,
     text(entity, key, value) {
       const field = fieldOf(entity, key);
       if (value === null || value === undefined) return '';
-      if (Array.isArray(value)) return value.map((item) => textOf(item)).join(', ');
+      if (Array.isArray(value)) return field?.kind === 'multiref' && field.ref ? value.map((item) => refText(field.ref!, item)).join('; ') : value.map((item) => textOf(item)).join(', ');
       if (field?.kind === 'money' && typeof value === 'number') return numberText(fromCents(value));
-      if (field?.kind === 'ref' && field.ref) {
-        const def = reader.entityDef(field.ref);
-        const rec = reader.table(field.ref).get(clean(value));
-        if (!def || !rec) return clean(value);
-        const key0 = def.businessKey?.[0];
-        return key0 !== undefined && clean(rec[key0]) !== '' ? clean(rec[key0]) : recordTitle(def, rec, reader);
-      }
+      if (field?.kind === 'ref' && field.ref) return refText(field.ref, value);
       return clean(value);
     },
     list(entity, key) {

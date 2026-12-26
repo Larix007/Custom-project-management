@@ -11,7 +11,7 @@ import { arrangeTabs, firstWeekday, formatDate } from '../../domain/personal';
 import type { Identity } from '../../application/ports/system';
 import type { Workspace } from '../../application/workspace/open';
 import { deviceIdentity, type Booted } from '../../application/workspace/session';
-import { createI18n, DICTIONARIES, refusalText } from '../../application/i18n/i18n';
+import { DICTIONARIES, refusalText } from '../../application/i18n/i18n';
 import { ENGINE_TEXTS } from './engine-texts';
 import type { GestureInfo, Refusal } from '../../domain/model/records';
 import { settingsWordedIn } from '../../domain/config/effective-pack';
@@ -19,6 +19,9 @@ import { SURFACE_PREFIX } from '../../domain/maintenance/surface';
 import type { EntityDef, FieldDef, SettingDef, ViewDef } from '../../domain/model/schema';
 import { containerField, refOptions, refTitle, type DraftProblem, type RefOption } from '../../domain/records';
 import type { DisplayFormats, Translate } from '../kit/context';
+import { gestureNames } from './gesture-names';
+import { lastView } from './last-view';
+import type { Replaced } from './replaced';
 import { createGridHub, type GridHub } from '../kit/grid/hub';
 import type { Notifier } from '../kit/notify';
 import type { ShellPlugins } from './plugins';
@@ -73,6 +76,8 @@ export interface App {
   menu(ids: readonly string[], extra?: Partial<Ctx>): MenuItem[];
   /** A refusal or a problem in the language of the interface. */
   say(refusal: Pick<Refusal, 'code' | 'message' | 'params'>): string;
+  /** The name of a gesture of the history, in the language of the user whatever the one it was made in. */
+  gestureName(label: string): string;
   problemText(problem: DraftProblem): string;
   /** How creating a record of this entity is named: the pack's own wording ("new.<entity>") when it gives one. */
   newLabel(def: EntityDef): string;
@@ -97,8 +102,8 @@ export interface App {
   reload(): Promise<void>;
   /** Leaves the workspace of this computer, kept as a restore point, and shows the first-run screen. */
   startOver(): Promise<void>;
-  /** Brings back the workspace of a restore point; resolves with what went wrong, if anything. */
-  restore(pointId: string): Promise<string | void>;
+  /** Brings back the workspace of a restore point; resolves with what went wrong, if anything. `as`: it takes back a replacement, or makes it again. */
+  restore(pointId: string, as?: Pick<Replaced, 'direction' | 'kind'>): Promise<string | void>;
   /** Locks or unlocks the workspace; every screen follows at once. */
   setReadOnly(reason: string | null): void;
   /** Called when something the store does not announce changed (the read-only state). */
@@ -116,7 +121,7 @@ export interface AppParts {
   packIds: readonly string[];
   reload(): Promise<void>;
   startOver(): Promise<void>;
-  restore(pointId: string): Promise<string | void>;
+  restore(pointId: string, as?: Pick<Replaced, 'direction' | 'kind'>): Promise<string | void>;
 }
 
 export function createApp(parts: AppParts): App {
@@ -132,10 +137,9 @@ export function createApp(parts: AppParts): App {
   // a text the pack overrides without translating leaves the place to the text of the engine in that language.
   const wanted = language === 'auto' ? pack().locale : language;
   ws.config.setLanguage(wanted, (key) => key in DICTIONARIES[wanted] || key in extra[wanted]);
-  const i18n = createI18n({
-    locale: language === 'auto' ? pack().locale : language, labels: () => pack().labels,
-    extra,
-  });
+  // One object words everything: a gesture named by a service, a month of the budget and a screen speak the same language.
+  const i18n = ws.i18n;
+  ws.speak(wanted, extra);
   const t: Translate = (key, params) => i18n.t(key, params);
   const projectEntity = pack().levels.find((level) => !level.parent)?.entity ?? pack().entities[0]?.key ?? '';
   let drawerGuard: (() => Promise<boolean>) | null = null;
@@ -150,7 +154,6 @@ export function createApp(parts: AppParts): App {
     return readOnly.on && command?.writes ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined;
   };
 
-  // The services name their gestures in the language of the pack, as the kernel does: the history reads them.
   const named = (key: string, fallback: string, params?: Record<string, unknown>): string => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback);
   const userKey = (): string => booted.profiles.current().id;
   const personal: Personal = {
@@ -158,7 +161,7 @@ export function createApp(parts: AppParts): App {
     prefs,
     views: createSavedViews({
       store: ws.store, settings: ws.settings, userKey, memory: env.memory, name: named,
-      reservedNames: () => [t('views.standard')], copyWord: () => t('views.copyWord'),
+      reservedNames: () => [t('views.standard')], refusedSigns: () => ws.config.feature<{ refusedSigns?: string[] }>('views')?.refusedSigns ?? [], copyWord: () => t('views.copyWord'),
     }),
     shortcuts: createShortcutEditor(registry, prefs, () => pack().commands ?? []),
     dashboards: createDashboards(
@@ -205,6 +208,7 @@ export function createApp(parts: AppParts): App {
         view: route.page === 'project' ? route.viewId ?? app.projectViews()[0]?.id : route.page,
         project: app.currentProject(),
         selection: state.selection ?? undefined,
+        ...(state.line ? { args: { line: state.line } } : {}),
         ...extra,
       };
     },
@@ -231,6 +235,7 @@ export function createApp(parts: AppParts): App {
       if (text.length > 0) notifier.note(text, { level: 'warning' });
       return false;
     },
+    gestureName: gestureNames(ws.config, i18n.locale, t),
     say(refusal) {
       return refusalText(i18n, { code: refusal.code, message: refusal.message, params: refusal.params });
     },
@@ -243,7 +248,10 @@ export function createApp(parts: AppParts): App {
     gesture(kind, def) {
       return { label: t(`gesture.${kind}`, { label: def.label }) };
     },
-    navigate(route) {
+    navigate(asked) {
+      // A project asked without a tab opens on the one it was left on.
+      const left = asked.page === 'project' && asked.viewId === undefined ? lastView(env.memory, asked.projectId, app.projectViews().map((view) => view.id)) : undefined;
+      const route = asked.page === 'project' && left !== undefined ? { ...asked, viewId: left } : asked;
       const hash = routeHash(route);
       if (window.location.hash === hash) ui.set({ route });
       else window.location.hash = hash;

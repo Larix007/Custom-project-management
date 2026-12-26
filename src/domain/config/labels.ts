@@ -71,7 +71,7 @@ export function renameLabel(overrides: WorkspaceOverrides, delivered: ConfigPack
     if (!def || !field) return unknown();
     const source = delivered.entities.find((entity) => entity.key === entityKey)?.fields.find((f) => f.key === fieldKey);
     if (label.length > 0 && def.fields.some((f) => f.key !== fieldKey && f.label.trim().toLowerCase() === label.toLowerCase())) {
-      return refusal('FIELD_EXISTS', `${def.label} already has a field named '${label}'.`, { entity: entityKey, field: fieldKey });
+      return refusal('FIELD_EXISTS', `${def.label} already has a field named '${label}'.`, { entity: entityKey, field: fieldKey, params: { entity: def.label, label } });
     }
     const change = ((overrides.entities ??= {})[entityKey] ??= {});
     if (!source) {

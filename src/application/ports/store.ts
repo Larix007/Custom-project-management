@@ -57,9 +57,10 @@ export interface Store extends Reader {
   /**
    * Runs a use case made of several transactions as ONE gesture: one history entry holds what
    * they all wrote. `fn` may return a promise: the group closes when it settles. What was
-   * committed before a failure stays written, and stays one entry.
+   * committed before a failure stays written, and stays one entry - unless `atomic`: when `fn`
+   * throws, or returns a refused `Result`, everything it wrote is taken back and nothing enters the history.
    */
-  group<R>(gesture: GestureInfo, fn: () => R): R;
+  group<R>(gesture: GestureInfo, fn: () => R, options?: { atomic?: boolean }): R;
   /** Undoes the last gesture of the user; system entries above it are stepped over when they wrote nothing of it. */
   undo(): UndoResult;
   redo(): UndoResult;
@@ -129,6 +130,11 @@ export interface StoreOptions {
   coalesceMs?: number;
   /** Generator of the ids of the records and of the gestures. */
   newUuid: IdGenerator;
+  /**
+   * Words a refusal in the language of the user and the terms of the pack before it is handed back: what a rule
+   * of the engine refused reads the same on every screen. As the rule wrote it when absent.
+   */
+  word?: (refusal: Refusal) => Refusal;
 }
 
 /** Builds an empty store for a schema: the adapter the composition root chose. */

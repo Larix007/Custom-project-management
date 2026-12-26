@@ -95,13 +95,15 @@ export function performGesture<R>(requests: readonly EditRequest<R>[], kind: Edi
   const asked = clearing && open.length === 0 ? requests.slice(0, 1) : open;
   const read = buildEdits(asked, options.rowId, options.lockedReason);
   let answered: readonly CellRefusal[] = [];
+  let more: { asked?: boolean; said?: string; written?: number } = {};
   if (read.edits.length > 0) {
     const answer = options.onEdit ? options.onEdit({ kind, edits: read.edits }) : undefined;
     const sent = new Set(read.edits.map((edit) => `${edit.rowId}\u0001${edit.columnId}`));
+    if (answer) more = { asked: answer.asked, said: answer.report, written: answer.written };
     // An answer about a cell that was not in the batch counts for nothing.
     answered = (answer?.refusals ?? []).filter((refusal) => sent.has(`${refusal.rowId}\u0001${refusal.columnId}`));
   }
   return buildReport({
-    kind, sent: read.edits.length, unchanged: read.unchanged, local: read.refusals, answered, clipped: options.clipped, skipped: options.skipped,
+    kind, sent: read.edits.length, unchanged: read.unchanged, local: read.refusals, answered, clipped: options.clipped, skipped: options.skipped, ...more,
   });
 }

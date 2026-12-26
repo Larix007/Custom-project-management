@@ -8,6 +8,7 @@ import { listKey } from '../util/text';
 import { parseLeadTime } from './dates';
 import { normalizePredecessors, splitCodes } from './deps/graph';
 import { workRefusal } from './messages';
+import type { TemplateSay } from './template-texts';
 
 /** R-SCH-65: the values an element is reserved to: separated by ; or , — none means every line. */
 export function subsetValues(value: unknown): string[] {
@@ -47,7 +48,7 @@ export function subsetProblem(typed: unknown, allowed: readonly string[], rootLe
     if (match) stored.push(match); else unknown.push(`'${value}'`);
   }
   if (unknown.length === 0) return { stored };
-  return { stored: [], problem: workRefusal('WORK_TEMPLATE_SUBSET_UNKNOWN', { field, unknown: unknown.join(', '), values: allowed.length > 0 ? allowed.join(', ') : 'none' }) };
+  return { stored: [], problem: workRefusal('WORK_TEMPLATE_SUBSET_UNKNOWN', { field, unknown: unknown.join(', '), values: allowed.length > 0 ? allowed.join(', ') : 'none', ...(allowed.length > 0 ? {} : { variant: 'EMPTY' }) }) };
 }
 
 /** R-SCH-64: the name of a template: required, unique whatever the case, never shaped like an identifier. */
@@ -96,7 +97,7 @@ export function addTypeProblem(others: readonly TemplateItem[], type: string, su
   const twin = others.find((item) => item.type.trim().toUpperCase() === code && subsetsOverlap(item.subset, subset));
   if (!twin) return null;
   const held = subsetValues(twin.subset);
-  return workRefusal('WORK_TEMPLATE_TYPE_TWICE', { type: code, scope: held.length > 0 ? held.join('; ') : 'every value', all: held.length === 0 });
+  return workRefusal('WORK_TEMPLATE_TYPE_TWICE', { type: code, scope: held.length > 0 ? held.join('; ') : 'every value', all: held.length === 0, ...(held.length > 0 ? {} : { variant: 'ALL' }) });
 }
 
 /** R-SCH-66: a type stays open to another element while none of its elements is "for all". */
@@ -123,6 +124,8 @@ export function leadTimeOf(templateLead: unknown, typeLead: unknown): number | n
 
 export interface TypeInfo { name: string; root: boolean; active: boolean }
 export interface TargetLine { key: string; subsetValue?: unknown }
+/** A type of the template left out: unknown to the catalogue, or (its name given) inactive in it. */
+export interface SkippedType { type: string; name?: string }
 export interface PlanEntry { line: string; type: string; item: TemplateItem; exists: boolean }
 
 /** The key of a planned item: its line (empty for the project) and its type. */
@@ -135,11 +138,11 @@ export const planKey = (line: string, type: string): string => `${line}#${type.t
  */
 export function planApplication(
   items: readonly TemplateItem[], types: ReadonlyMap<string, TypeInfo>, lines: readonly TargetLine[], withProject: boolean, existing: ReadonlySet<string>,
-): { plan: PlanEntry[]; skipped: string[] } {
+): { plan: PlanEntry[]; skipped: SkippedType[] } {
   const plan: PlanEntry[] = [];
-  const skipped: string[] = [];
+  const skipped: SkippedType[] = [];
   const planned = new Set<string>();
-  const note = (text: string): void => { if (!skipped.includes(text)) skipped.push(text); };
+  const note = (type: string, name?: string): void => { if (!skipped.some((known) => known.type === type)) skipped.push({ type, ...(name === undefined ? {} : { name }) }); };
   const add = (line: string, type: string, item: TemplateItem): void => {
     const key = planKey(line, type);
     if (planned.has(key)) return;
@@ -150,9 +153,9 @@ export function planApplication(
     const code = item.type.trim().toUpperCase();
     if (code === '') continue;
     const definition = types.get(code);
-    if (!definition) { note(`${code}: not in the catalogue.`); continue; }
+    if (!definition) { note(code); continue; }
     if (definition.root && !withProject) continue;
-    if (!definition.active) { note(`${definition.name} (${code}): inactive in the catalogue.`); continue; }
+    if (!definition.active) { note(code, definition.name); continue; }
     if (definition.root) add('', code, item);
     else for (const line of lines) if (appliesTo(item.subset, line.subsetValue)) add(line.key, code, item);
   }
@@ -187,21 +190,21 @@ export interface ApplicationReport {
   waiting: number;
   createdLines: string[];
   notes: string[];
+  /** What a line of the lower level is called. */
+  lineNoun: string;
 }
 
 /** C-SCH-44: the created lines a report names before "... and N more." (Sch_PhaseApply.MAX_LINES_SHOWN). */
 export const MAX_REPORT_LINES = 60;
-const shortened = (lines: readonly string[]): string[] =>
-  (lines.length <= MAX_REPORT_LINES ? [...lines] : [...lines.slice(0, MAX_REPORT_LINES), `... and ${lines.length - MAX_REPORT_LINES} more.`]);
-
-/** R-SCH-72: the report of an application, in the words of the original (`nouns`: how the pack names things). */
-export function reportText(report: ApplicationReport, nouns = { template: 'Template', item: 'item', items: 'items', subItem: 'sub-item(s)', line: 'line' }): string {
-  const lines = [`${nouns.template} '${report.template}' applied to ${report.target}.`, ''];
-  lines.push(report.created === 0 ? `Nothing was missing: no ${nouns.item} or ${nouns.subItem.replace('(s)', '')} was created.`
-    : `${report.created} ${report.created === 1 ? nouns.item : nouns.items} created, with ${report.subItems} ${nouns.subItem}.`);
-  if (report.waiting > 0) lines.push(`${report.waiting} ${nouns.line} ${report.waiting === 1 ? nouns.item : nouns.items} will be created with each new ${nouns.line}.`);
-  lines.push(`Existing ${nouns.items} are left as they are.`);
-  if (report.createdLines.length > 0) lines.push('', 'Created:', ...shortened(report.createdLines).map((line) => `- ${line}`));
-  if (report.notes.length > 0) lines.push('', 'Skipped or adjusted:', ...report.notes.map((line) => `- ${line}`));
+/** R-SCH-72: the report of an application (Dom_Phases.ApplicationReport), in the words of the pack. */
+export function reportText(report: ApplicationReport, say: TemplateSay): string {
+  const lines = [say('work.template.applied', { template: report.template, target: report.target }), ''];
+  lines.push(report.created === 0 ? say('work.template.nothing') : say('work.template.created', { count: report.created, subItems: report.subItems }));
+  if (report.waiting > 0) lines.push(say('work.template.waiting', { count: report.waiting, line: report.lineNoun }));
+  lines.push(say('work.template.left'));
+  const shown = report.createdLines.slice(0, MAX_REPORT_LINES);
+  if (report.createdLines.length > shown.length) shown.push(say('work.template.more', { count: report.createdLines.length - shown.length }));
+  if (shown.length > 0) lines.push('', say('work.template.createdHeading'), ...shown.map((line) => `- ${line}`));
+  if (report.notes.length > 0) lines.push('', say('work.template.skippedHeading'), ...report.notes.map((line) => `- ${line}`));
   return `${lines.join('\n')}\n`;
 }

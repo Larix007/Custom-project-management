@@ -208,6 +208,7 @@ const en: Dictionary = {
   'config.importConfirm': 'Replace the configuration of this workspace with the one of {file}? The records are not touched; one undo brings the former configuration back.',
   'config.importRefused': '{file} was not loaded: {problem}',
   'config.imported': '{file} loaded: {lists} list {lists|value|values} and {settings} {settings|setting|settings} written.',
+  'config.importRefusedSettings': 'Settings left as they were: {settings}',
   'config.importUnknownLists': 'Lists this workspace does not have were ignored: {lists}.',
   'config.importedNote': 'Configuration loaded.',
 };
@@ -418,6 +419,7 @@ const fr: Dictionary = {
   'config.importConfirm': 'Remplacer la configuration de cet espace par celle de {file} ? Les données ne sont pas touchées ; une annulation ramène l’ancienne configuration.',
   'config.importRefused': '{file} n’a pas été chargé : {problem}',
   'config.imported': '{file} chargé : {lists} {lists|valeur|valeurs} de liste et {settings} {settings|réglage|réglages} écrits.',
+  'config.importRefusedSettings': 'Réglages laissés tels quels : {settings}',
   'config.importUnknownLists': 'Listes absentes de cet espace ignorées : {lists}.',
   'config.importedNote': 'Configuration chargée.',
 };

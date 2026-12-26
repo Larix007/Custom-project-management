@@ -13,7 +13,7 @@ import { exportTable } from '../../../application/tables/export';
 import type { Refusal, Result } from '../../../domain/model/records';
 import type { DropPosition } from '../../../domain/outline/moves';
 import { visibleNodes, type OutlineNode } from '../../../domain/outline/tree';
-import { counterText, filterByText, listPolicy, nounOf } from '../../../domain/records';
+import { counterText, filterByText, listPolicy, nounOf, typedTitle } from '../../../domain/records';
 import { today } from '../../../domain/util/dates';
 import { isRecursive } from '../../../domain/work/options';
 import { Button, IconButton } from '../../kit/Button';
@@ -30,7 +30,7 @@ import { outlineColumns, outlineRows, type OutlineRow } from './columns';
 import { outlineUi, servicesOf, useOutlineUi } from './state';
 
 const DROP_ATTRIBUTE = 'data-outline-drop';
-const MENU_IDS = ['outline.indent', 'outline.outdent', 'outline.bulkEdit'];
+const MENU_IDS = ['outline.addChild', 'outline.indent', 'outline.outdent', 'outline.bulkEdit'];
 
 /** The rows are a tree: a sort orders the siblings under their parent, a filter shows a match with the rows it sits under. */
 const TREE_OUTLINE = { depth: (row: OutlineRow): number => row.indent };
@@ -39,7 +39,7 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
   const app = useApp();
   const { t, ws } = app;
   const version = useDataVersion();
-  useOutlineUi();
+  const { under: asked } = useOutlineUi();
   const drawer = useUi((state) => state.drawer);
   const services = useMemo(() => servicesOf(app), [app]);
   const [filter, setFilter] = useState('');
@@ -91,6 +91,21 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
     };
   }, [selected, blocked, projectId, model]);
 
+  // "Add under this row": the add line takes the names of its children, one after the other, until Escape.
+  const place = asked?.projectId === projectId ? model?.outline.byKey.get(asked.key) : undefined;
+  const leavePlace = (): void => outlineUi.set({ under: null });
+  useEffect(() => leavePlace, [projectId]);
+  useEffect(() => {
+    if (!place || !model) return;
+    const { item, subItems } = model.ctx.options;
+    const child = place.kind === 'item' && !isRecursive(model.ctx.options) ? subItems?.entity : place.kind === 'subItem' ? undefined : item.entity;
+    const def = child ? ws.store.entityDef(child) : undefined;
+    if (def && typedTitle(def)) return void (folded.has(place.key) && outlineUi.toggle(projectId, place.key));
+    leavePlace();
+    const refusal = def ? add('', place.key) : t('outline.cannotHold');
+    if (refusal) app.notifier.note(refusal, { level: 'warning' });
+  }, [asked]);
+
   if (!model || !built || !itemDef) return <EmptyState title={t('outline.none')} />;
   const { ctx, outline } = model;
   const recursive = isRecursive(ctx.options);
@@ -107,17 +122,14 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
   const siblingIds = (node: OutlineNode): string[] => shown.filter((row) => row.node.entity === node.entity).map((row) => row.node.id);
   const open = (node: OutlineNode): void => app.openRecord(node.entity, node.id, siblingIds(node));
 
-  /** Create in place: last of the project, or the form when a title is not enough (an activity needs its type). */
-  const add = (title: string, parentKey?: string): string | void => {
-    const added = addRow(services, projectId, title, { parentKey }, { label: t('gesture.create', { label: itemDef.label }) });
+  /** Create in place: under the row asked, else last of the project, or the form when a title is not enough (an activity needs its type). */
+  function add(title: string, parentKey?: string): string | void {
+    const added = addRow(services, projectId, title, { parentKey }, { label: t('gesture.create', { label: itemDef?.label ?? '' }) });
     if (!added.ok) return app.say(added.refusal);
     if (added.value.form) app.openCreate(added.value.form.entity, added.value.form.values, added.value.form.hidden);
     else if (parentKey && folded.has(parentKey)) outlineUi.toggle(projectId, parentKey);
-  };
-  const addChild = (node: OutlineNode): void => {
-    const refusal = add('', node.key);
-    if (refusal) app.notifier.note(refusal, { level: 'warning' });
-  };
+  }
+  const addChild = (node: OutlineNode): void => outlineUi.set({ under: { projectId, key: node.key } });
 
   const edit = (batch: EditBatch<OutlineRow>): EditAnswer => {
     const gesture = app.gesture(batch.kind === 'toggle' ? 'edit' : batch.kind, itemDef);
@@ -248,8 +260,8 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
             && (row.node.kind !== 'item' ? row.node.kind !== 'subItem' : column.id === model.options.fields.effort ? row.roll.computed.effort : row.roll.computed.dates) ? 'outline-computed' : undefined)}
           emptyText={t('records.empty', { items: nounOf(itemDef.labelPlural) })}
           addRow={{
-            placeholder: t('records.addPlaceholder', { item: nounOf(itemDef.label) }),
-            onAdd: (text) => add(text),
+            placeholder: place ? t('outline.addUnder', { title: place.title }) : t('records.addPlaceholder', { item: nounOf(itemDef.label) }),
+            onAdd: (text) => add(text, place?.key), place: place ? { key: place.key, onLeave: leavePlace } : undefined,
             disabled: readOnly.on ? blocked : undefined,
           }}
           rowActions={(row) => (

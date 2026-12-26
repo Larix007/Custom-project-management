@@ -8,7 +8,7 @@ import { SYSTEM_FIELDS, type Rec } from '../../../domain/model/records';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { DataGrid, type GridColumn } from '../../kit/grid';
-import { Tabs } from '../../kit/Tabs';
+import { tabPanel, Tabs } from '../../kit/Tabs';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { upkeepOf } from '../../shell/upkeep';
 import { panelOf } from './panel-state';
@@ -53,8 +53,9 @@ export function DeveloperDialog(): JSX.Element {
     >
       <Tabs
         tabs={[{ id: 'tables', label: t('maintenance.dev.tables'), count: schema.length }, { id: 'timings', label: t('maintenance.dev.timings'), count: timings.length }, { id: 'diagnostics', label: t('maintenance.dev.diagnostics') }]}
-        active={tab} onChange={(id) => setTab(id as typeof tab)} label={t('maintenance.dev.title')}
+        active={tab} onChange={(id) => setTab(id as typeof tab)} label={t('maintenance.dev.title')} panel="developer-panel"
       />
+      <div {...tabPanel('developer-panel', tab)}>
       {tab === 'tables' ? (
         <div class="upkeep__inspector" data-testid="developer-tables">
           <p class="muted">{t('maintenance.dev.warning')}</p>
@@ -97,6 +98,7 @@ export function DeveloperDialog(): JSX.Element {
           <li>{window.location.hash || '#/'}</li>
         </ul>
       ) : null}
+      </div>
     </Dialog>
   );
 }

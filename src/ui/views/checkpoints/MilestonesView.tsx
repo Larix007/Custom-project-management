@@ -38,15 +38,15 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
   const dateText = app.formats().date;
   const columns = useMemo((): GridColumn<CheckpointRow>[] => {
     const all: Record<string, GridColumn<CheckpointRow>> = {
-      project: { id: 'project', title: t('checkpoints.col.project'), kind: 'text', width: 130, value: (row) => row.project, pin: 'left' },
+      project: { id: 'project', title: t('checkpoints.col.project'), kind: 'text', width: 200, value: (row) => row.projectText, pin: 'left' },
       name: { id: 'name', title: t('checkpoints.col.name'), kind: 'text', width: 200, value: (row) => row.def.name, pin: 'left' },
-      line: { id: 'line', title: t('checkpoints.col.line'), kind: 'text', width: 150, value: (row) => row.line },
+      line: { id: 'line', title: t('checkpoints.col.line'), kind: 'text', width: 200, value: (row) => row.lineText },
       date: { id: 'date', title: t('checkpoints.col.date'), kind: 'date', width: 110, value: (row) => row.date },
       state: { id: 'state', title: t('checkpoints.col.state'), kind: 'text', width: 150, value: (row) => t(`checkpoints.state.${row.state}`) },
-      closed: { id: 'closed', title: t('checkpoints.col.closed'), kind: 'text', width: 120, align: 'right', value: (row) => `${row.closedCount} / ${row.total}` },
+      closed: { id: 'closed', title: t('checkpoints.col.closed'), kind: 'text', width: 120, align: 'right', value: (row) => `${row.closedCount}/${row.total}` },
       missing: { id: 'missing', title: t('checkpoints.col.missing'), kind: 'integer', width: 90, value: (row) => row.missing.length },
-      missingTypes: { id: 'missingTypes', title: t('checkpoints.col.missingTypes'), kind: 'text', width: 260, value: (row) => row.missing.join('; ') },
-      unjustified: { id: 'unjustified', title: t('checkpoints.col.unjustified'), kind: 'integer', width: 110, value: (row) => row.unjustified.length },
+      missingTypes: { id: 'missingTypes', title: t('checkpoints.col.missingTypes'), kind: 'text', width: 260, value: (row) => row.missingNames },
+      unjustified: { id: 'unjustified', title: t('checkpoints.col.unjustified'), kind: 'text', width: 220, value: (row) => row.unjustifiedNames },
       daysLate: { id: 'daysLate', title: t('checkpoints.col.daysLate'), kind: 'integer', width: 90, value: (row) => (row.state === 'late' ? row.daysLate : null) },
     };
     return (options?.columns ?? []).map((id) => all[id]).filter((column): column is GridColumn<CheckpointRow> => column !== undefined);
@@ -65,7 +65,7 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
   const inScope = scope === 'project' ? derived.rows.filter((row) => row.projectId === projectId) : derived.rows;
   const rows = filterRows(inScope, show, '');
   const byKey = new Map(rows.map((row) => [row.key, row]));
-  const projectName = scope === 'all' ? t('checkpoints.project.all') : inScope[0]?.project ?? t('checkpoints.project.this');
+  const projectName = scope === 'all' ? t('checkpoints.project.all') : inScope[0]?.projectText ?? t('checkpoints.project.this');
   const format = (row: CheckpointRow, column: GridColumn<CheckpointRow>): CellFormat | undefined => {
     if (column.id === 'state') return { tone: TONE[row.state], label: t(`checkpoints.state.${row.state}`), bold: row.state === 'late' };
     if (column.id === 'date' && row.state === 'late') return { tone: 'bad' };

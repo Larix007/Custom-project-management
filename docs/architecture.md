@@ -157,12 +157,13 @@ interface ViewDef { id: string; label: string; kind: string /* une sorte de vue 
 interface ConfigPack { id: string; version: number; locale: 'fr'|'en'; labels: Record<string,string>;
   entities: EntityDef[]; levels: LevelDef[]; lists: ListDef[]; settings: SettingDef[]; seeds: Record<string, unknown[]>;
   views: ViewDef[]; commands?: CommandOverride[]; importProfiles: ImportProfile[]; updates: PackUpdate[];
-  features: Record<string, unknown> /* options par fonctionnalité : work, planning, budget, matrix, forms, imports, shell, help… */ }
+  features: Record<string, unknown> /* options par fonctionnalité : work, planning, budget, matrix, forms, imports, shell, help… */;
+  translations?: Partial<Record<'fr'|'en', PackTranslation>> /* les libellés du pack dans l'autre langue */ }
 ```
 
-Le pack est une **donnée sérialisable** (JSON). L'utilisateur le modifie dans l'application (champs personnalisés, listes, types, gabarits, règles, vues, libellés, agencement des formulaires, options des fonctionnalités) ; les modifications sont stockées dans le workspace (`WorkspaceOverrides`, appliquées par `domain/config/effective-pack.ts`) et priment sur le pack livré. Une mise à jour de pack (`PackUpdate`, opérations déclaratives idempotentes) n'écrase jamais une valeur modifiée par l'utilisateur (règle du Tracker, R-APP-57..61).
+Le pack est une **donnée sérialisable** (JSON). L'utilisateur le modifie dans l'application (entités, champs personnalisés, listes et enchaînement de leurs valeurs, types, gabarits, vues et onglets, libellés, agencement des formulaires, options des fonctionnalités) ; les modifications sont stockées dans le workspace (`WorkspaceOverrides`, appliquées par `domain/config/effective-pack.ts`) et priment sur le pack livré. Une mise à jour de pack (`PackUpdate`, opérations déclaratives idempotentes) n'écrase jamais une valeur modifiée par l'utilisateur (règle du Tracker, R-APP-57..61).
 
-Chaque fonctionnalité lit ses options sous **son** nom dans `features` et les valide à la lecture (`read…Options`, `domain/<x>/options.ts`) : un pack qui ne déclare pas une fonctionnalité ne l'a pas, et ses commandes ne sont offertes nulle part (§ 5.2, « commandes sans objet »). Les profils d'import vivent dans `features.imports.profiles` (`domain/imports/profile.ts`, modifiables dans l'application) ; le champ `importProfiles` du pack, hérité de la première version du contrat, est laissé vide par les deux packs livrés.
+Chaque fonctionnalité lit ses options sous **son** nom dans `features` et les valide à la lecture (`read…Options`, `domain/<x>/options.ts`) ; le schéma de ces options, quand elle le déclare (`domain/<x>/option-schema.ts`), sert à générer leur éditeur. Un pack qui ne déclare pas une fonctionnalité ne l'a pas, et ses commandes ne sont offertes nulle part (§ 5.2, « commandes sans objet »). Les profils d'import vivent dans `features.imports.profiles` (`domain/imports/profile.ts`, modifiables dans l'application) ; le champ `importProfiles` du pack, hérité de la première version du contrat, est laissé vide par les deux packs livrés.
 
 ### 5.2 Store (port `application/ports/store.ts`, moteur `infrastructure/store/`)
 
@@ -266,8 +267,10 @@ Un jeu de registres par application (aucun état global), créé par `createPlug
 | `fieldLocks` | fonctionnalité | champs qu'une fonctionnalité calcule elle-même : verrouillés avec leur raison partout où l'enregistrement s'édite (R-BUD-87) |
 | `saveReports` | fonctionnalité | ce qui est dit après l'écriture d'un geste, quel que soit l'écran (R-BUD-88) |
 | `writeQuestions` | fonctionnalité | la question qu'une fonctionnalité pose AVANT l'écriture d'un enregistrement, quel que soit l'écran qui écrit : formulaire, cellule de la grille, bloc collé (R-BUD-87) ; la même question sur le même enregistrement n'est posée qu'une fois |
+| `writeTakeovers` | fonctionnalité | les écritures qu'une fonctionnalité enregistre elle-même après la réponse de l'utilisateur, au lieu de l'écriture ordinaire (changement de niveau d'un type et sort de ses activités) |
 | `listSources` | nom cité par `list.source` d'une étape du guide | liste dérivée des enregistrements d'une fonctionnalité, demandée par son nom par un autre écran (R-CFG-45 : les fichiers ECE déjà importés) |
 | `demoSteps` | nom cité par la démonstration du pack | ce qu'une fonctionnalité fait une fois la démonstration chargée, dans le même geste |
+| `optionSchemas` | clé de `features` | le schéma des options d'une fonctionnalité, dont l'éditeur de Configuration > Options est généré |
 | `importReaders` | `handler` d'un profil, sinon format | lecture d'un fichier source en tables : `csv`, `tsv`, `paste`, `json` (textes), `xlsx` (adaptateur) |
 | `fieldKinds` | `FieldDef.kind` | lecture et écriture d'un type de champ ajouté ; les dix-huit types livrés sont dans le noyau (`domain/records/entry.ts`) |
 | `derivations` | `FieldDef.derived` | calcul d'un champ dérivé apporté par un greffon ; ceux des tranches partagées sont posés par leur `install*` |
@@ -379,6 +382,10 @@ En plus de la configuration d'espace (pack), chaque utilisateur dispose d'une **
 | 17 | L'archive de projet (`.zip`) et la reprise d'un classeur Tracker passent par le port `DocumentGateway` ; le classeur (v1, v2) est lu par ses tables nommées d'après `exportTable` et les renommages du pack | l'échange avec le Tracker reste possible dans les deux sens sans que le cœur connaisse XLSX |
 | 18 | Aucune requête réseau : politique de sécurité du contenu `default-src 'none'` dans le fichier construit, vérifiée par un parcours Playwright sur les deux packs et les deux langues | contrainte « fichier unique hors ligne » ; un serveur s'ajoutera par un adaptateur, pas par un appel dans le code |
 | 19 | L'aide intégrée est une donnée du pack (`features.help`), et le guide utilisateur du dépôt en est la copie produite par `tools/guide.mjs` (un test refuse une copie périmée) | une seule source pour l'aide en ligne et le guide |
+| 20 | Un pack est écrit dans une langue de référence et porte la traduction de ses libellés (`translations`) ; l'aide française du Tracker nomme les vues, les commandes et les champs comme l'interface française les montre (`tests/packs/help.test.ts`), et son glossaire donne le nom anglais | l'interface se lit dans une seule langue à la fois, sans perdre la formulation exacte du Tracker |
+| 21 | Entités, vues et options se créent et se modifient dans l'application, en données (`WorkspaceOverrides`) ; chacune passe par les mêmes contrôles que le pack livré | « tout configurable » sans code ni fichier à éditer |
+| 22 | Un seul composant de tableau partout, réglages et fenêtres compris (`embedded`) ; `tests/ui/kit/grid/one-shared-grid.test.ts` refuse un `<table>` écrit à la main | tri, filtre, copie, collage et rangement des colonnes acquis sur chaque écran |
+| 23 | Les prédécesseurs propres qu'une application de gabarit crée sont acceptés ENSEMBLE (`acceptOwn`) : dans une boucle, le dernier proposé est refusé, et un refus est levé quand la boucle n'existe plus sans lui | règle du Tracker (R-SCH-37), la même pour l'application, l'ajout de lignes et l'import |
 
 ### 9.1 Décision 9 — la grille : bibliothèques évaluées et contrat retenu
 
@@ -393,7 +400,7 @@ En plus de la configuration d'espace (pack), chaque utilisateur dispose d'une **
 | Jspreadsheet CE `jspreadsheet-ce` 5.0 (MIT) | JavaScript pur ; possède un tableau 2D de valeurs | 0,3 Mo | sélection, poignée de recopie, copier-coller, tri, filtres simples | modèle « feuille » (cellules adressées A1) sans enregistrements ni types ; pas de vraie virtualisation, ni regroupement, ni lignes figées, ni XLSX ; peu d'ARIA |
 | react-datasheet-grid 4.11 (MIT) | React seulement | 0,6 Mo | édition, copier-coller, recopie vers le bas, virtualisation des lignes | une plage, ni tri, ni filtre, ni regroupement, ni colonnes réordonnables, ni export, ni ARIA |
 
-Conclusion : aucune ne couvre la liste ; les plus proches (RevoGrid, Tabulator) possèdent leurs données et écrivent cellule par cellule, ce qui contredit « une transaction et une entrée d'historique par geste », et leurs manques (multi-plages, séries, XLSX, ARIA) devraient être réécrits autour d'elles. Le composant maison est gardé et complété ; il n'ajoute aucune dépendance. À la clôture du projet, le fichier unique complet (moteur, grille, toutes les vues, les deux packs et l'aide du pack Tracker) pèse environ 2,7 Mo, non compressé ; `tools/build.mjs` et `tools/smoke-offline.mjs` affichent la taille à chaque passage.
+Conclusion : aucune ne couvre la liste ; les plus proches (RevoGrid, Tabulator) possèdent leurs données et écrivent cellule par cellule, ce qui contredit « une transaction et une entrée d'historique par geste », et leurs manques (multi-plages, séries, XLSX, ARIA) devraient être réécrits autour d'elles. Le composant maison est gardé et complété ; il n'ajoute aucune dépendance. À la clôture du projet, le fichier unique complet (moteur, grille, toutes les vues, les deux packs et l'aide du pack Tracker) pèse environ 3,2 Mo, non compressé ; `tools/build.mjs` et `tools/smoke-offline.mjs` affichent la taille à chaque passage.
 
 Contrat du composant (`src/ui/kit/grid`, API dans `index.ts` et `types.ts`) :
 

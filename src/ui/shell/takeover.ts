@@ -12,6 +12,7 @@ import { libraryOf, type Library } from '../../application/documents/library';
 import type { BundleEntry } from '../../application/ports/attachments';
 import type { Environment } from '../../application/ports/environment';
 import { importOverWorkspace } from '../../application/workspace/restore-points';
+import { writeReplaced } from './replaced';
 import { buildSnapshot } from '../../application/workspace/snapshot';
 import { META } from '../../domain/model/kernel';
 import type { App } from './app-model';
@@ -88,9 +89,10 @@ export function takeoverCommands(app: App): Command[] {
         const report = workbookReport(services, plan.value);
         // F-CFG-41 (Set_DataUpdates after Set_Import): the data updates of the pack run again, from the first, on the tables taken over.
         const point = await importOverWorkspace(env, app.booted, { ...snapshot, tables, meta: { ...snapshot.meta, [META.packUpdateDone]: 0 } });
+        writeReplaced(env.memory, { direction: 'undo', kind: 'import', point: point.id });
         await app.reload();
         const undo = async (): Promise<void> => {
-          const problem = await app.restore(point.id);
+          const problem = await app.restore(point.id, { direction: 'redo', kind: 'import' });
           if (problem) void notifier.inform(problem, { level: 'warning' });
           else notifier.note(app.t('history.pointRestored'));
         };

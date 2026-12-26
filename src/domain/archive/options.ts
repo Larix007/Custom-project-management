@@ -48,8 +48,6 @@ export interface SpanUpgradeDef {
   fallback?: { via: string; field: string };
   /** The rows left as they are: those whose status has this role. */
   closed?: { field: string; role: string };
-  /** The longest duration written. */
-  max?: number;
 }
 
 /** The workbook of the former application, read table by table (F-IMP-24). */

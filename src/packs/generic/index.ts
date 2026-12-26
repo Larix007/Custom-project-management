@@ -8,6 +8,7 @@ import { ENTITIES } from './entities';
 import { GANTT_FEATURE, GANTT_SETTINGS, GANTT_VIEWS } from './gantt';
 import { IMPORTS_FEATURE } from './imports';
 import { LISTS } from './lists';
+import { PROJECT_TEMPLATE_SEEDS } from './models';
 import { OUTLINE_FEATURE, OUTLINE_VIEWS, OVERVIEW_FEATURE, PORTFOLIO_FEATURE, PROJECT_DASHBOARD, TASK_COLUMNS } from './outline';
 import { PLANNING_FEATURE } from './planning';
 import { SHELL_FEATURE, SHELL_SETTING_DEFS } from './shell';
@@ -54,6 +55,7 @@ export const GENERIC_PACK: ConfigPack = {
     ...SHELL_SETTING_DEFS,
   ],
   seeds: {
+    projectTemplate: PROJECT_TEMPLATE_SEEDS,
     phaseTemplate: [
       { name: 'Cadrage', description: 'Objectifs, périmètre, parties prenantes', duration: 10, sort: 10 },
       { name: 'Conception', description: 'Solution détaillée et plan', duration: 20, sort: 20 },

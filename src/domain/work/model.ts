@@ -10,6 +10,7 @@ import type { LevelDef } from '../model/schema';
 import { parseDate, type IsoDate } from '../util/dates';
 import { parseNumber } from '../util/numbers';
 import { textOf } from '../util/text';
+import { sortedPositions } from './deps/graph';
 import { orderedLevels, type WorkOptions } from './options';
 import type { StatusContext } from './status';
 
@@ -126,15 +127,13 @@ export function isTypeActive(ctx: WorkContext, type: Rec): boolean {
   return isEmptyValue(value) || value === true || /^(yes|true|1|active)$/i.test(textOf(value));
 }
 
-/** R-SCH-82: the types in display order: sort order, then name. */
+/** R-SCH-38, R-SCH-82: the types in display order: sort order, then name. */
 export function typesInOrder(ctx: WorkContext): Rec[] {
   const types = ctx.options.types;
   if (!types) return [];
   const sortField = types.fields.sort;
-  const rows = ctx.reader.table(types.entity).all().map((rec) => ({
-    rec, sort: sortField ? parseNumber(rec[sortField]) ?? Number.POSITIVE_INFINITY : 0, name: typeName(ctx, rec).toUpperCase(),
-  }));
-  return rows.sort((a, b) => a.sort - b.sort || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map((row) => row.rec);
+  const rows = ctx.reader.table(types.entity).all();
+  return sortedPositions(rows.map((rec) => (sortField ? rec[sortField] : 0)), rows.map((rec) => typeName(ctx, rec))).map((at) => rows[at]!);
 }
 
 /** The default lead time of the type of an item (the value an empty lead time follows). */

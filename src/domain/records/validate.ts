@@ -103,7 +103,7 @@ export function readDraft(def: EntityDef, draft: Record<string, unknown>, ctx: D
     if (isSystemManaged(field)) continue;
     if (field.required && isEmptyValue(value)) {
       problems.push({
-        field: field.key, code: 'REQUIRED', message: `${field.label} is required.`, params: { label: field.label },
+        field: field.key, code: 'REQUIRED', message: `${field.label} is required.`, params: { label: field.label, variant: `${def.key}.${field.key}` },
       });
       continue;
     }

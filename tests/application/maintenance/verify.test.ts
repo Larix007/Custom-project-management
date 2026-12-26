@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { checkWorkspace, pendingUpdates, repairWorkspace } from '../../../src/application/maintenance/verify';
 import { rebuildWorkspace, recomputeDerived, restoreDelivered } from '../../../src/application/maintenance/rebuild';
+import { fillText } from '../../../src/domain/maintenance/integrity';
 import { META } from '../../../src/domain/model/kernel';
 import { ENGINE_SCHEMA } from '../../../src/domain/workspace/format';
 import { GENERIC_PACK } from '../../../src/packs/generic';
 import { trackerPack } from '../../../src/packs/tracker';
+import { MAINTENANCE_TEXTS } from '../../../src/application/maintenance/texts';
+import { verifyTexts } from '../../../src/ui/views/maintenance/texts';
 import { undoDepth, workspaceOf } from './support';
 
 describe('verify the workspace and repair it (Set_Verify)', () => {
@@ -41,6 +44,21 @@ describe('verify the workspace and repair it (Set_Verify)', () => {
     expect((store.table('workItem').get(ids.task) as unknown as { assignee: unknown }).assignee ?? null).toBeNull();
     // The store never undoes into a reference to nothing: the repair stays.
     expect(store.undo()).toMatchObject({ ok: false, refusal: { code: 'UNDO_REFUSED' } });
+  });
+
+  it('R-APP-41, R-APP-46 the report names the tables and the columns as the exports do, and the command that adds the delivered data by its name', async () => {
+    const ws = await workspaceOf(trackerPack);
+    const { store } = ws;
+    const template = store.table('milestoneTemplate').all()[0]!;
+    const count = store.table('milestone').find('template', template.id).length;
+    const tables = store.exportTables();
+    store.load({ ...tables, milestoneTemplate: tables.milestoneTemplate!.filter((row) => row.id !== template.id) }, store.metaEntries());
+    store.setMeta(META.packUpdateDone, 1);
+    const t = (key: string, params: Record<string, unknown> = {}): string => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fillText(MAINTENANCE_TEXTS.en[key]!, params as Record<string, string>));
+    const { report } = checkWorkspace(ws, { engineSchema: ENGINE_SCHEMA, texts: verifyTexts(t) });
+    expect(report).toContain(`tb_milestone_template_milestones.Template ID: ${count} row(s) cite a missing tb_milestone_templates (${template.id}).`);
+    expect(report).toContain('Data updates: this tracker received 1 of 2; the next writable opening, or Rebuild Workbook, adds the missing delivered data.');
+    expect(report).not.toMatch(/milestoneTemplate|milestone\.template/);
   });
 
   it('R-APP-47 a workspace of another schema or with updates to receive says so', async () => {

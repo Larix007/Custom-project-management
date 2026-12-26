@@ -3,16 +3,16 @@
 // assembles the application and shows the shell; a workspace that cannot be
 // opened says why.
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { createI18n } from '../../application/i18n/i18n';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { createI18n, refusalText } from '../../application/i18n/i18n';
 import { deviceUserName, rememberProfileDraft, type ProfileDraft } from '../../application/personal';
 import type { Environment } from '../../application/ports/environment';
 import type { WorkspaceStorage } from '../../application/ports/storage';
-import { keepBeforeUpgrade, keepStoredWorkspace, leaveWorkspace, listRestorePoints, restoreWorkspace } from '../../application/workspace/restore-points';
+import { keepBeforeUpgrade, keepStoredWorkspace, leaveWorkspace, listRestorePoints, removeRestorePoint, restoreWorkspace } from '../../application/workspace/restore-points';
 import {
   bootWorkspace, emptyStorage, readWorkspaceFile, themeMemory, writeSnapshot, type Booted,
 } from '../../application/workspace/session';
-import { openingTexts, upgradePlan } from '../../application/workspace/upgrade';
+import { openingSay, openingTexts, upgradePlan } from '../../application/workspace/upgrade';
 import type { ConfigPack } from '../../domain/model/pack';
 import type { Snapshot } from '../../domain/model/records';
 import { ENGINE_SCHEMA } from '../../domain/workspace/format';
@@ -29,6 +29,7 @@ import { followWrites } from './history-actions';
 import { findPack, firstRunLocale, resolveOpening, type PackOption } from './pack-choice';
 import { followPreferences, LAST_ROUTE_KEY } from './personalise';
 import { Button } from '../kit/Button';
+import { anchorReplaced, writeReplaced, type Replaced } from './replaced';
 import { HOME, homeRoute, parseRoute, routeHash, sameRoute } from './routing';
 import { Shell } from './Shell';
 import type { ShellPlugins } from './plugins';
@@ -76,10 +77,8 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
   const draft = useRef<ProfileDraft>({ name: deviceUserName(env.memory) });
   // The screens shown before a pack is chosen speak the language of the browser.
   const locale = useMemo(() => firstRunLocale(typeof navigator === 'undefined' ? undefined : navigator.language), []);
-  const t = useMemo<Translate>(() => {
-    const i18n = createI18n({ locale, extra: { en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en }, fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr } } });
-    return (key, params) => i18n.t(key, params);
-  }, [locale]);
+  const firstWords = useMemo(() => createI18n({ locale, extra: { en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en }, fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr } } }), [locale]);
+  const t = useMemo<Translate>(() => (key, params) => firstWords.t(key, params), [firstWords]);
   // The words of the workspace once one is open; those of the first-run screens before.
   const say = useRef<Translate>(t);
   // A save the storage refuses is said once, with its reason and a way to try again now; the use case retries by itself (§ 10.4).
@@ -103,7 +102,9 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     current.current = booted;
     // The notes of the workspace left offer to undo gestures of a store that is gone.
     for (const note of notifier.notes()) notifier.dismissNote(note.id);
-    const app = createApp({ booted, notifier, ui, env, plugins, packIds: packs.map((option) => option.pack.id), reload: start, startOver, restore });
+    const app = createApp({ booted, notifier, ui, env, plugins, packIds: packs.map((option) => option.pack.id), reload: start, startOver, restore: (pointId, as) => restore(pointId, { as }) });
+    // The replacement that opened this workspace, if one did: Ctrl+Z takes it back.
+    anchorReplaced(env.memory, booted.ws.store);
     say.current = app.t;
     followWrites(app);
     // The commands of every feature, in the order the features were plugged in.
@@ -128,7 +129,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     const said = openingTexts({
       verdict: ws.verdict, storedSchema: stored?.schemaVersion ?? ENGINE_SCHEMA, minEngine: stored?.minEngineSchema ?? ENGINE_SCHEMA, engine: ENGINE_SCHEMA,
       readOnly: ws.store.readOnly().on ? ws.store.readOnly().reason ?? '' : '', notices: ws.notices, backup: kept ? app.t('history.pointsWhere') : undefined,
-    }, (key, fallback, params) => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback));
+    }, openingSay(ws.i18n));
     if (said.reason !== undefined && said.reason !== ws.store.readOnly().reason) app.setReadOnly(said.reason);
     for (const notice of said.notices) void notifier.inform(notice, { level: 'warning' });
     // The activity log, the reports after a save, the backup of the day, the room left in the storage.
@@ -149,10 +150,12 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     }
   };
 
-  /** The address of a record of the workspace left means nothing in the next one. */
-  const leaveScreens = (): void => {
-    window.location.hash = routeHash(HOME);
-    ui.set({ route: HOME, drawer: null, selection: null, palette: false, history: false, saveState: 'saved', saveProblem: undefined });
+  /** The address of a record of the workspace left means nothing in the next one: a screen that shows none is kept. */
+  const leaveScreens = (next?: Snapshot): void => {
+    const { route } = ui.get();
+    const kept = next && (route.page !== 'project' || Object.values(next.tables).some((rows) => rows.some((row) => row.id === route.projectId))) ? route : HOME;
+    if (!sameRoute(kept, route)) window.location.hash = routeHash(kept);
+    ui.set({ route: kept, drawer: null, selection: null, palette: false, history: false, saveState: 'saved', saveProblem: undefined });
   };
 
   /** Leaves the workspace of this computer, kept as a restore point: back to the first-run screen. */
@@ -162,6 +165,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       current.current = null;
       const storage = booted ? (await leaveWorkspace(env, booted)).storage : (await env.storage.open()).storage;
       leaveScreens();
+      writeReplaced(env.memory, null);
       setBoot({ state: 'choose', storage });
     } catch (error) {
       failed(error);
@@ -169,19 +173,26 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
   };
 
   /** Brings back the workspace of a restore point, the running one being set aside first; says what went wrong. */
-  const restore = async (pointId: string, into?: WorkspaceStorage, before?: () => Promise<void>): Promise<string | void> => {
+  const restore = async (
+    pointId: string, how: { into?: WorkspaceStorage; before?: () => Promise<void>; as?: Pick<Replaced, 'direction' | 'kind'> } = {},
+  ): Promise<string | void> => {
     const point = (await listRestorePoints(env)).find((candidate) => candidate.id === pointId);
     const pack = point ? findPack(packs, point.pack.id) : undefined;
     if (!point) return t('history.pointGone');
     if (!pack) return t('history.pointUnknownPack', { pack: point.pack.id });
     try {
       const booted = current.current;
-      const storage = into ?? booted ?? (await env.storage.open()).storage;
-      await before?.();
+      const storage = how.into ?? booted ?? (await env.storage.open()).storage;
+      await how.before?.();
       const restored = await restoreWorkspace(env, storage, pointId, booted);
       if (!restored.ok) return t('history.pointGone');
       current.current = null;
-      leaveScreens();
+      leaveScreens(booted?.ws.config.pack().id === pack.id ? restored.value : undefined);
+      // The workspace left is the most recent point: Ctrl+Z brings it back, and Ctrl+Y makes the step again.
+      const aside = booted ? (await listRestorePoints(env)).find((candidate) => candidate.reason === 'restore') : undefined;
+      writeReplaced(env.memory, aside ? { direction: 'undo', kind: 'restore', ...how.as, point: aside.id } : null);
+      // Taken back or made again, the workspace of the point is the running one: the point has nothing left to keep.
+      if (how.as) await removeRestorePoint(env, pointId);
       await open(pack, storage, restored.value);
     } catch (error) {
       failed(error);
@@ -192,6 +203,10 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     applyTheme(ui.get().theme);
     void start();
   }, []);
+
+  // R-APP-22: the document says the language it is written in (screen readers, hyphenation, the calendar), that of the workspace once it is open.
+  const spoken = boot.state === 'ready' ? boot.app.locale : locale;
+  useLayoutEffect(() => { document.documentElement.lang = spoken; }, [spoken]);
 
   if (boot.state === 'loading') return <div class="boot" role="status">{t('firstRun.loading')}</div>;
   if (boot.state === 'failed') {
@@ -222,7 +237,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       const file = await pickWorkspaceIn(env);
       if (!file) return;
       const read = readWorkspaceFile(env, file.text);
-      if (!read.ok) return t('shell.importUnreadable', { file: file.name, problem: read.refusal.message });
+      if (!read.ok) return t('shell.importUnreadable', { file: file.name, problem: refusalText(firstWords, read.refusal) });
       const pack = findPack(packs, read.value.pack.id);
       if (!pack) return t('shell.importUnknownPack', { file: file.name, pack: read.value.pack.id });
       await keepUnopened();
@@ -235,7 +250,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       <FirstRun
         options={packs} locale={locale} t={t} notice={boot.notice} onStart={begin} onImport={importFile}
         profile={draft.current} onProfile={(next) => { draft.current = next; }}
-        env={env} onRestore={(pointId) => restore(pointId, storage, keepUnopened)}
+        env={env} onRestore={(pointId) => restore(pointId, { into: storage, before: keepUnopened })}
       />
     );
   }

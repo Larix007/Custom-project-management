@@ -20,9 +20,11 @@ export interface OutlineUi {
   options: boolean;
   /** The mass change of the selected rows. */
   bulk: { projectId: string; keys: string[] } | null;
+  /** The row the names typed in the add line go under; null: the end of the list. */
+  under: { projectId: string; key: string } | null;
 }
 
-let state: OutlineUi = { selection: null, options: false, bulk: null };
+let state: OutlineUi = { selection: null, options: false, bulk: null, under: null };
 const listeners = new Set<() => void>();
 const folded = new Map<string, Set<string>>();
 /** The projects whose Tasks grid hides the groups and the lines: their rows are numbered without them, on every screen of the breakdown. */

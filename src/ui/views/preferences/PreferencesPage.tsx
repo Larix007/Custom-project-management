@@ -8,6 +8,7 @@ import { Segmented } from '../../kit/Segmented';
 import { isPlainSetting, SettingsForm } from '../../kit/SettingsForm';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import type { Route } from '../../shell/routing';
+import { settingEditors } from '../../shell/setting-editors';
 import { LayoutSection } from './LayoutSection';
 import { ProfileSection } from './ProfileSection';
 import { ShortcutsSection } from './ShortcutsSection';
@@ -40,7 +41,7 @@ export function PreferencesPage({ route }: { route: Extract<Route, { page: 'pref
       <section class="prefs card" aria-label={titles[section]}>
         {section === 'general' ? (
           <SettingsForm
-            defs={defs} value={(key) => ws.settings.get(key)} isStored={(key) => ws.settings.isStored(key)} lists={ws.lists}
+            defs={defs} value={(key) => ws.settings.get(key)} isStored={(key) => ws.settings.isStored(key)} lists={ws.lists} {...settingEditors(app)}
             onSet={(key, value) => {
               const result = ws.settings.set(key, value);
               if (!result.ok) return app.say(result.refusal);

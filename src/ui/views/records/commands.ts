@@ -106,6 +106,9 @@ export function recordCommands(app: App): Command[] {
       run(ctx) {
         const target = targetOf(app, ctx);
         if (!target) return;
+        // Records made by a gesture of their own (a model is a project kept as one), not typed in a form.
+        const own = target.def.options?.addCommand;
+        if (typeof own === 'string' && app.registry.get(own)) return void app.run(own);
         const preset = (ctx.args?.preset as Record<string, unknown> | undefined) ?? {};
         // F-CFG-21: an entity whose records are picked several at once (`options.pickMany`) opens its window, in the list of one parent.
         const pick = pickManyOf(target.def);

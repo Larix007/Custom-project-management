@@ -3,7 +3,7 @@
 // the grid keep the outline. Siblings are sorted under their parent, a row
 // that passes a filter is shown with the rows it sits under, and a pinned
 // row (a grand total) keeps its place.
-import type { RowOutline } from './types';
+import type { GridColumn, RowOutline } from './types';
 
 type Pass<R> = (rows: readonly R[]) => R[];
 
@@ -59,4 +59,9 @@ export function outlineRows<R>(rows: readonly R[], outline: RowOutline<R>, filte
   };
   walk(-1);
   return [...top, ...ordered, ...bottom];
+}
+
+/** A column without its place in the tree, for rows shown as a flat list. */
+export function flatColumn<R>(column: GridColumn<R>): GridColumn<R> {
+  return column.indent ? { ...column, indent: undefined } : column;
 }

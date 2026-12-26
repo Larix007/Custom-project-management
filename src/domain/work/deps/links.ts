@@ -143,14 +143,20 @@ export const floatText = (hasFloat: boolean, days: number): string => (hasFloat 
 /** The key of the sentence that says where the predecessors of an item come from (texts of the feature). */
 export const sourceKey = (source: LinkSource): string => `work.links.source.${source}`;
 
+/** The words of a heading; the screen gives those of its language. */
+export interface HeadingWords { due: string; float: string; critical: string }
+
 /** R-SCH-42: the heading of an item among its links; `sentence` says its source, or that the dates ignore it. */
-export function heading(input: { type: string; code: string; status: string; due: string; float: string; critical: boolean; sentence: string }): string {
+export function heading(
+  input: { type: string; code: string; status: string; due: string; float: string; critical: boolean; sentence: string },
+  words: HeadingWords = { due: 'due', float: 'float', critical: 'critical' },
+): string {
   let text = input.type.trim();
   if (input.code.trim() !== '') text += ` (${input.code.trim()})`;
   text += ':';
   if (input.status.trim() !== '') text += ` ${input.status.trim()}`;
-  if (input.due !== '') text += `, due ${input.due}`;
-  if (input.float !== '') text += `, float ${input.float}`;
-  if (input.critical) text += ', critical';
+  if (input.due !== '') text += `, ${words.due} ${input.due}`;
+  if (input.float !== '') text += `, ${words.float} ${input.float}`;
+  if (input.critical) text += `, ${words.critical}`;
   return `${text}. ${input.sentence}`;
 }

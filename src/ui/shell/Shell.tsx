@@ -10,6 +10,7 @@ import { HISTORY_KEY_COMMANDS, keepsNativeUndo } from './history-model';
 import { ProjectPage } from './ProjectPage';
 import { LAST_ROUTE_KEY } from './personalise';
 import { leavingLosesWork } from './save-follow';
+import { rememberView } from './last-view';
 import { parseRoute, railEntry, routeHash, sameRoute, type Route } from './routing';
 import { TopBar } from './TopBar';
 
@@ -43,6 +44,7 @@ export function Shell(): JSX.Element {
       if (!sameRoute(next, app.ui.get().route)) app.ui.set({ route: next, drawer: null, selection: null });
       // Where the user is, for the one whose home page is "where I was".
       app.env.memory.set(LAST_ROUTE_KEY, window.location.hash);
+      if (next.page === 'project' && next.viewId !== undefined) rememberView(app.env.memory, next.projectId, next.viewId);
     };
     follow();
     window.addEventListener('hashchange', follow);

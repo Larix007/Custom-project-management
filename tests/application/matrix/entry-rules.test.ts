@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyMatrixClear, planMatrixClear } from '../../../src/application/matrix/clear';
 import { applyMass, checkMassField, massFields, massSelection, planMass } from '../../../src/application/matrix/mass';
+import { refusalText } from '../../../src/application/i18n/i18n';
 import type { MassEntry } from '../../../src/domain/matrix/mass';
 import { PLAIN_WORDS } from '../../../src/domain/matrix/options';
 import type { Rec } from '../../../src/domain/model/records';
@@ -132,6 +133,9 @@ describe('the Forecasted Cost view (Smx_CostView.CheckCell, TakesGesture)', () =
     expect(code(b, 'abc')).toBe('MX_AMOUNT_INVALID');
     expect(code(b, '-5')).toBe('MX_AMOUNT_INVALID');
     expect(code(b, '2027-03-01')).toBe('MX_AMOUNT_DATE');
+    // Smx_CostView.CheckCell: 10% is not an amount, and the sentence says what to type.
+    const percent = fx.type('line', 'cost', [{ target: item(fx.x1.id, b), value: '10%' }]).refusals[0]!.refusal;
+    expect(refusalText(fx.ws.i18n, percent)).toBe('A percentage is not an amount: type the Forecasted Cost itself. Nothing was changed.');
     // A cell typed as it was shown changes nothing, locked or not (Dom_CostView.SameShown).
     expect(code(a, '500')).toBeUndefined();
     expect(fx.get('activity', fx.model('line').item(fx.x1.id, a)!.id).forecastedTotalCost).toBe(50000);

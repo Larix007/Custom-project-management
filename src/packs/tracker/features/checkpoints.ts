@@ -18,6 +18,7 @@ export const checkpointsFeature: CheckpointOptions = {
     showSetting: 'Tracker_MilestoneShow',
     projectSetting: 'Tracker_MilestoneProject',
     columns: ['project', 'name', 'line', 'date', 'state', 'closed', 'missing', 'missingTypes', 'unjustified', 'daysLate'],
+    labels: { PROJECT: ['number', 'name'], TRANSITION: ['part.number', 'part.description'] },
     templatePrefix: 'TPL-',
     defaultTemplate: DEFAULT_MILESTONE_TEMPLATE,
     // Dom_Rules.DefaultGateRow: the seven Milestones of the default template, as they are delivered.

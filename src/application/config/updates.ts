@@ -1,17 +1,13 @@
 // Numbered, idempotent updates of the delivered data (R-APP-57..61). An
 // update ADDS what is missing and corrects a delivered value only while it is
 // still as delivered: what the team changed is never rewritten.
-import { LIST_VALUE_ENTITY, META } from '../../domain/model/kernel';
-import type { ConfigPack, PackUpdate, PackUpdateOp } from '../../domain/model/pack';
-import { isRefusalError, RefusalError, type GestureInfo } from '../../domain/model/records';
-import type { ListDef } from '../../domain/model/schema';
-import type { GestureNamer, SettingsService } from '../ports/services';
+import { META } from '../../domain/model/kernel';
+import type { ConfigPack, PackUpdate } from '../../domain/model/pack';
+import { isRefusalError, type GestureInfo, type Refusal } from '../../domain/model/records';
+import { plainGestureNames, type GestureNamer, type SettingsService } from '../ports/services';
 import type { Store, Writer } from '../ports/store';
-import { matchValue } from '../../domain/lists/rules';
-import { readListValues, seedList } from '../lists/service';
-import { sameValue } from '../../domain/data/values';
-import { normalizeCode } from '../../domain/util/text';
 import { updateRegistryProblem } from '../../domain/config/effective-pack';
+import { isLeftAlone, labelsOf, leftAloneText, runStep, stepsOf, type OpOutcome, type UpdateStep } from './update-ops';
 
 /** A procedure registered by the pack's code for a `custom` operation; returns what it did, as labels. */
 export type UpdateHandler = (w: Writer, args: Record<string, unknown>) => string[];
@@ -55,108 +51,59 @@ export interface UpdateReport {
   warnings: string[];
   /** Delivered values the team changed, left as they are. */
   kept: string[];
+  /** Corrections and records the rules of the workspace refused: left out alone, each with its reason (R-IMP-75). */
+  refused: string[];
+  /** The lines of the application log this run gives (R-APP-60), whoever ran it. */
+  journal: { level: 'INFO' | 'WARN'; message: string }[];
   /** Why nothing ran (read-only, schema), when it is so. */
   deferred?: string;
   failed?: { number: number; problem: string };
-  /** "Workspace data updated: a, b." or "" when nothing was done. */
+  /** "Workspace data updated: a, b." or "" when nothing was done; what was left out is said with it. */
   summary: string;
 }
 
-interface OpOutcome {
-  labels: string[];
-  kept: string[];
+/** The parts of a label joined: "a, b". */
+function summaryOf(ctx: UpdateContext, labels: readonly string[]): string {
+  if (labels.length === 0) return '';
+  const list = labels.join(', ');
+  return (ctx.name ?? plainGestureNames)('update.summary', `Workspace data updated: ${list}.`, { labels: list });
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+/**
+ * The first step of an update the rules of the store refuse, when it can be left out alone: the steps are tried
+ * one more each time, for nothing (`Store.probe`); undefined when the update cannot do without it.
+ */
+function refusedStep(ctx: UpdateContext, steps: readonly UpdateStep[], custom: (name: string) => UpdateHandler | undefined): { step: UpdateStep; refusal: Refusal } | undefined {
+  for (let count = 1; count <= steps.length; count += 1) {
+    const refusal = ctx.store.probe((w) => { for (const step of steps.slice(0, count)) runStep(w, step, ctx, { labels: [], kept: [] }, custom); });
+    if (refusal) return isLeftAlone(steps[count - 1]!, refusal) ? { step: steps[count - 1]!, refusal } : undefined;
+  }
+  return undefined;
 }
 
-function runOp(w: Writer, op: PackUpdateOp, ctx: UpdateContext): OpOutcome {
-  const out: OpOutcome = { labels: [], kept: [] };
-  switch (op.op) {
-    case 'addMissing': {
-      const def = w.entityDef(op.entity);
-      if (!def) throw new Error(`unknown entity '${op.entity}'`);
-      let added = 0;
-      for (const record of op.records) {
-        const key: Record<string, unknown> = {};
-        for (const field of op.match) key[field] = record[field];
-        // Recognised by code or name, case aside; a deleted record still holds its place.
-        if (w.table(op.entity).byKey(key, { includeDeleted: true })) continue;
-        w.insert(op.entity, record);
-        added += 1;
-      }
-      if (added > 0) out.labels.push(op.label ?? `${plural(added, def.label, def.labelPlural)} added`);
-      break;
-    }
-    case 'addListValues': {
-      const def: ListDef | undefined = ctx.pack.lists.find((l) => normalizeCode(l.id) === normalizeCode(op.list));
-      if (!def) throw new Error(`unknown list '${op.list}'`);
-      seedList(w, def);
-      const current = readListValues(w, def, def.id);
-      let sort = current.reduce((highest, item) => Math.max(highest, item.sort), 0);
-      let added = 0;
-      for (const value of op.values) {
-        if (matchValue(value.value, current)) continue;
-        sort += 10;
-        w.insert(LIST_VALUE_ENTITY, {
-          list: def.id, value: value.value, label: value.label ?? null, active: value.active !== false, sort,
-          roles: value.roles ?? [], color: value.color ?? null, aliases: value.aliases ?? null, note: value.note ?? null,
-        });
-        added += 1;
-      }
-      if (added > 0) out.labels.push(op.label ?? `${def.label}: ${plural(added, 'value', 'values')} added`);
-      break;
-    }
-    case 'fixDelivered': {
-      const def = w.entityDef(op.entity);
-      if (!def) throw new Error(`unknown entity '${op.entity}'`);
-      const rec = w.table(op.entity).byKey(op.match);
-      if (!rec || sameValue(rec[op.field], op.to)) break;
-      const fieldLabel = def.fields.find((f) => f.key === op.field)?.label ?? op.field;
-      if (op.from.some((delivered) => sameValue(rec[op.field], delivered))) {
-        w.update(op.entity, rec.id, { [op.field]: op.to });
-        out.labels.push(op.label ?? `${def.label} ${Object.values(op.match).join(' / ')}: ${fieldLabel} corrected`);
-      } else {
-        out.kept.push(`${def.label} ${Object.values(op.match).join(' / ')}: ${fieldLabel} was changed, left as it is`);
-      }
-      break;
-    }
-    case 'removeDelivered': {
-      const def = w.entityDef(op.entity);
-      if (!def) throw new Error(`unknown entity '${op.entity}'`);
-      const rec = w.table(op.entity).byKey(op.match);
-      if (!rec) break;
-      const untouched = Object.entries(op.asDelivered).every(([field, value]) => sameValue(rec[field], value));
-      if (untouched) {
-        w.remove(op.entity, rec.id, { purge: true });
-        out.labels.push(op.label ?? `${def.label} ${Object.values(op.match).join(' / ')} removed`);
-      } else {
-        out.kept.push(`${def.label} ${Object.values(op.match).join(' / ')} was changed, left as it is`);
-      }
-      break;
-    }
-    case 'setSettingIfUnset': {
-      if (!ctx.settings.isStored(op.key)) {
-        // Joins the transaction of the update: rolled back with it.
-        const written = ctx.settings.set(op.key, op.value);
-        if (!written.ok) throw new RefusalError(written.refusal);
-        if (op.label) out.labels.push(op.label);
-      }
-      break;
-    }
-    case 'custom': {
-      const handler = ctx.handlers?.[op.handler] ?? installed.get(ctx.store)?.get(op.handler);
-      if (!handler) throw new Error(`unknown procedure '${op.handler}'`);
-      out.labels.push(...handler(w, op.args ?? {}));
-      break;
+type UpdateOutcome = { problem: string } | { problem: ''; labels: string[]; kept: string[]; left: string[] };
+
+/**
+ * One update in one transaction. A correction the rules refuse (a name another record carries) is left out alone and said;
+ * the rest of the update goes on (R-IMP-75). Any other failure takes the whole update back.
+ */
+function runUpdate(ctx: UpdateContext, update: PackUpdate, gesture: GestureInfo): UpdateOutcome {
+  const custom = (name: string): UpdateHandler | undefined => ctx.handlers?.[name] ?? installed.get(ctx.store)?.get(name);
+  const left: string[] = [];
+  let steps = update.ops.flatMap(stepsOf);
+  for (;;) {
+    const outcome: OpOutcome = { labels: [], kept: [] };
+    try {
+      ctx.store.tx(gesture, (w) => { for (const step of steps) runStep(w, step, ctx, outcome, custom); });
+      return { problem: '', labels: [...labelsOf(outcome), ...left], kept: outcome.kept, left };
+    } catch (error) {
+      if (!isRefusalError(error)) return { problem: error instanceof Error ? error.message : String(error) };
+      const alone = refusedStep(ctx, steps, custom);
+      if (!alone) return { problem: error.refusal.message };
+      left.push(leftAloneText(ctx.store, alone.step, alone.refusal, ctx));
+      steps = steps.filter((step) => step !== alone.step);
     }
   }
-  return out;
-}
-
-function summaryOf(labels: readonly string[]): string {
-  return labels.length === 0 ? '' : `Workspace data updated: ${labels.join(', ')}.`;
 }
 
 /**
@@ -165,8 +112,12 @@ function summaryOf(labels: readonly string[]): string {
  * rows back, leaves the counter, and the next ones wait (R-APP-60).
  */
 export function runPackUpdates(ctx: UpdateContext, options: UpdateOptions = {}): UpdateReport {
-  const report: UpdateReport = { done: [], labels: [], warnings: [], kept: [], summary: '' };
-  const log = ctx.log ?? (() => undefined);
+  const report: UpdateReport = { done: [], labels: [], warnings: [], kept: [], refused: [], journal: [], summary: '' };
+  // R-APP-60: every line is kept in the report too: the log of the application may open after the workspace.
+  const log = (level: 'INFO' | 'WARN', message: string): void => {
+    report.journal.push({ level, message });
+    ctx.log?.(level, message);
+  };
   const registry = updateRegistryProblem(ctx.pack);
   if (registry) {
     report.deferred = `wrong registry (${registry})`;
@@ -193,36 +144,27 @@ export function runPackUpdates(ctx: UpdateContext, options: UpdateOptions = {}):
       label: ctx.name?.('gesture.packUpdate', fallback, { number: update.number, description: update.description }) ?? fallback,
       system: true,
     };
-    const labels: string[] = [];
-    const kept: string[] = [];
-    let problem = '';
-    try {
-      ctx.store.tx(gesture, (w) => {
-        for (const op of update.ops) {
-          const outcome = runOp(w, op, ctx);
-          labels.push(...outcome.labels);
-          kept.push(...outcome.kept);
-        }
-      });
-    } catch (error) {
-      problem = isRefusalError(error) ? error.refusal.message : error instanceof Error ? error.message : String(error);
-    }
-    if (problem) {
+    const outcome = runUpdate(ctx, update, gesture);
+    if (outcome.problem !== '') {
+      const { problem } = outcome;
       report.failed = { number: update.number, problem };
       log('WARN', `Pack update ${update.number} (${update.description}) not done: ${problem.replace(/\.$/, '')}. ` +
         'It and the next ones wait for the next opening.');
       break;
     }
+    const { labels, kept, left } = outcome as Extract<UpdateOutcome, { problem: '' }>;
     // The counter is committed after the rows: a cut between the two only replays the update.
     ctx.store.setMeta(META.packUpdateDone, Math.max(update.number, typeof stored === 'number' ? stored : 0));
     report.done.push(update.number);
     report.labels.push(...labels);
     report.kept.push(...kept);
+    report.refused.push(...left);
+    for (const line of left) log('WARN', `Pack update ${update.number}: ${line}`);
     for (const line of kept) log('INFO', `Pack update ${update.number}: ${line}`);
     log('INFO', `Pack update ${update.number} done (${update.description}): ` +
       (labels.length > 0 ? labels.join(', ') : 'nothing to do'));
   }
   report.warnings = report.labels.filter((label) => label.startsWith('WARNING'));
-  report.summary = summaryOf(report.labels);
+  report.summary = summaryOf(ctx, [...report.labels, ...report.kept]);
   return report;
 }

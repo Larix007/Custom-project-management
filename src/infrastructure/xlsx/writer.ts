@@ -18,10 +18,14 @@ const DEFAULT_WIDTH = 140;
 /** Indexes into cellXfs of styles.xml, in the order written there. */
 const STYLE = { plain: 0, bold: 1, date: 2, money: 3, percent: 4, boldMoney: 5, boldPercent: 6, header: 7 } as const;
 
-/** Text made safe for XML (content and double-quoted attributes): reserved characters escaped, the control characters XML 1.0 forbids dropped. */
+/**
+ * Text made safe for XML (content and double-quoted attributes): reserved characters escaped, the control
+ * characters XML 1.0 forbids dropped, and a text that looks like the _xHHHH_ escape of spreadsheets escaped itself (_x005F_), so that it reads back unchanged.
+ */
 export function escapeXml(text: string): string {
   return text
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+    .replace(/_(?=x[0-9a-fA-F]{4}_)/g, '_x005F_')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 

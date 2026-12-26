@@ -83,4 +83,13 @@ describe('grid keyboard', () => {
     expect(gridKeyAction({ key: 'Delete' }, edit)).toBeNull();
     expect(gridKeyAction({ key: 'ArrowDown', altKey: true }, edit)).toBeNull();
   });
+
+  it('F-APP-39 Escape then Tab leaves the grid: Tab belongs to the browser again', () => {
+    expect(gridKeyAction({ key: 'Escape' }, nav)).toBeNull();
+    expect(gridKeyAction({ key: 'Tab' }, nav)).toEqual({ type: 'tab', backwards: false });
+    expect(gridKeyAction({ key: 'Tab' }, { editing: false, leaving: true })).toBeNull();
+    expect(gridKeyAction({ key: 'Tab', shiftKey: true }, { editing: false, leaving: true })).toBeNull();
+    // In an editor Escape still cancels what was typed.
+    expect(gridKeyAction({ key: 'Escape' }, { editing: true })).toEqual({ type: 'cancel' });
+  });
 });

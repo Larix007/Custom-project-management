@@ -82,15 +82,15 @@ export function typedEntry(typed: unknown, percent: boolean): TypedEntry {
   return { blank: false, cents: Number(cents) };
 }
 
-/** The lines of what a window holds, a blank giving none; the first value refused names its month ("Mar 2027: ..."). */
-export function linesOfEntries(entries: readonly { month: MonthKey; text: unknown }[], percent: boolean): { lines: ManualLine[]; refusal: Refusal | null } {
+/** The lines of what a window holds, a blank giving none; the first value refused names its month ("Mar 2027: ...", in the language of `names`). */
+export function linesOfEntries(entries: readonly { month: MonthKey; text: unknown }[], percent: boolean, names?: readonly string[]): { lines: ManualLine[]; refusal: Refusal | null } {
   const lines: ManualLine[] = [];
   let refusal: Refusal | null = null;
   for (const entry of entries) {
     const typed = typedEntry(entry.text, percent);
     if (typed.blank) continue;
     if ('refusal' in typed) {
-      refusal ??= budgetRefusal('BUD_SPREAD_MONTH', { month: monthLabel(entry.month), reason: typed.refusal.message, cause: typed.refusal.code });
+      refusal ??= budgetRefusal('BUD_SPREAD_MONTH', { month: monthLabel(entry.month, names), reason: typed.refusal.message, cause: typed.refusal.code });
       continue;
     }
     lines.push('cents' in typed ? { month: entry.month, value: typed.cents, percent: false } : { month: entry.month, value: percentValue(typed.percent), percent: true });
@@ -241,9 +241,9 @@ export function prefillLines(previous: SpreadKind, target: Cents, span: SpreadWi
  * a month: one line per other month (the lines of a month added up), then the
  * month typed — none for a blank, a month of 0 for 0. The other months are kept.
  */
-export function monthWrite(lines: readonly ManualLine[], month: MonthKey, typed: unknown): { lines: ManualLine[] } | { refusal: Refusal } {
+export function monthWrite(lines: readonly ManualLine[], month: MonthKey, typed: unknown, names?: readonly string[]): { lines: ManualLine[] } | { refusal: Refusal } {
   const entry = typedEntry(typed, false);
-  if (!entry.blank && 'refusal' in entry) return { refusal: budgetRefusal('BUD_SPREAD_MONTH', { month: monthLabel(month), reason: entry.refusal.message, cause: entry.refusal.code }) };
+  if (!entry.blank && 'refusal' in entry) return { refusal: budgetRefusal('BUD_SPREAD_MONTH', { month: monthLabel(month, names), reason: entry.refusal.message, cause: entry.refusal.code }) };
   const sums = new Map<MonthKey, Cents>();
   for (const line of lines) {
     if (!readable(line) || line.percent || line.month === month) continue;

@@ -4,7 +4,7 @@
 // whole selection. Pure rules: the gestures themselves are use cases.
 import type { Reader } from '../model/reading';
 import type { Rec, Refusal } from '../model/records';
-import type { EntityDef } from '../model/schema';
+import type { EntityDef, FieldDef } from '../model/schema';
 import { effective } from '../data/effective';
 import { itemName } from '../data/schema-index';
 import { sameValue } from '../data/values';
@@ -60,6 +60,8 @@ function titlePart(def: EntityDef, rec: Rec, name: string, reader: Reader | unde
   return titles.join(', ');
 }
 
+const TYPED_TITLES = new Set(['text', 'longtext', 'code']);
+
 /** The title of a record, "" when nothing it holds names it. */
 function titleAt(def: EntityDef, rec: Rec, reader: Reader | undefined, depth: number): string {
   const named = (def.titleField ? [def.titleField] : def.businessKey ?? []).map((name) => titlePart(def, rec, name, reader, depth)).filter((part) => part.length > 0);
@@ -76,6 +78,18 @@ function titleAt(def: EntityDef, rec: Rec, reader: Reader | undefined, depth: nu
     if (part !== '' && part !== '0') described.push(part);
   }
   return described.join(' / ');
+}
+
+/**
+ * The field a name typed in a list fills: the title of the entity (or its first field) when it is a text
+ * the user types. An entry of a ledger, a quote named by its order, a line inside its parent, a record made by a gesture of its own have none:
+ * asking for "a name" there would always be refused.
+ */
+export function typedTitle(def: EntityDef, given: readonly string[] = []): FieldDef | undefined {
+  if (def.options?.addCommand !== undefined) return undefined;
+  const key = def.titleField ?? def.fields[0]?.key;
+  const field = def.fields.find((candidate) => candidate.key === key);
+  return field && TYPED_TITLES.has(field.kind) && !field.derived && !field.readOnly && !given.includes(field.key) ? field : undefined;
 }
 
 /**

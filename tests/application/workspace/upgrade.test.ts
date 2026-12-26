@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createI18n } from '../../../src/application/i18n/i18n';
 import type { RestorePoint } from '../../../src/application/ports/storage';
 import { backupDue, backupsToRemove, keepBeforeUpgrade, listRestorePoints, takeDailyBackup } from '../../../src/application/workspace/restore-points';
-import { openingTexts, stampWriter, storedSchemas, upgradePlan, WRITER_META, type Say } from '../../../src/application/workspace/upgrade';
+import { openingTexts, replacementWarning, stampWriter, storedSchemas, upgradePlan, WRITER_META, type Say } from '../../../src/application/workspace/upgrade';
 import { compareSemver } from '../../../src/domain/maintenance/version';
 import { GENERIC_PACK } from '../../../src/packs/generic';
 import { trackerPack } from '../../../src/packs/tracker';
@@ -37,32 +37,42 @@ describe('verdict of a stored workspace and the copy before a conversion (Dat_Mi
     expect(upgradePlan(null)).toEqual({ verdict: 'CURRENT', backup: false });
   });
 
-  it('R-GAP-01 R-APP-09 TooOldMessage and NewerMessage keep the wording of the Tracker: "read-only" with "schema 3", and "keep working"', () => {
+  it('R-GAP-01 R-APP-09 R-DAT-14 TooOldMessage and NewerMessage say "read-only" with "schema 3", and "keep working" (Tst_Compat), for an application opened in a browser', () => {
     const facts = { storedSchema: 3, minEngine: 3, engine: 2, notices: [] };
     const tooOld = openingTexts({ ...facts, verdict: 'TOO_OLD', readOnly: 'engine reason' }, tracker);
     expect(tooOld.reason).toBe(
-      'This tracker was updated by a newer Tracker add-in (tracker schema 3, it needs add-in schema 3 or later; this one is schema 2), so it is open read-only.\n\n'
-      + 'Save your other work, close Excel completely and open it again to load the new add-in.',
+      'This tracker was updated by a newer version of the application (tracker schema 3, it needs schema 3 or later; this version is schema 2), so it is open read-only.\n\n'
+      + 'Open it with the new version of the application file (index.html): ask the tracker owner for it.',
     );
     const newer = openingTexts({ ...facts, minEngine: 1, verdict: 'NEWER', readOnly: '', notices: ['engine notice'] }, tracker);
     expect(newer.reason).toBeUndefined();
     expect(newer.notices).toEqual([
-      'This tracker was updated by a newer Tracker add-in (tracker schema 3, this one is schema 2): you can keep working.\n\n'
-      + 'When convenient, save, close Excel completely and open it again to load the new add-in.',
+      'This tracker was updated by a newer version of the application (tracker schema 3, this version is schema 2): you can keep working.\n\n'
+      + 'When convenient, open it with the new version of the application file (index.html): ask the tracker owner for it.',
     ]);
     // A pack that words nothing keeps what the opening said.
     expect(openingTexts({ ...facts, verdict: 'TOO_OLD', readOnly: 'engine reason' }, plain).reason).toBe('engine reason');
     expect(openingTexts({ ...facts, verdict: 'NEWER', readOnly: '', notices: ['engine notice'] }, plain).notices).toEqual(['engine notice']);
   });
 
+  it('R-GAP-01 R-DAT-14 a file that will open read-only is announced before it replaces the workspace; no sentence of the pack speaks of Excel or of %TEMP%', () => {
+    const say = (params: Record<string, unknown>): string => `read-only: ${params.stored}/${params.min}/${params.engine}`;
+    expect(replacementWarning({ schemaVersion: 3, minEngineSchema: 3 }, say, 2)).toBe('read-only: 3/3/2');
+    expect(replacementWarning({ schemaVersion: 3, minEngineSchema: 1 }, say, 2)).toBe('');
+    expect(replacementWarning({ schemaVersion: 1, minEngineSchema: 0 }, say, 2)).toBe('');
+    const said = Object.entries(trackerPack.labels).filter(([key]) => /^(open|maintenance\.update)\./.test(key)).map(([, text]) => text);
+    expect(said.length).toBeGreaterThan(5);
+    expect(said.filter((text) => /Excel|add-in|%TEMP%/.test(text))).toEqual([]);
+  });
+
   it('R-GAP-02 a converted workspace says so once, with where the copy taken before is; a failed step says the update is tried again', () => {
     const facts = { storedSchema: 1, minEngine: 0, engine: 2, notices: [] };
     expect(openingTexts({ ...facts, verdict: 'MIGRATE', readOnly: '', backup: 'History > Restore points' }, tracker).notices).toEqual([
-      'This tracker was updated to this version of the Tracker add-in. Every user must close Excel and reopen it to load the new add-in.\n\n'
+      'This tracker was updated to this version of the application. Anyone who opens a copy of it needs this version of the application file (index.html), or a later one.\n\n'
       + 'A copy of the tracker as it was before the update: History > Restore points',
     ]);
     expect(openingTexts({ ...facts, verdict: 'MIGRATE', readOnly: 'the conversion to schema 2 failed (boom)' }, tracker).reason).toContain(
-      'This tracker could not be fully updated to this add-in (the conversion to schema 2 failed (boom)): the update is tried again the next time it is opened in edit mode.',
+      'This tracker could not be fully updated to this version of the application (the conversion to schema 2 failed (boom)), so it is open read-only: the update is tried again the next time it is opened.',
     );
     expect(openingTexts({ ...facts, verdict: 'MIGRATE', readOnly: '' }, plain)).toEqual({ reason: undefined, notices: [] });
     expect(openingTexts({ ...facts, verdict: 'CURRENT', readOnly: 'another configuration', notices: ['n'] }, tracker)).toEqual({ reason: 'another configuration', notices: ['n'] });

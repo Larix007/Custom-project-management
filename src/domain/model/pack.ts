@@ -74,6 +74,12 @@ export type PackUpdateOp =
       from: unknown[];
       to: unknown;
       label?: string;
+      /**
+       * Prefix of the pack labels that word this correction: `<wording>.done` ({count}, said once for all the
+       * corrections that share it), `.kept`, `.refused` ({reason}), `.taken` ({holder}: the record that has the value).
+       * They receive {name}, {label}, {field}, {from} (what is stored) and {to}.
+       */
+      wording?: string;
     }
   /** Removes delivered records that are still exactly as delivered. */
   | { op: 'removeDelivered'; entity: string; match: Record<string, unknown>; asDelivered: Record<string, unknown>; label?: string }

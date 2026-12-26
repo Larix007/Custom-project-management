@@ -4,8 +4,7 @@
 import type { Command } from '../../../application/commands';
 import { contextOf } from '../../../application/work/context';
 import { predecessorsOf } from '../../../application/work/queries';
-import { applyTemplate } from '../../../application/work/templates';
-import { reportText } from '../../../domain/work/templates';
+import { applyChoices } from '../../../application/work/templates';
 import type { App } from '../../shell/app-model';
 import { workDialogs } from './state';
 
@@ -35,14 +34,12 @@ export function workCommands(app: App): Command[] {
       id: 'work.applyTemplate', label: () => app.t('work.applyTemplate'), writes: true, group: 'work',
       // TRACKER-CONCEPTS-AND-UNEXPLAINED-DISABLED-COMMANDS-IN-GENERIC-PACK: not offered where the pack has no templates of work items.
       available: () => ctx()?.options.templates !== undefined,
-      enabled: (c) => ((c.project ?? app.currentProject()) ? true : app.t('work.needsProject')),
-      run: (c) => {
-        const projectId = c.project ?? app.currentProject();
-        if (!projectId) return;
-        const result = applyTemplate(app.ws, { projectId });
-        if (!result.ok) { app.notifier.note(app.say(result.refusal), { level: 'warning' }); return; }
-        void app.notifier.report(app.t('work.applyTemplate.title'), reportText(result.value));
+      enabled: () => {
+        const choices = applyChoices(app.ws);
+        return choices.templates.length === 0 ? app.t('work.applyTemplate.noTemplate') : choices.projects.length === 0 ? app.t('work.applyTemplate.noProject') : true;
       },
+      // F-SCH-38 (Ref_Phases.ApplyToProject): both are chosen in the window; the template selected in its list, the project shown and the template it follows are there already.
+      run: (c) => workDialogs.set({ applyTemplate: { templateId: one(ctx()?.options.templates?.entity, c.selection), projectId: one(ctx()?.levels[0]?.entity, c.selection) ?? c.project ?? app.currentProject() } }),
     },
     {
       id: 'work.levelChange', label: () => app.t('work.levelChange'), writes: true, group: 'work',

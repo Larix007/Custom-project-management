@@ -6,3 +6,4 @@ import './overlays.css';
 import './grid/grid.css';
 import './form/form.css';
 import './personal.css';
+import './grid/print.css';

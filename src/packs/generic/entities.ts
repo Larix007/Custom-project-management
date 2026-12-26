@@ -133,7 +133,7 @@ export const GATE_DECISION: EntityDef = {
 export const PROJECT_TEMPLATE: EntityDef = {
   key: 'projectTemplate', label: 'Modèle de projet', labelPlural: 'Modèles de projet', class: 'reference', removal: 'hard', undo: true,
   idSpec: { kind: 'sequence', prefix: 'MP', pad: 2 }, titleField: 'name', businessKey: ['name'],
-  options: { itemName: 'modèle de projet' },
+  options: { itemName: 'modèle de projet', area: 'templates', addCommand: 'templates.saveProject' },
   fields: [
     { key: 'name', label: 'Nom', kind: 'text', required: true, unique: 'live' },
     { key: 'description', label: 'Description', kind: 'text' },
@@ -145,7 +145,7 @@ export const PERSON: EntityDef = {
   key: 'person', label: 'Personne', labelPlural: 'Personnes', class: 'reference', removal: 'deactivate', undo: true,
   idSpec: { kind: 'sequence', prefix: 'U', pad: 3 }, titleField: 'name',
   activeField: { field: 'active', active: true, inactive: false },
-  options: { itemName: 'personne', sortField: 'sort', showUsed: true, area: 'settings' },
+  options: { itemName: 'personne', createAnywhere: true, sortField: 'sort', showUsed: true, area: 'settings' },
   fields: [
     { key: 'name', label: 'Nom', kind: 'text', required: true, unique: 'live' },
     { key: 'role', label: 'Fonction', kind: 'text' },
@@ -163,7 +163,7 @@ export const PHASE_TEMPLATE: EntityDef = {
   fields: [
     { key: 'name', label: 'Nom', kind: 'text', required: true },
     { key: 'description', label: 'Description', kind: 'text' },
-    { key: 'duration', label: 'Durée type (j)', kind: 'integer', min: 0 },
+    { key: 'duration', label: 'Durée type (j)', kind: 'integer', min: 0, help: 'En jours ouvrés, comme les durées du planning.' },
     { key: 'active', label: 'Actif', kind: 'bool', default: true },
     { key: 'sort', label: 'Ordre', kind: 'integer', options: { hidden: true } },
   ],

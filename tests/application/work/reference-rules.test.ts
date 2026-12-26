@@ -1,6 +1,7 @@
 // The rules of the catalogues, of the people and of the suppliers, through the store of a Tracker workspace.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RefusalError } from '../../../src/domain/model/records';
+import { refusalText } from '../../../src/application/i18n/i18n';
 import { effectivePredecessors, lineNetwork } from '../../../src/domain/work/deps/network';
 import { trackerFixture, type TrackerFixture } from './support';
 
@@ -12,6 +13,12 @@ const refusal = (run: () => unknown): { code: string; message: string } => {
   throw new Error('expected a refusal');
 };
 const tx = <T>(run: (w: Parameters<Parameters<TrackerFixture['ws']['store']['tx']>[1]>[0]) => T): T => f.ws.store.tx({ label: 'test' }, run);
+
+/** The sentence the user reads when the write is refused; '' when it goes through. */
+const said = (run: Parameters<typeof tx>[0]): string => {
+  const outcome = f.ws.store.tryTx({ label: 'test' }, run);
+  return outcome.ok ? '' : refusalText(f.ws.i18n, outcome.refusal);
+};
 
 describe('type catalogue (R-SCH-05, R-SCH-06, R-SCH-09, R-SCH-69)', () => {
   it('R-SCH-06 refuses a type that names itself, an unknown type, a loop', () => {
@@ -65,6 +72,15 @@ describe('milestones and stages (R-SCH-17, R-SCH-18, R-SCH-19, R-SCH-91)', () =>
     expect(wrong.code).toBe('WORK_MILESTONE_CLOSING_LEVEL');
     const gate = tx((w) => w.insert('milestone', { template: template.id, name: 'Gate A', level: 'TRANSITION', closingType: b!.id, requiredTypes: [a!.id, f.projectTypes[0]!.id] }));
     expect(f.get('milestone', gate.id).requiredTypes).toEqual([b!.id, a!.id]);
+  });
+
+  it('R-SCH-19 says the refusals of a milestone in the words of Dom_Rules.GateProblem', () => {
+    const template = tx((w) => w.insert('milestoneTemplate', { name: 'Gates' }));
+    const milestone = (values: Record<string, unknown>) => said((w) => w.insert('milestone', { template: template.id, ...values }));
+    expect(milestone({ name: ' ', level: 'TRANSITION' })).toBe('The Milestone has no name.');
+    expect(milestone({ name: 'G', level: 'TEAM' })).toBe("G: the level must be Project or PN Level, got 'TEAM'.");
+    expect(milestone({ name: 'G', level: 'PROJECT', closingType: f.partTypes[0]!.id }))
+      .toBe(`G: the Closing Activity must be an active type of level Project, got '${f.partTypes[0]!.id}'.`);
   });
 
   it('R-SCH-91 an item a milestone of its project requires cannot be deleted', () => {
@@ -124,9 +140,21 @@ describe('roles and assignments (R-SCH-11, R-SCH-12, R-SCH-47)', () => {
     expect(refusal(() => tx((w) => w.insert('assignment', { project: f.project.id, role: role.id, employee: ana.id }))).code).toBe('WORK_ROLE_SCOPE');
   });
 
+  it('R-SCH-47 names the scope as the role form shows it (Ref_Roles.RoleScopeLabel, Dom_Roles.ScopeRefusal, Tst_Rules)', () => {
+    const { role, ana, bob } = people();
+    tx((w) => { w.insert('assignment', { project: f.project.id, role: role.id, employee: ana.id }); w.insert('assignment', { project: f.project.id, transition: f.x1.id, role: role.id, employee: bob.id }); });
+    const tail = 'Delete these assignments first (Setup > Role Assignments...), or keep the scope.';
+    expect(said((w) => w.update('role', role.id, { scope: 'TRANSITION' })))
+      .toBe(`The Role Scope of 'TST' cannot become PN Level: the role is assigned on 1 project(s):\n\n- P-100\n\n${tail}`);
+    expect(said((w) => w.update('role', role.id, { scope: 'PROJECT' })))
+      .toBe(`The Role Scope of 'TST' cannot become PROJECT: the role is assigned on 1 PN Level(s):\n\n- P-100 / 0332417130\n\n${tail}`);
+  });
+
   it('R-SCH-12 a person has a first or a last name, and an e-mail that is an address', () => {
     expect(refusal(() => tx((w) => w.insert('employee', { number: 'E1' }))).code).not.toBe('');
     expect(refusal(() => tx((w) => w.insert('employee', { firstName: 'Ana', email: 'ana' }))).code).toBe('WORK_EMAIL');
+    // Dom_Rules.EmployeeProblem: the address typed is named.
+    expect(said((w) => w.insert('employee', { firstName: 'Bo', email: 'bo.at.x' }))).toBe("Email 'bo.at.x' is not an address.");
   });
 });
 

@@ -26,7 +26,6 @@
 .grid__table tbody td { user-select: none; }
 .grid__table tbody td input[type="text"] { user-select: text; }
 .grid__band { letter-spacing: 0.02em; }
-.grid__band--tinted { color: #fff !important; }
 .grid__head { position: relative; padding-right: 4px !important; }
 .grid__head-inner { display: flex; align-items: center; gap: 2px; height: 100%; }
 .grid__title {
@@ -151,6 +150,8 @@
 .grid__add-inner { position: sticky; display: flex; align-items: center; gap: 8px; width: min(480px, 60vw); height: 100%; padding: 0 10px; color: var(--muted); }
 .grid__add-input { flex: 1 1 auto; height: 26px; border: 0; background: transparent; }
 .grid__add-input:focus { box-shadow: none; }
+.grid__add-open { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
+.grid__add-open:hover:not(:disabled) { color: var(--text); }
 .grid__add--off { opacity: 0.6; }
 
 .grid__empty { position: sticky; left: 0; padding: 28px 16px; text-align: center; color: var(--muted); }

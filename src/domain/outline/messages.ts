@@ -3,6 +3,7 @@
 // (`refusal.<code>`), a pack may word them its own way.
 import type { Refusal } from '../model/records';
 import { fillTemplate } from '../util/text';
+import { ITEM_LINK_MESSAGES } from '../work/deps/item-links';
 
 const MESSAGES = {
   OUTLINE_NONE: 'This workspace has no work items to break down.',
@@ -16,10 +17,7 @@ const MESSAGES = {
   OUTLINE_GROUP_FIXED: "The {group} of '{title}' comes from its type: change the type to move it.",
   OUTLINE_NO_ORDER: 'The {item} list keeps its own order: rows cannot be reordered by hand.',
   OUTLINE_TARGET: 'Nothing can be dropped here.',
-  OUTLINE_DEP_UNKNOWN: "No row has the code '{code}'.",
-  OUTLINE_DEP_SELF: "'{title}' cannot depend on itself.",
-  OUTLINE_DEP_FAMILY: "'{title}' cannot depend on '{other}': one contains the other.",
-  OUTLINE_DEP_LOOP: "'{title}' cannot depend on '{other}': '{other}' already depends on it.",
+  ...ITEM_LINK_MESSAGES,
   OUTLINE_DEP_KIND: "'{other}' ({code}) is not a {item}: a dependency links two of them.",
   OUTLINE_SCHEME_STYLE: 'Choose a numbering style for at least one level.',
   OUTLINE_SCHEME_SEPARATOR: 'The separator is 1 to {max} characters that are neither letters, digits, blanks, commas nor semicolons.',

@@ -5,7 +5,7 @@ import { COMMENT_ENTITY } from '../model/kernel';
 import type { Reader } from '../model/reading';
 import { refusal, SYSTEM_FIELDS, type History, type Rec, type Refusal } from '../model/records';
 import type { EntityDef } from '../model/schema';
-import { fillTemplate, textOf } from '../util/text';
+import { cleanBlock, fillTemplate, textOf } from '../util/text';
 
 export const MAX_COMMENT_LENGTH = 4000;
 
@@ -33,7 +33,7 @@ export interface Comment {
 }
 
 /** The text as kept: trimmed at both ends, line ends made alike. */
-export const cleanComment = (text: unknown): string => textOf(text).replace(/\r\n?/g, '\n').trim();
+export const cleanComment = cleanBlock;
 
 /** Why a text cannot be kept as a comment; null when it can. */
 export function commentProblem(text: string): Refusal | null {

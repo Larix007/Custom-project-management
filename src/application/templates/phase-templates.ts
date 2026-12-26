@@ -10,10 +10,10 @@ import { clean } from '../../domain/util/text';
 import { isClosed } from '../../domain/work/status';
 import { checklistTitles } from '../../domain/work/items';
 import { isTypeActive, itemsOfLine, lineLabel, linesUnder, statusContext, typeLevel, typeName, type WorkContext } from '../../domain/work/model';
-import { planApplication, reportText, type TypeInfo } from '../../domain/work/templates';
+import { planApplication, type TypeInfo } from '../../domain/work/templates';
 import type { KernelServices } from '../ports/services';
 import { contextOf } from '../work/context';
-import { applyTemplate, templateItems } from '../work/templates';
+import { applicationText, applyTemplate, templateItems } from '../work/templates';
 
 export type TemplateServices = Pick<KernelServices, 'store' | 'config' | 'settings' | 'lists' | 'clock' | 'user' | 'i18n'>;
 
@@ -144,13 +144,7 @@ function createOne(services: TemplateServices, setup: Setup, project: Rec): AllR
   }
   const applied = applyTemplate(services, { projectId: project.id, templateId: template.id });
   if (!applied.ok) return { ...none, message: applied.refusal.message };
-  return { project: name, done: true, created: applied.value.created, template: clean(template[setup.nameField]), givenNow: own === '', skipped: applied.value.notes.length > 0, message: reportText(applied.value, nounsOf(services)) };
-}
-
-/** The nouns of the application report, in the words of the pack ("Phase Template", "activity", "task(s)", "PN Level"). */
-function nounsOf(services: TemplateServices): { template: string; item: string; items: string; subItem: string; line: string } {
-  const t = say(services);
-  return { template: t('templates.guide.noun.template'), item: t('templates.guide.noun.item'), items: t('templates.guide.noun.items'), subItem: t('templates.guide.noun.subItem'), line: t('templates.guide.noun.line') };
+  return { project: name, done: true, created: applied.value.created, template: clean(template[setup.nameField]), givenNow: own === '', skipped: applied.value.notes.length > 0, message: applicationText(services, applied.value) };
 }
 
 /** R-CFG-42: "Create for <project>": gives the proposed template to a project that follows none, then creates what is missing. One history entry. */

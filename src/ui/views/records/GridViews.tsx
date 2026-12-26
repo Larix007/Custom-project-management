@@ -54,7 +54,7 @@ export function showSavedView(app: App, target: string, id: string): void {
 
 export interface GridViews {
   state: GridViewState;
-  onChange(state: GridViewState): void;
+  onChange(state: GridViewState, spelled?: GridViewState): void;
   /** The menu of the views, to place in the bar of the list. */
   switcher: JSX.Element;
   /** The name of the view shown ("" for the delivered one) and whether what is shown differs from it (R-SMX-80). */
@@ -98,8 +98,8 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
   // is a gesture Ctrl+Z undoes; the screen says how to put one back while it is shown.
   const arrangements = viewHistoryOf(app);
   useEffect(() => arrangements.attach(target, set), [target]);
-  const arrange = (next: Live): void => {
-    arrangements.record(target, shown, next);
+  const arrange = (next: Live, spelled?: GridViewState): void => {
+    arrangements.record(target, shown, next, spelled);
     set(next);
   };
   const me = app.personal.profiles.current().id;
@@ -171,7 +171,7 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
   );
 
   return {
-    state: shown.state, onChange: (state) => arrange({ viewId: shown.viewId, state }), switcher,
+    state: shown.state, onChange: (state, spelled) => arrange({ viewId: shown.viewId, state }, spelled), switcher,
     name: shown.viewId === DELIVERED_VIEW ? '' : nameOf(shown.viewId), modified: isViewModified(shown.state, read(shown.viewId).state),
   };
 }

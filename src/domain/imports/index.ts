@@ -3,6 +3,7 @@ export * from './diff';
 export * from './estimate';
 export * from './estimate-seed';
 export * from './finish';
+export * from './lines';
 export * from './plan';
 export * from './profile';
 export * from './reading';

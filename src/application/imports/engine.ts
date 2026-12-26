@@ -4,7 +4,7 @@
 // grid would refuse is refused here too, record by record, and reported
 // (F-IMP-01..03, R-IMP-11, R-IMP-21).
 import {
-  buildPlan, ENGINE_MESSAGES, finishPlan, findHeaders, initialChoices, mappedRows, missingColumns, pickSheet, plannedWrites, suggestMapping, unpivot,
+  buildPlan, ENGINE_MESSAGES, finishPlan, findHeaders, initialChoices, mappedRows, missingColumns, pickSheet, plannedWrites, settled, suggestMapping, unpivot, withShared,
   type ColumnMapping, type HeaderMatch, type ImportChoices, type ImportColumnSpec, type ImportPlan, type ImportProfileSpec, type SourceRow, type SourceSheet,
 } from '../../domain/imports';
 import type { ImportTargetSpec } from '../../domain/imports/profile';
@@ -32,7 +32,7 @@ export interface PreparedImport {
 /** A source under a profile: the sheet that carries its headers, the mapping it starts with, its rows. */
 export function prepareImport(
   profile: ImportProfileSpec, sheets: readonly SourceSheet[], fileName: string,
-  given: { remembered?: ColumnMapping; mapping?: ColumnMapping; sheet?: string } = {},
+  given: { remembered?: ColumnMapping; mapping?: ColumnMapping; sheet?: string; /** By column: the value of every row when the file does not carry the column (R-IMP-24). */ shared?: Readonly<Record<string, string>> } = {},
 ): PreparedImport | null {
   const offered = given.sheet !== undefined ? sheets.filter((sheet) => sheet.name === given.sheet) : sheets;
   let picked = pickSheet(offered.length > 0 ? offered : sheets, profile);
@@ -42,8 +42,17 @@ export function prepareImport(
     picked = { sheet, headers: findHeaders(sheet, profile) };
   }
   const mapping = given.mapping ?? suggestMapping(profile, picked.headers, given.remembered);
-  const rows = picked.headers ? mappedRows(picked.sheet, picked.headers, mapping) : [];
-  return { profile, fileName, sheets: [...sheets], sheet: picked.sheet, headers: picked.headers, mapping, rows, missing: missingColumns(profile, mapping) };
+  const shared = Object.fromEntries(Object.entries(given.shared ?? {}).filter(([key, value]) => value !== '' && (mapping[key] ?? '') === ''));
+  const rows = picked.headers ? withShared(mappedRows(picked.sheet, picked.headers, mapping), shared) : [];
+  return { profile, fileName, sheets: [...sheets], sheet: picked.sheet, headers: picked.headers, mapping, rows, missing: missingColumns(profile, mapping).filter((column) => !(column.key in shared)) };
+}
+
+/**
+ * What is remembered of a mapping for the next file: the headers chosen, and the "none" the user chose although the file had a
+ * header for the column. A column this file simply did not carry says nothing of the next one (R-IMP-24).
+ */
+export function mappingToRemember(prepared: Pick<PreparedImport, 'mapping' | 'headers'>): ColumnMapping {
+  return Object.fromEntries(Object.entries(prepared.mapping).filter(([key, header]) => header !== '' || (prepared.headers !== null && key in prepared.headers.indexes)));
 }
 
 type Services = Pick<KernelServices, 'store' | 'lists' | 'i18n' | 'clock'>;
@@ -92,6 +101,12 @@ export function commitImport(services: Services, prepared: PreparedImport, choic
   const ids = new Map<string, string>();
   let changed = 0;
   const gesture = { label: prepared.profile.gesture ?? services.i18n.t('imports.gesture.import', { label: prepared.profile.label }) };
+  const notWritten = (location: string, label: string, field: string, problem = built.result.say('LINK_MISSING')): void =>
+    built.result.addWarning(built.result.say('LINK_REFUSED', { location, label, field, problem }));
+  const fieldLabelOf = (target: string, field: string): string => {
+    const spec = prepared.profile.targets.find((candidate) => candidate.key === target)?.fields.find((candidate) => candidate.field === field);
+    return spec?.label ?? prepared.profile.columns.find((column) => column.key === spec?.column)?.label ?? field;
+  };
   const run = (): void => {
     for (const creation of writes.creations) {
       const refs = Object.entries(creation.refs);
@@ -104,9 +119,34 @@ export function commitImport(services: Services, prepared: PreparedImport, choic
       const then = creation.then ? services.store.tryTx(gesture, (w) => void w.update(creation.entity, written.value, creation.then!)) : undefined;
       if (then && !then.ok) refusedUnits.set(creation.unit, refusalText(services.i18n, then.refusal));
     }
+    // R-IMP-24: what the rules made of a line while the lines under it were written (closed with its first sub-task) is put back to what the file says.
+    for (const owner of new Set(writes.creations.flatMap((creation) => Object.values(creation.refs)))) {
+      const creation = writes.creations.find((candidate) => candidate.unit === owner);
+      const id = ids.get(owner);
+      const stored = creation && id !== undefined ? services.store.table(creation.entity).get(id) : undefined;
+      if (!creation || !stored) continue;
+      const read = prepared.profile.targets.find((target) => target.key === creation.target)?.fields.map((field) => field.field) ?? [];
+      const moved = read.filter((field) => creation.values[field] !== undefined && stored[field] !== creation.values[field]);
+      if (moved.length > 0) services.store.tryTx(gesture, (w) => void w.update(creation.entity, id!, Object.fromEntries(moved.map((field) => [field, creation.values[field]]))));
+    }
+    // R-IMP-24: the links between records once they all exist; one the rules refuse leaves its record as it is, and is said.
+    for (const creation of writes.creations) {
+      const id = ids.get(creation.unit);
+      if (id === undefined) continue;
+      for (const [field, value] of Object.entries(creation.later ?? {})) {
+        const known = settled(value, (unit) => ids.get(unit));
+        const written = known === undefined ? undefined : services.store.tryTx(gesture, (w) => void w.update(creation.entity, id, { [field]: known }));
+        if (written?.ok) continue;
+        notWritten(creation.location, creation.label, fieldLabelOf(creation.target, field), written ? refusalText(services.i18n, written.refusal) : undefined);
+      }
+    }
     for (const [unit, changes] of writes.changes) {
       const first = changes[0]!;
-      const patch = Object.assign({}, ...changes.map((change) => ({ ...change.also, [change.field]: change.value }))) as Record<string, unknown>;
+      const known = changes.map((change) => ({ change, value: settled(change.value, (one) => ids.get(one)) }));
+      for (const { change, value } of known) if (value === undefined) notWritten(change.location, change.label, change.fieldLabel);
+      const kept = known.filter(({ value }) => value !== undefined);
+      if (kept.length === 0) continue;
+      const patch = Object.assign({}, ...kept.map(({ change, value }) => ({ ...change.also, [change.field]: value }))) as Record<string, unknown>;
       // R-IMP-16: a target that admits one record per key loses the others when one is written.
       const sole = prepared.profile.targets.find((target) => target.sole && target.entity === first.entity);
       const written = services.store.tryTx(gesture, (w) => { if (!sole || !keepSole(w, sole, first.id, patch)) w.update(first.entity, first.id, patch); });

@@ -12,6 +12,7 @@ import { applyRevision, startRevision } from '../../../src/application/budget-ve
 import { saveEntry } from '../../../src/application/budget/entries';
 import { cellExtension, entryOpenedInExtension, openedInExtension, registerCellExtension, typedInExtensions } from '../../../src/application/budget/extensions';
 import { cellList } from '../../../src/application/budget/pivot-cell';
+import { editReport } from '../../../src/application/budget/pivot-edit';
 import { buildPivot, cellAmount, type PivotModel, type PivotRow } from '../../../src/application/budget/pivot-model';
 import { pivotNotice } from '../../../src/application/budget/pivot-summary';
 import type { PivotOptions } from '../../../src/domain/budget/pivot-state';
@@ -109,6 +110,29 @@ describe('the cells of the adjustments in the Budget grid (F-BUD-29, R-BUD-54, R
     expect(type(model, row(model, 'TOOLING', 'rollup'), null)).toMatchObject({ taken: 1, refusals: [] });
     expect(asked).toHaveLength(0);
     expect(f.entries().filter((rec) => rec.sourceType === 'ADJUSTMENT')).toHaveLength(0);
+  });
+
+  it('R-BUD-77 a block pasted over several months of the FORECAST total writes none and the report counts them, one total at a time (Bmx_Text.PasteReport, V-222)', () => {
+    const model = pivot({ layout: 'FORECAST' });
+    const total = model.rows.find((candidate) => candidate.role === 'total' && candidate.nature === 'computed')!;
+    const inputs = [{ rowId: total.id, column: col(model), value: 80000 }, { rowId: total.id, column: col(model, 'Dec 2026'), value: 90000 }];
+    const pasted = typedInExtensions(f.services, model, inputs);
+    expect(pasted).toMatchObject({ rest: [], refusals: [], answered: false });
+    expect(asked).toHaveLength(0);
+    const report = editReport(f.services, { written: 0, skipped: pasted.left.map((cell) => ({ ...cell, code: 'total' })) });
+    expect(report).toBe('0 cell(s) updated.\nCells skipped:\n- 2 on the FORECAST total: type one total of the FORECAST at a time (each one asks for its reason).');
+    // Typed alone it opens its window: the grid announces nothing, the amount is not written yet.
+    expect(typedInExtensions(f.services, model, inputs.slice(0, 1))).toMatchObject({ refusals: [], left: [], answered: true });
+    expect(asked).toHaveLength(1);
+  });
+
+  it('R-BUD-55 the window of a subtotal names its place, also where several scenarios are shown side by side (Dom_BudgetRows.RowPath)', () => {
+    const model = pivot({ layout: 'ALL' });
+    const managed = model.rows.find((candidate) => candidate.scenario === 'ACTUAL' && candidate.role === 'rollup' && candidate.path.length === 2 && candidate.path[1] === 'MANAGED')!;
+    type(model, managed, 700000);
+    expect(asked[0]!.window.notes[0]).toBe('Typed into P/N 0332417130 / MANAGED (ACTUAL), Nov 2026.');
+    // R-BUD-46: the list of what a cell adds up says the same place, not the name of the scenario twice.
+    expect(cellList(f.services, model, managed, col(model)).context).toContain('P/N 0332417130 / MANAGED');
   });
 
   it('F-BUD-26: the total of the computed scenario goes to its own window, with the type to choose under ALL', () => {

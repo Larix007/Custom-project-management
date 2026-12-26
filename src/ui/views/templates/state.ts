@@ -7,9 +7,11 @@ import type { App } from '../../shell/app-model';
 export interface TemplateUiState {
   guide?: true;
   /** Save this project as a template. */
-  save?: { projectId: string };
+  save?: { projectId?: string };
   /** Create a project from a template (this one preselected). */
   create?: { templateId?: string };
+  /** Add steps kept on their own to a project. */
+  steps?: { projectId?: string; stepIds?: string[] };
 }
 
 let state: TemplateUiState = {};

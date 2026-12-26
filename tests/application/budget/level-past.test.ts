@@ -50,18 +50,18 @@ describe('change of level with a budget: the past stays on the old activities', 
     expect(old1.forecastedTotalCost).toBe(past1);
     expect(Number(old1.forecastedTotalCost) + Number(old2.forecastedTotalCost)).toBe(total(pastOf(before)));
     // The note heads its comments: the amounts it keeps and where the rest went.
-    expect(String(old1.comments).split('\n')[0]).toBe(`Change of level (V-299): closed, converted to the Project line; it keeps, in the totals, its forecast of the months before 2027-03 (${(past1 / 100).toFixed(2)}), its actual (`
-      + '0.00) and its baseline shown (0.00); a baseline revision brings the Project line into the baseline.');
+    expect(String(old1.comments).split('\n')[0]).toBe(`Change of level (V-299): closed, converted to the project activity; it keeps, in the totals, its forecast of the months before 2027-03 (${(past1 / 100).toFixed(2)}), its actual (`
+      + '0.00) and its baseline shown (0.00); a baseline revision brings the project activity into the baseline.');
     expect(String(old1.comments).split('\n')[1]).toBe('Own note');
 
     const merged = living().find((rec) => (rec.transition ?? '') === '')!;
     expect(merged.forecastedTotalCost).toBe(180000 - total(pastOf(before)));
     // Its window starts at the current month, its forecast date kept: lead = 2027-06-30 - 2027-03-01.
     expect([merged.forecastedCompletionDate, merged.leadTime, merged.status]).toEqual(['2027-06-30', 121, 'OPEN']);
-    expect(String(merged.comments)).toContain('Change of level (V-299): takes the forecast from 2027-03 of the PN Level items 0332417130, 0332417131; their past (actual 0.00, baseline 0.00) stays on them.');
+    expect(String(merged.comments)).toContain('Change of level (V-299): takes the forecast from 2027-03 of the PN Level activities 0332417130, 0332417131; their past (actual 0.00, baseline 0.00) stays on them.');
     expect(result.ok && result.value.lines[0]).toContain('2 closed with the past');
-    expect(result.ok && result.value.lines[0]).toContain('2 of them keep(s) the past, closed on the PN Level (Completed at the end of last month unless already closed)');
-    expect(result.ok && result.value.lines[0]).toContain('The baseline is not changed: take a baseline revision to bring the new activities in.');
+    expect(result.ok && result.value.lines[0]).toContain('The PN Level activities: 2 closed with the past (Completed at the end of last month unless already closed, their actual and baseline with them).');
+    expect(result.ok && result.value.head).toContain('The baseline is not changed: take a baseline revision to bring the new activities in.');
 
     // R-SCH-58: the activities kept are known again: a later Save of the type does not offer them as left over.
     const again = levelImpact(f.services, type.id, 'PROJECT');
@@ -96,8 +96,8 @@ describe('change of level with a budget: the past stays on the old activities', 
     expect(parts.reduce((a, b) => a + b, 0)).toBe(100000 - past);
     expect(Math.abs(parts[0]! - parts[1]!)).toBeLessThanOrEqual(1);
     expect(copies.map((rec) => [rec.forecastedCompletionDate, rec.leadTime])).toEqual([['2027-06-30', 121], ['2027-06-30', 121]]);
-    expect(String(copies[0]!.comments)).toBe('Change of level (V-299): takes the forecast from 2027-03 of the Project item; its past (actual 0.00, baseline 0.00) stays on it.');
-    expect(result.ok && result.value.lines[0]).toContain('it keeps its past, closed on the Project line');
+    expect(String(copies[0]!.comments)).toBe('Change of level (V-299): takes the forecast from 2027-03 of the project activity; its past (actual 0.00, baseline 0.00) stays on it.');
+    expect(result.ok && result.value.lines[0]).toContain('The project activity keeps its past, closed (Completed at the end of last month unless already closed, its actual and baseline with it).');
 
     // All in the future: no past, the old one is deleted the same day and the whole cost is converted.
     f.ws.store.undo();
@@ -106,7 +106,7 @@ describe('change of level with a budget: the past stays on the old activities', 
     expect(future.ok && [future.value.converted, future.value.kept]).toEqual([1, 0]);
     expect(f.get('activity', source.id)._deletedOn).toBeTruthy();
     expect(total(byMonth())).toBe(100000);
-    expect(future.ok && future.value.lines[0]).toContain('1 deleted the same day');
+    expect(future.ok && future.value.lines[0]).toContain('. The project activity is deleted.');
   });
 
   it('R-SCH-57 an old activity with a typed actual is kept even without a forecast in the past; its actual stays in the totals', () => {
@@ -136,7 +136,7 @@ describe('change of level with a budget: the past stays on the old activities', 
     tables['activity']!.push({ ...model, id: holder, transition: null, forecastedCompletionDate: '2027-04-30', leadTime: 119, forecastedTotalCost: 40000 } as Rec);
     f.ws.store.load(tables, f.ws.store.metaEntries());
     const impact = levelImpact(f.services, type.id, 'PROJECT');
-    expect(impact.ok && impact.value.projects[0]!.refusal).toMatch(/^the activity of this type on the Project line already has a forecast of [\d,.]+ in the months before 2027-03: a part added to it would be spread over its window and change those months, while the past must stay as it is$/);
+    expect(impact.ok && impact.value.projects[0]!.refusal).toMatch(/^the activity of this type on the project row already has a forecast of [\d,.]+ in the months before 2027-03: a part added to it would be spread over its window and change those months, while the past must stay as it is$/);
     const refused = changeTypeLevel(f.services, { typeId: type.id, newLevel: 'PROJECT', choice: 'convert' });
     expect(refused.ok && [refused.value.converted, refused.value.refused.length]).toEqual([0, 1]);
     f.ws.store.undo();

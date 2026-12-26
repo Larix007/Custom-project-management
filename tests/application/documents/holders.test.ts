@@ -1,7 +1,7 @@
 // The files of the documents: filed in the library under <project number>\<type code>, shown by
 // their state, replaced, detached and opened; a link to a page or to a folder kept as it is.
 import { describe, expect, it } from 'vitest';
-import { attachFile, attachLink, detachFile, filingFolder, holderView, openFile, replaceQuestion } from '../../../src/application/documents/holders';
+import { attachFile, attachLink, detachFile, filingFolder, holderLabel, holderView, keptFilesWarning, openFile, replaceQuestion } from '../../../src/application/documents/holders';
 import { documentOptions } from '../../../src/application/documents/context';
 import { holderOf } from '../../../src/domain/documents/options';
 import { linkMark } from '../../../src/domain/documents/paths';
@@ -40,10 +40,10 @@ describe('attached files (Doc_Files, Doc_ReferenceForm, Doc_QuoteForm)', () => {
     await attachFile(f.ws, f.library, target, pdf('form.pdf'));
     expect(holderView(f.ws, f.library, target)).toMatchObject({ state: 'present', path: 'P100\\ERF\\form.pdf', fileName: 'form.pdf' });
     expect(mark()).toBe('Yes');
-    f.ws.store.tx({ label: 'Elsewhere' }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\ERF\\lost.pdf' }));
+    f.ws.store.tx({ label: 'Elsewhere', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\ERF\\lost.pdf' }));
     expect(holderView(f.ws, f.library, target)).toMatchObject({ state: 'fileMissing' });
     expect(mark()).toBe('Gone');
-    f.ws.store.tx({ label: 'Link' }, (w) => w.update('externalRef', doc.id, { documentPath: 'https://contoso.sharepoint.com/sites/x/form.pdf' }));
+    f.ws.store.tx({ label: 'Link', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: 'https://contoso.sharepoint.com/sites/x/form.pdf' }));
     expect(holderView(f.ws, f.library, target)).toMatchObject({ state: 'link' });
     expect(mark()).toBe('Link');
   });
@@ -107,14 +107,60 @@ describe('attached files (Doc_Files, Doc_ReferenceForm, Doc_QuoteForm)', () => {
     expect(attachLink(f.ws, target, 'https://example.org/a%20b.pdf')).toMatchObject({ ok: true });
     const link = await openFile(f.ws, f.library, target);
     expect(link.ok && link.value).toEqual({ kind: 'link', url: 'https://example.org/a%20b.pdf' });
-    f.ws.store.tx({ label: 'Path' }, (w) => w.update('externalRef', doc.id, { documentPath: 'C:\\Windows\\x.pdf' }));
+    f.ws.store.tx({ label: 'Path', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: 'C:\\Windows\\x.pdf' }));
     const drive = await openFile(f.ws, f.library, target);
     expect(drive.ok ? '' : drive.refusal.message).toContain('outside the library');
-    f.ws.store.tx({ label: 'Path' }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\ERF\\run.bat' }));
+    f.ws.store.tx({ label: 'Path', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\ERF\\run.bat' }));
     const program = await openFile(f.ws, f.library, target);
     expect(program.ok ? '' : program.refusal.message).toContain('The tool does not open program files:');
-    f.ws.store.tx({ label: 'Path' }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\ERF\\gone.pdf' }));
+    f.ws.store.tx({ label: 'Path', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\ERF\\gone.pdf' }));
     const gone = await openFile(f.ws, f.library, target);
     expect(gone.ok ? '' : gone.refusal.message).toContain('gone.pdf');
+  });
+
+  it('F-IMP-15 F-IMP-16 a file attached then detached at once is two gestures: Undo gives the file back, then takes it away', async () => {
+    const f = await docFixture();
+    const doc = f.insert('externalRef', { type: 'ERF', number: 'ERF-1', project: f.project });
+    const target = { entity: 'externalRef', id: doc.id };
+    await attachFile(f.ws, f.library, target, pdf('form.pdf'));
+    expect(detachFile(f.ws, target).ok).toBe(true);
+    expect(f.ws.store.undoStack().slice(-2).map((gesture) => gesture.command)).toEqual(['documents.attach', 'documents.detach']);
+    f.ws.store.undo();
+    expect(f.get('externalRef', doc.id).documentPath).toBe('P100\\ERF\\form.pdf');
+    f.ws.store.undo();
+    expect(f.get('externalRef', doc.id).documentPath ?? null).toBeNull();
+  });
+
+  it('R-IMP-56 R-IMP-60 R-GAP-08 the path of a file is never typed: refused at the creation and at an edit, whatever writes it, and shown read-only', async () => {
+    const f = await docFixture();
+    const written = (entity: string, values: Record<string, unknown>) => f.ws.store.tryTx({ label: 'Typed', command: 'records.create' }, (w) => w.insert(entity, values));
+    const made = written('externalRef', { type: 'ERF', number: 'ERF-1', project: f.project, documentPath: 'C:\\Temp\\x.pdf' });
+    expect(made.ok ? '' : `${made.refusal.code}|${made.refusal.field}`).toBe('DOC_PATH_TYPED|documentPath');
+    const quoted = written('quote', { transition: f.x1, number: 'Q-1', documentPath: 'x.pdf' });
+    expect(quoted.ok ? '' : quoted.refusal.code).toBe('DOC_PATH_TYPED');
+    const doc = f.insert('externalRef', { type: 'ERF', number: 'ERF-1', project: f.project });
+    const typed = f.ws.store.tryTx({ label: 'Typed' }, (w) => w.update('externalRef', doc.id, { documentPath: 'other.pdf' }));
+    expect(typed.ok ? '' : typed.refusal.message).toContain("'Document Path' is not typed");
+    // What does not touch the path goes through, the path kept.
+    await attachFile(f.ws, f.library, { entity: 'externalRef', id: doc.id }, pdf('form.pdf'));
+    f.ws.store.tx({ label: 'Edit' }, (w) => w.update('externalRef', doc.id, { comments: 'Read' }));
+    expect(f.get('externalRef', doc.id).documentPath).toBe('P100\\ERF\\form.pdf');
+    for (const entity of ['externalRef', 'quote']) expect(f.ws.config.entity(entity)!.fields.find((field) => field.key === 'documentPath')!.readOnly).toBe(true);
+  });
+
+  it('F-IMP-15 the question of a deletion names the document as the Tracker does and says its file stays in the library (Doc_References.DeleteReference, Doc_Quotes.DeleteQuote)', async () => {
+    const f = await docFixture();
+    const doc = f.insert('externalRef', { type: 'ERF', number: 'ERF-1', project: f.project });
+    const link = f.insert('externalRef', { type: 'ERF', number: 'ERF-2', project: f.project });
+    const quote = f.insert('quote', { transition: f.x1, supplier: f.s1, receivedOn: '2026-10-01' });
+    expect(keptFilesWarning(f.ws, 'externalRef', [doc.id])).toBe('');
+    await attachFile(f.ws, f.library, { entity: 'externalRef', id: doc.id }, pdf('form.pdf'));
+    await attachFile(f.ws, f.library, { entity: 'quote', id: quote.id }, pdf('offer.pdf'));
+    attachLink(f.ws, { entity: 'externalRef', id: link.id }, 'https://contoso.sharepoint.com/x.pdf');
+    expect(holderLabel(f.ws, 'externalRef', f.get('externalRef', doc.id))).toBe(`${f.get('referenceType', 'ERF').name} ERF-1`);
+    expect(holderLabel(f.ws, 'quote', f.get('quote', quote.id))).toBe('S1 2026-10-01');
+    expect(keptFilesWarning(f.ws, 'externalRef', [doc.id, link.id])).toBe('Its document stays in the library:\nP100\\ERF\\form.pdf');
+    expect(keptFilesWarning(f.ws, 'quote', [quote.id])).toBe('Its document stays in the library:\nP100\\QUOTE\\offer.pdf');
+    expect(keptFilesWarning(f.ws, 'project', [f.project])).toBe('');
   });
 });

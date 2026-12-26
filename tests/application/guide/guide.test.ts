@@ -5,10 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { factsOf, guideOf, guideProgress, guideState, metricRecords, setGuideState } from '../../../src/application/guide/context';
 import { projectDates, setLeadTimes, setStartDate } from '../../../src/application/guide/dates';
-import { createLines, freeSubjects, isClosedLine, type LineOptions } from '../../../src/application/guide/lines';
+import { createLines, freeSubjects, isClosedLine, plannedLines, type LineOptions } from '../../../src/application/guide/lines';
 import { leavesOut, ROLE_ROWS, roleKey, sameRole, setSuppliers, supplierTargets } from '../../../src/application/guide/suppliers';
+import { createI18n } from '../../../src/application/i18n/i18n';
+import { GUIDE_TEXTS } from '../../../src/application/guide/texts';
 import { createRecord } from '../../../src/application/records/actions';
-import { firstStep, nextStep, sentences, stepOf } from '../../../src/domain/guide/model';
+import { emptyText, firstStep, nextStep, sentences, stepOf } from '../../../src/domain/guide/model';
 import { genericFixture, trackerFixture } from '../work/support';
 
 const lineOptions = (ws: { config: { feature<T>(name: string): T | undefined } }): LineOptions => (ws.config.feature<{ lines: LineOptions }>('guide')!).lines;
@@ -86,6 +88,43 @@ describe('quick creation of the PN Levels of a project (F-SCH-28, F-CFG-31, R-CF
     expect(freeSubjects(ws, options)).toHaveLength(2);
     const none = createLines(ws, options, project.id, []);
     expect(!none.ok && none.refusal.code).toBe('SELECT_SOME');
+  });
+
+  it('R-CFG-40 gives the new parts their PN Level when the step opens: only project, new parts in no project, once (AutoCreate)', async () => {
+    const { ws, project } = await trackerFixture();
+    const options = lineOptions(ws);
+    const ids = (entity: string): string[] => ws.store.table(entity).all().map((rec) => rec.id);
+    const baseline = { project: ids('project'), part: ids('part') };
+    // Nothing typed since the guide opened: nothing by itself, the parts already there included.
+    expect(plannedLines(ws, options, { baseline, tried: [] })).toBeUndefined();
+    const made = [createRecord(ws.store, 'part', { number: 'N-1', description: 'New one' }), createRecord(ws.store, 'part', { number: 'N-2', description: 'New two' })];
+    const parts = made.map((one) => (one.ok ? one.value.id : ''));
+    const plan = plannedLines(ws, options, { baseline, tried: [] })!;
+    expect([plan.parentId, plan.subjects]).toEqual([project.id, parts]);
+    // A PN Level removed is not created again.
+    expect(plannedLines(ws, options, { baseline, tried: plan.tried })).toBeUndefined();
+    // The only project CREATED in this opening wins over the others; with two of them, nothing is automatic.
+    const second = createRecord(ws.store, 'project', { number: 'P-200', name: 'Second' });
+    expect(plannedLines(ws, options, { baseline, tried: [] })!.parentId).toBe(second.ok ? second.value.id : '');
+    createRecord(ws.store, 'project', { number: 'P-300', name: 'Third' });
+    expect(plannedLines(ws, options, { baseline, tried: [] })).toBeUndefined();
+    ws.store.undo();
+    ws.store.setReadOnly('Read-only.');
+    expect(plannedLines(ws, options, { baseline, tried: [] })).toBeUndefined();
+  });
+
+  it('R-CFG-40 an empty list of PN Levels says what is missing first (MissingForLevels), never "No project yet" when there is one', async () => {
+    const { ws } = await trackerFixture();
+    const guide = guideOf(ws)!;
+    const list = stepOf(guide, 'levels')!.list!;
+    const said = (projects: number, parts: number): string | undefined => emptyText(list, { ...factsOf(ws, guide), metrics: { projects, parts, levels: 0 } });
+    expect([said(0, 0), said(0, 1), said(1, 0), said(1, 1)]).toEqual([
+      'No project and no part yet: click < Back to add them.', 'No project yet: click < Back twice to add one at Projects.', 'No part yet: click < Back to add one at Parts.',
+      'No PN Level yet: click Add to give a project its parts.',
+    ]);
+    const i18n = createI18n({ locale: 'en', labels: ws.config.pack().labels, extra: GUIDE_TEXTS });
+    expect(i18n.t('guide.lines.auto', { count: 1, project: 'P-1', noun: 'PN Levels' })).toBe("1 PN Level created for P-1: remove it if it doesn't belong.");
+    expect(i18n.t('guide.lines.auto', { count: 3, project: 'P-1', noun: 'PN Levels' })).toBe("3 PN Levels created for P-1: remove those that don't belong.");
   });
 
   it('reads a PN Level COMPLETED, COMPLETE, CANCELLED or CANCELED as closed (C-CFG-48, R-CFG-40)', async () => {

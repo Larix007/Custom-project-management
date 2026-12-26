@@ -124,7 +124,7 @@ export const trackerSurface: CommandSurface = {
       id: 'tabSchedule', label: 'Schedule', views: SCHEDULES,
       groups: [
         group('grpScheduleActivity', 'Activity', [
-          big('Sch_AddPartsActivities', 'Add Parts Activities', { view: 'pnSchedule', hint: IN_SCHEDULE }),
+          big('Sch_AddPartsActivities', 'Add Parts Activities', { command: 'matrix.batch' }),
           big('Sch_AddProjectActivity', 'Add Project Activity', { command: 'work.addRootItem' }),
           c('Sch_CreateHere', 'Create Here', { view: 'pnSchedule', hint: IN_SCHEDULE }),
           c('Sch_EditActivity', 'Edit Activity', { command: 'record.edit' }),
@@ -138,12 +138,12 @@ export const trackerSurface: CommandSurface = {
         ]),
         group('grpScheduleDates', 'Dates', [
           big('Sch_SelectDate', 'Select Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          c('Sch_UpdateDates', 'Update Line: From Selected Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          c('Sch_UpdateLineFromFirst', 'Update Line: From First Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          c('Sch_UpdateLineFromLast', 'Update Line: From Last Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          c('Sch_UpdateWholeColumn', 'Update All: From Selected Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          c('Sch_UpdateAllFromFirst', 'Update All: From First Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
-          c('Sch_UpdateAllFromLast', 'Update All: From Last Date...', { view: 'pnSchedule', hint: IN_SCHEDULE }),
+          c('Sch_UpdateDates', 'Update Line: From Selected Date...', { command: 'planning.line.selected' }),
+          c('Sch_UpdateLineFromFirst', 'Update Line: From First Date...', { command: 'planning.line.first' }),
+          c('Sch_UpdateLineFromLast', 'Update Line: From Last Date...', { command: 'planning.line.last' }),
+          c('Sch_UpdateWholeColumn', 'Update All: From Selected Date...', { command: 'planning.all.selected' }),
+          c('Sch_UpdateAllFromFirst', 'Update All: From First Date...', { command: 'planning.all.first' }),
+          c('Sch_UpdateAllFromLast', 'Update All: From Last Date...', { command: 'planning.all.last' }),
           c('Sch_Dependencies', 'Dependencies...', { command: 'work.predecessors' }),
         ]),
         group('grpScheduleView', 'View', [big('Smx_ViewMenu', 'View', { view: 'pnSchedule', hint: 'In the Schedule: the View menu of its toolbar.' })]),

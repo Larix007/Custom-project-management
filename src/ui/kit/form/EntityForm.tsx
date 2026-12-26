@@ -10,6 +10,7 @@ import type { ListService } from '../../../application/ports/services';
 import { formatValue, type EntryContext, type RefOption } from '../../../domain/records/entry';
 import type { DraftProblem } from '../../../domain/records/validate';
 import { isEmptyValue } from '../../../domain/data/values';
+import { tabPanel, Tabs } from '../Tabs';
 import { Button } from '../Button';
 import { useFormats, useT } from '../context';
 import { describedBy, Field } from '../Field';
@@ -18,7 +19,7 @@ import { ColorSwatch } from '../inputs';
 import { Shortcut } from '../KeyCap';
 import { Pill } from '../Pill';
 import { MultiSelect } from '../Select';
-import type { Choice } from '../choices';
+import type { Choice, NewChoice } from '../choices';
 import { heldNoteOf, listChoices, refChoices } from './choices';
 import { FieldControl } from './FieldControl';
 import { formGroups, initialDraft, isDirty, submitDraft, type Draft, type FormLayoutOptions, type FormMode } from './model';
@@ -34,6 +35,8 @@ export interface EntityFormProps {
   lists: ListService;
   /** The records a reference field may hold. */
   refs(field: FieldDef): RefOption[];
+  /** How a reference field adds a record that is not in its list yet; undefined when it only chooses. */
+  createRef?(field: FieldDef): NewChoice | undefined;
   /** The label of a record a field holds, even deleted or inactive. */
   refLabel?(field: FieldDef, id: string): string;
   /** The plug-in of a kind of field, when one is registered for it. */
@@ -224,12 +227,12 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
         </div>
       ) : null}
       {props.views && props.views.length > 1 ? (
-        <div class="form__views" role="tablist" aria-label={def.label}>
-          {props.views.map((name) => (
-            <button key={name} type="button" role="tab" class={`form__view${name === view ? ' form__view--on' : ''}`} aria-selected={name === view ? 'true' : 'false'} data-testid={`form-view-${name}`} onClick={() => setView(name)}>{name}</button>
-          ))}
-        </div>
+        <Tabs
+          tabs={props.views.map((name) => ({ id: name, label: name }))} active={view ?? ''} onChange={setView} label={def.label} panel={`${prefix}-view`} class="form__views"
+          tabClass={(_tab, on) => `form__view${on ? ' form__view--on' : ''}`} testId={(tab) => `form-view-${tab.id}`}
+        />
       ) : null}
+      <div class="tabs__panel" {...(props.views && props.views.length > 1 ? tabPanel(`${prefix}-view`, view ?? '') : {})}>
       {orderedSections(props.sections, groups.map((group) => group.key)).map((section) => {
         // A view that is not shown keeps its fields in the form: what is typed there is kept and saved.
         const hiddenView = props.views !== undefined && props.views.length > 1 && (section.view ?? props.views[0]) !== view;
@@ -264,11 +267,11 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
                   {locked ? readOnlyValue(field) : isMany ? (
                     <MultiSelect
                       id={id} choices={choicesOf(field) ?? []} value={many} onChange={setMany} invalid={error !== undefined} required
-                      label={field.label} describedBy={describedBy(id, { help: field.help, error })} searchable
+                      label={field.label} describedBy={describedBy(id, { help: field.help, error })} searchable create={props.createRef?.(field)}
                     />
                   ) : (
                     <FieldControl
-                      id={id} field={field} entry={draft[field.key]} choices={choicesOf(field)} invalid={error !== undefined} required={field.required === true && mode !== 'view'}
+                      id={id} field={field} entry={draft[field.key]} choices={choicesOf(field)} create={props.createRef?.(field)} invalid={error !== undefined} required={field.required === true && mode !== 'view'}
                       describedBy={describedBy(id, { help: field.help, error })} autoFocus={autoFocus}
                       yes={t('kit.yes')} no={t('kit.no')}
                       onEntry={(entry) => {
@@ -286,6 +289,7 @@ export function EntityForm(props: EntityFormProps): JSX.Element {
         </fieldset>
         );
       })}
+      </div>
       {mode !== 'view' ? (
         <div class="form__actions">
           <Button type="submit" variant="primary" data-testid="form-submit">

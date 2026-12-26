@@ -25,6 +25,11 @@ export interface DerivedOptions {
   projectSetting?: string;
   /** C-PLN-53: the columns of the view, in order. */
   columns: string[];
+  /**
+   * F-PLN-39 (Gat_View.LabelsOf): how the view names a line of each level, by the key of the level: the fields written one after
+   * the other ("number - name"), a dot following a reference (`part.description`). Without it, the label of the line.
+   */
+  labels?: Record<string, string[]>;
   /** The prefix of the identifier of a new template (C-CFG-17). */
   templatePrefix: string;
   /** R-CFG-28: the template given to the records created without one; it cannot be deleted. */

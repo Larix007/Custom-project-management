@@ -197,7 +197,7 @@ export function readLead(book: PlanBook, set: NodeSet, item: Rec, node: number):
 }
 
 /** The first own predecessors of each node among the items of a line. */
-function ownTexts(book: PlanBook, set: NodeSet, line: LineGroup): string[][] {
+export function ownTexts(book: PlanBook, set: NodeSet, line: Pick<LineGroup, 'items'>): string[][] {
   const out: string[][] = set.codes.map(() => []);
   const field = book.predecessorField;
   const typeField = book.ctx.options.item.fields.type;

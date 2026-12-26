@@ -172,10 +172,8 @@ export function commentsWithNote(current: unknown, note: string, max = MAX_NOTE_
 
 export type LevelChoice = 'convert' | 'delete' | 'leave';
 
-/** R-SCH-53: a change is asked about only when the level changes or when items still live on the other level. */
-export const needsQuestion = (levelChanges: boolean, offLevelItems: number): boolean => levelChanges || offLevelItems > 0;
+/** The name of the question of a change of level: a gesture that carries it was answered (`GestureInfo.answered`). */
+export const LEVEL_QUESTION = 'work.level';
 
-/** R-SCH-54: the entry of the log of a deletion by change of level. */
-export function levelChangeLog(typeName: string, oldLevel: string, newLevel: string, deleted: number, perProject: readonly string[]): string {
-  return `Type '${typeName}' moved from ${oldLevel} to ${newLevel}: ${deleted} item(s) on the ${oldLevel} lines deleted (Restore Deleted brings them back)${perProject.length > 0 ? `; by project: ${perProject.join(', ')}` : ''}.`;
-}
+/** R-SCH-53: a change is asked about only when items still live on the other level, or when others cite the type on it. */
+export const needsQuestion = (offLevelItems: number, citing: number): boolean => offLevelItems > 0 || citing > 0;

@@ -100,6 +100,8 @@ describe('rapid edits of one cell (coalescing)', () => {
     expect(coalesced(schema, first, next({ at: '2026-01-01T11:59:59Z' }), 2000)).toBeNull();
     expect(coalesced(schema, first, next({ by: 'sam' }), 2000)).toBeNull();
     expect(coalesced(schema, first, next({ coalesce: false }), 2000)).toBeNull();
+    // F-IMP-15: a file attached then detached at once are two gestures, both in the history.
+    expect(coalesced(schema, first, next({ command: 'documents.detach' }), 2000)).toBeNull();
     expect(coalesced(schema, first, next({ system: true }), 2000)).toBeNull();
     expect(coalesced(schema, first, next({}, update('project', 'q', { name: 'AB' }, { name: 'ABC' }, 2)), 2000)).toBeNull();
     expect(coalesced(schema, first, next({}, update('project', 'p', { budget: 1 }, { budget: 2 }, 2)), 2000)).toBeNull();

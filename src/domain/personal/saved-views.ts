@@ -50,10 +50,10 @@ export function visibleViews(all: readonly SavedView[], target: string, user: st
  * Null when the name can be given to a view (R-SMX-77): required, not the
  * name of the delivered view in any language, 60 characters at most, unique
  * among the views the user sees on the screen whatever the case. The same
- * name may exist on another screen. The sign "|" a sheet refused is accepted.
+ * name may exist on another screen. `signs`: the characters a pack refuses in a name (the "|" of the Tracker, C-SMX-19).
  */
 export function viewNameProblem(
-  name: string, visible: readonly SavedView[], options: { exceptId?: string; reserved?: readonly string[] } = {},
+  name: string, visible: readonly SavedView[], options: { exceptId?: string; reserved?: readonly string[]; signs?: readonly string[] } = {},
 ): Refusal | null {
   const wanted = fold(name);
   if (wanted.length === 0) return refusal('VIEW_NO_NAME', 'A view needs a name.');
@@ -64,6 +64,8 @@ export function viewNameProblem(
   if (name.trim().length > VIEW_NAME_MAX) {
     return refusal('VIEW_NAME_LONG', `A view name has ${VIEW_NAME_MAX} characters at most.`, { params: { max: VIEW_NAME_MAX } });
   }
+  const sign = (options.signs ?? []).find((candidate) => candidate !== '' && name.includes(candidate));
+  if (sign !== undefined) return refusal('VIEW_NAME_SIGN', `A view name cannot hold the character '${sign}'.`, { params: { sign } });
   if (visible.some((view) => view.id !== options.exceptId && fold(view.name) === wanted)) {
     return refusal('VIEW_NAME_TAKEN', `A view of this screen is already named '${name.trim()}'. Choose another name.`, { params: { name: name.trim() } });
   }

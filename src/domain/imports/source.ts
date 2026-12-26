@@ -1,6 +1,7 @@
 // Reading a source into rows of cells, finding its headers and mapping them
 // to the columns of a profile: delimited text (CSV, TSV, a pasted table),
 // JSON, the sheets of a workbook (F-IMP-01, R-IMP-01, C-IMP-03, C-IMP-56).
+import { readInert } from '../util/inert';
 import { isBlank } from '../util/text';
 import { cellText, isEmptyCell, normalizeLabel, type SourceCell, type SourceSheet } from './cells';
 import { DEFAULT_HEADER_SCAN, type ColumnMapping, type ImportColumnSpec, type ImportProfileSpec, type MatrixShape } from './profile';
@@ -46,9 +47,9 @@ export function splitDelimited(text: string, delimiter: string): string[][] {
   return rows;
 }
 
-/** A delimited text as one sheet; cells stay texts (a code keeps its zeros), empty ones are null. */
+/** A delimited text as one sheet; cells stay texts (a code keeps its zeros), empty ones are null; the apostrophe that keeps a formula inert in a file is taken off (R-IMP-24). */
 export function readDelimited(name: string, text: string, delimiter: string = sniffDelimiter(text)): SourceSheet {
-  const rows = splitDelimited(text, delimiter).map((row) => row.map((cell): SourceCell => (cell.trim() === '' ? null : cell)));
+  const rows = splitDelimited(text, delimiter).map((row) => row.map((cell): SourceCell => (cell.trim() === '' ? null : readInert(cell))));
   return { name, rows: rows.filter((row) => row.some((cell) => cell !== null)) };
 }
 
@@ -184,6 +185,14 @@ export interface SourceRow {
   /** 1-based row in the sheet. */
   row: number;
   cells: Record<string, SourceCell>;
+  /** The number the line carries in a breakdown ("1.2"), and the row of the line it stands under: null at the top, absent when the file does not say. R-IMP-24 */
+  code?: string;
+  above?: number | null;
+}
+
+/** The rows with a value the whole file shares, in the columns the file does not carry (`single`). R-IMP-24 */
+export function withShared(rows: readonly SourceRow[], shared: Readonly<Record<string, string>>): SourceRow[] {
+  return rows.map((row) => ({ ...row, cells: { ...shared, ...row.cells } }));
 }
 
 /** The rows under the headers, by column key; rows with nothing in the mapped columns are left out. */

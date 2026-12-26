@@ -60,10 +60,10 @@
 }
 .keycaps { display: inline-flex; gap: 3px; }
 
-.segmented { display: inline-flex; padding: 2px; border-radius: var(--radius-control-lg); background: var(--fill); }
+.segmented { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; border-radius: var(--radius-control-lg); background: var(--fill); }
 .segmented__option {
   height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent;
-  color: var(--text-2); font-weight: 550; cursor: pointer;
+  color: var(--text-2); font-weight: 550; cursor: pointer; flex: none; white-space: nowrap;
 }
 .segmented__option[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 
@@ -130,6 +130,7 @@ textarea.input { height: auto; min-height: 72px; padding: 6px 9px; resize: verti
 .listbox__option--held { color: var(--muted); font-style: italic; }
 .listbox__check { width: 16px; flex: none; color: var(--accent); }
 .listbox__empty { padding: 10px 8px; color: var(--muted); }
+.listbox__problem { padding: 8px; color: var(--danger-text, var(--danger)); }
 .listbox__note { margin-left: auto; font-size: 11px; color: var(--muted); font-style: normal; font-weight: 400; }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -139,9 +140,19 @@ textarea.input { height: auto; min-height: 72px; padding: 6px 9px; resize: verti
 .field__error { display: flex; gap: 5px; align-items: flex-start; font-size: 12px; color: var(--red-dark); }
 .field__lock { margin-left: 4px; color: var(--muted); vertical-align: -2px; }
 
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+/* A row of tabs with, when it is too narrow, the menu of those it does not show; an edge that hides some fades. */
+.tabs-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tabs-row > .tabs { flex: 1 1 auto; min-width: 0; }
+.tabs-row > .btn { flex: none; min-width: 92px; }
+.tabs--before { mask-image: linear-gradient(to right, transparent, #000 32px); }
+.tabs--after { mask-image: linear-gradient(to left, transparent, #000 32px); }
+.tabs--before.tabs--after { mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
+/* The panel a row of tabs shows: a name for assistive technology, no box of its own. */
+.tabs__panel { display: contents; }
 .tabs__tab {
-  position: relative; height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--muted);
+  flex: none; position: relative; height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--muted);
   font-weight: 550; white-space: nowrap; cursor: pointer;
 }
 .tabs__tab:hover { color: var(--ink); }

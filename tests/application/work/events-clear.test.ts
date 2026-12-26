@@ -1,6 +1,8 @@
 // Project events and the Delete key over state cells, on a Tracker workspace (R-SCH-74..77, R-SCH-92, R-SCH-105).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RefusalError } from '../../../src/domain/model/records';
+import { readDraft } from '../../../src/domain/records/validate';
+import { createI18n, refusalText } from '../../../src/application/i18n/i18n';
 import { applyClear, planClear } from '../../../src/application/work/clear';
 import { eventCount, eventLine, projectEvents } from '../../../src/application/work/events';
 import { trackerFixture, type TrackerFixture } from './support';
@@ -19,6 +21,33 @@ describe('project events (R-SCH-74..77)', () => {
     expect(refusal(() => tx((w) => w.insert('projectEvent', { project: f.project.id, eventDate: '2027-02-10', description: 'x'.repeat(4001) })))).toBe('WORK_EVENT_TOO_LONG');
     const event = tx((w) => w.insert('projectEvent', { project: f.project.id, eventDate: '2027-02-10', budgetMonth: '2027-02', description: 'Tooling late' }));
     expect(f.get('projectEvent', event.id).budgetMonth).toBe('2027-02');
+  });
+
+  it('R-SCH-74 EventProblem of Tst_ProjectEvent: the sentences of the Tracker whatever the way in, the reserved category refused, the description kept clean', () => {
+    const said = (values: Record<string, unknown>): string => {
+      const saved = f.ws.store.tryTx({ label: 'test' }, (w) => w.insert('projectEvent', { project: f.project.id, eventDate: '2026-11-04', description: 'Supplier delay', ...values }));
+      return saved.ok ? '' : refusalText(createI18n({ locale: 'en', labels: f.ws.config.pack().labels }), saved.refusal);
+    };
+    expect(said({ budgetMonth: '2026-11', expenseCategory: 'tooling' })).toBe('');
+    expect(said({ eventDate: null })).toBe('Enter the date of the event.');
+    expect(said({ eventDate: 'not a date' })).toBe('The date of the event does not read: type it as yyyy-mm-dd or choose it in the calendar.');
+    expect(said({ description: '  \r\n ' })).toBe('Describe the event.');
+    expect(said({ description: 'a'.repeat(4000) })).toBe('');
+    expect(said({ description: ` ${'a'.repeat(4000)}\r\n` })).toBe('');
+    expect(said({ description: 'a'.repeat(4001) })).toBe('The description holds 4001 characters: 4000 at most.');
+    expect(said({ budgetMonth: 'Month 13' })).toBe("The budget month 'Month 13' does not read: choose one in the list.");
+    expect(said({ expenseCategory: 'FOOD' })).toBe("'FOOD' is not an expense category: choose one in the list.");
+    expect(said({ expenseCategory: 'ADJUSTMENT' })).toBe("'ADJUSTMENT' is not an expense category: choose one in the list.");
+    const def = f.ws.store.entityDef('projectEvent')!;
+    const typed = readDraft(def, { eventDate: '', description: ' ' });
+    expect(typed.problems.filter((problem) => problem.field !== 'project').map((problem) => refusalText(createI18n({ locale: 'en', labels: f.ws.config.pack().labels }), problem))).toEqual(['Enter the date of the event.', 'Describe the event.']);
+    // NewRecord of Tst_ProjectEvent: line breaks alike, trimmed; the category in upper case.
+    const event = tx((w) => w.insert('projectEvent', { project: f.project.id, eventDate: '2026-11-04', expenseCategory: ' tooling ', description: '  First line\r\nsecond line\rthird  ' }));
+    expect(f.get('projectEvent', event.id)).toMatchObject({ description: 'First line\nsecond line\nthird', expenseCategory: 'TOOLING' });
+    // A category a file brought stays editable around it.
+    f.ws.store.tx({ label: 'file', asStored: true }, (w) => w.update('projectEvent', event.id, { expenseCategory: 'ADJUSTMENT' }));
+    tx((w) => w.update('projectEvent', event.id, { description: 'Other' }));
+    expect(f.get('projectEvent', event.id).expenseCategory).toBe('ADJUSTMENT');
   });
 
   it('R-SCH-75, R-SCH-77 lists the events of a project, the oldest first, with one-line texts', () => {

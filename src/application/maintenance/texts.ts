@@ -40,7 +40,7 @@ const en: Record<string, string> = {
   'maintenance.verify.f.noSchema': 'The workspace has no schema version.',
   'maintenance.verify.f.schemaDiffers': 'Schema version {stored} in the workspace, {engine} in the application.',
   'maintenance.verify.f.packDiffers': 'The workspace was made for the configuration {stored}, the application runs {pack}.',
-  'maintenance.verify.f.pendingUpdates': '{count} delivered data update(s) not received yet: run "Rebuild the workspace".',
+  'maintenance.verify.f.pendingUpdates': '{count} delivered data update(s) not received yet: run "{rebuild}".',
   'maintenance.verify.repair': 'Repair ({count})',
   'maintenance.verify.repairHelp': 'A reference to a record that no longer exists is emptied. One gesture, which Undo takes back.',
   'maintenance.verify.repaired': '{count} repair(s) made.',

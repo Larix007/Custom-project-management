@@ -25,6 +25,11 @@ describe('From ECE: the reading rules of the estimate sheet (Tst_EceImport)', ()
     expect(L.totalFunctions).toEqual(['SUM(', 'SUMIF(', 'SUMIFS(', 'SUMPRODUCT(', 'SUBTOTAL(', 'AGGREGATE(']);
     expect(classifyDataCell(12.5, '', L)).toEqual({ kind: 'number', number: 12.5 });
     expect(classifyDataCell(' 12 ', '', L)).toEqual({ kind: 'number', number: 12 });
+    // R-IMP-28, R-IMP-48: a number typed as text reads as everywhere in the application (Dom_Text.TryParseNumber).
+    expect(['100,5', '1,000.50', '1.234,5', '-.5', '1,250', '1 200,50', '12 h'].map((text) => classifyDataCell(text, '', L))).toEqual([
+      { kind: 'number', number: 100.5 }, { kind: 'number', number: 1000.5 }, { kind: 'number', number: 1234.5 }, { kind: 'number', number: -0.5 },
+      { kind: 'text' }, { kind: 'text' }, { kind: 'text' },
+    ]);
     expect(classifyDataCell(8, '=D4*2', L)).toEqual({ kind: 'number', number: 8 });
     expect(classifyDataCell(40, '=SUM(D5:D9)', L)).toEqual({ kind: 'total' });
     expect(classifyDataCell({ error: '#REF!' }, '=#REF!*2', L)).toEqual({ kind: 'error' });

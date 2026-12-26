@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { showEveryType } from './smoke-kit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const file = resolve(root, 'dist/jalons.html');
@@ -77,6 +78,7 @@ try {
   await page.fill('#form-part-description', 'Bracket');
   await page.click(testId('form-submit'));
   await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);
+  await showEveryType(page);
   await page.evaluate((hash) => { location.hash = hash; }, projectHash);
   await page.waitForSelector(MATRIX);
   await page.click(testId('matrix-add-line'));

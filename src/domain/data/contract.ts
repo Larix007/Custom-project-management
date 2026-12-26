@@ -118,6 +118,33 @@ export function contractTable(reader: Reader, settings: SettingReader, def: Enti
   };
 }
 
+/** What a table that mirrors the engine (its lists, its settings) gives a reader (`options.contract` of the entity): nothing when it is absent. */
+interface MirrorContract { lists?: readonly string[]; keys?: readonly string[] }
+const MIRRORED_LISTS = '_listValue';
+const MIRRORED_SETTINGS = '_setting';
+
+/**
+ * R-DAT-89, R-DAT-93: the value lists a team edits - their values, their order, the inactive ones marked - come first, and of
+ * the settings only those a reader needs (the currency the rates are expressed in): the engine keeps both, the pack
+ * says under which table and which columns they are read, and which ones.
+ */
+export function mirrorTables(defs: readonly EntityDef[], settings: SettingReader, lists: Pick<ListLookup, 'values'>): ContractTable[] {
+  const out: ContractTable[] = [];
+  for (const def of defs) {
+    const asked = def.options?.['contract'] as MirrorContract | undefined;
+    if (!asked || def.exportTable === undefined) continue;
+    const columns = columnsOf(def);
+    const rowOf = (values: Record<string, ContractValue>): ContractValue[] => columns.map((field) => values[field.key] ?? null);
+    const rows = def.options?.['mirrors'] === MIRRORED_LISTS
+      ? (asked.lists ?? []).flatMap((list) => lists.values(list).map((value) => rowOf({ list, value: value.value, sortOrder: value.sort, isActive: value.active ? 'Yes' : 'No' })))
+      : def.options?.['mirrors'] === MIRRORED_SETTINGS
+        ? (asked.keys ?? []).map((key) => rowOf({ id: key, value: clean(textOf(settings.get<unknown>(key))) }))
+        : [];
+    out.push({ name: def.exportTable, entity: def.key, rank: 1, headers: columns.map((field) => field.export!.column), types: columns.map((field) => field.export!.type), rows });
+  }
+  return out;
+}
+
 const keyText = (value: unknown): string => clean(textOf(value)).toUpperCase();
 
 /**
@@ -164,13 +191,13 @@ export function contractChecks(reader: Reader, defs: readonly EntityDef[], lists
 
 /** F-DAT-24: the whole extract of a workspace, in loading order. */
 export function contractExtract(
-  reader: Reader, settings: SettingReader, defs: readonly EntityDef[], lists: Pick<ListLookup, 'def' | 'resolve'>,
+  reader: Reader, settings: SettingReader, defs: readonly EntityDef[], lists: Pick<ListLookup, 'def' | 'resolve' | 'values'>,
   about: { source: string; extractedOn: string; schemaVersion: number },
 ): ContractExtract {
   const ranks = loadRanks(defs);
   return {
     format: 'jalons-data', mode: 'snapshot', ...about,
-    tables: loadOrder(defs).map((def) => contractTable(reader, settings, def, ranks.get(def.key) ?? 1)),
+    tables: [...mirrorTables(defs, settings, lists), ...loadOrder(defs).map((def) => contractTable(reader, settings, def, ranks.get(def.key) ?? 1))],
     checks: contractChecks(reader, defs, lists),
   };
 }

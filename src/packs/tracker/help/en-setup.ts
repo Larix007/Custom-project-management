@@ -5,7 +5,7 @@ import type { HelpTexts } from './types';
 export const EN_SETUP: HelpTexts = {
   imports: {
     title: 'Imports',
-    body: `Two imports load data from Excel files. Both show what they will do before writing, write everything or nothing, end with a report you can copy, and are one entry of the history.
+    body: `Two imports load data from Excel files. Both show what they will do before writing, end with a report, and are one entry of the history.
 
 ## From WATS
 
@@ -13,22 +13,32 @@ The transition report creates and fills projects, parts, suppliers and PN Levels
 
 | Option | Effect |
 | --- | --- |
-| **Create the records missing from the workbook** | new projects, parts, suppliers, PN Levels |
-| **Fill the blank fields with the file values** | never overwrites what you typed |
-| **Replace existing values with the file values** | the file wins |
-| **Clear the fields the file leaves blank** | only the fields that can be cleared |
+| **Create the new records** | new projects, parts, suppliers, PN Levels |
+| **Fill the blanks** | never overwrites what you typed |
+| **Replace the different values** | the file wins |
+| **Clear what the file leaves blank** | only the fields that can be cleared |
 
 The supplier of an existing PN Level is never written. A value outside a closed list is refused and named, never replaced. *TQE Name* assigns the TQE role, *Volume (Yearly)* the annual demand of the part, and the Gate A and IPT dates feed the corresponding project steps.
 
 ## ECE Estimate
 
-The ECE import loads estimated costs: each cost column is mapped to an activity type, each row to a part, and the **Estimated Cost** of the activities is recalculated. The **Forecasted Cost** follows the estimate as long as you have not changed it.
+The ECE import loads the estimated costs of a project from the ECE file itself, in five steps you can go back through:
 
-> Note: in this version the ECE import reads a flat file of estimate lines (profile *From ECE*). The five-step wizard that reads the ECE sheet layout directly is not available yet.
+1. **Source**: the file and its project; a second file of the same project **updates** a folder already imported or adds a new one.
+2. **Activity mapping**: each cost column goes to an activity type. **New Activity Type...** opens the form of the catalogue filled in from the column, **Edit type...** the one of the type chosen.
+3. **Part mapping**: the rows the file names differently from your parts.
+4. **Project steps**: where the costs without a part go.
+5. **Import**: what will be added, filled, replaced or cleared, then the report.
+
+The **Estimated Cost** of the activities is recalculated; the **Forecasted Cost** follows the estimate as long as you have not changed it. In the Getting Started guide, **Edit ECE...** opens a file already imported without the Excel file.
 
 ## Your own imports
 
-[Open the import](cmd:imports.open) to load a CSV or Excel file with a profile: the columns are matched to fields, the matching is remembered, and profiles are edited in the application.`,
+[Open the import](cmd:imports.open) to load a CSV, Excel or JSON file, or a table you paste, with a profile: the columns are matched to fields, and the preview says what each row will do. **Import profiles…** creates, duplicates and edits the profiles.
+
+## The report
+
+Each import ends with its journal: what was created, changed and left, then one line per value refused, with its row and the reason. **Copy** and **Export the report…** keep it. A row refused does not stop the others; the whole import is one entry of the history, undone in one gesture.`,
   },
   documents: {
     title: 'Documents and quotes',
@@ -82,7 +92,48 @@ A Phase Template is a list of activities to create: type, Substantiation Types i
 - **Roles...** and **Role Assignments...**: who holds which role on a project or a PN Level.
 - **Currencies...**: one rate per currency towards the default one, no history. USD and CAD are delivered.
 
-Fields, forms, lists and labels themselves are changed in **Configuration**.`,
+Entities, fields, forms, views and labels themselves are changed in [Configuration](help:configuration).`,
+  },
+  configuration: {
+    title: 'Configuration',
+    body: `Everything the tracker is made of can be changed in the application, on the **Configuration** page (menu of your profile). Each change is one entry of the history and is undone like any other. An update of the application never overwrites what your team changed.
+
+## The tabs
+
+| Tab | You change |
+| --- | --- |
+| **Value lists** | the values offered, their colour, their role, and what each value may become |
+| **Entities** | what the workspace keeps: add an entity of your own, rename one |
+| **Custom fields** | the fields added to an entity |
+| **Forms** | the order and the groups of the fields of a form |
+| **Views and tabs** | the tabs of a project and the views of the workspace |
+| **Names** | any word of the interface |
+| **Options** | the options of each feature: thresholds, choices, lists |
+| **Configuration file** | all of it, written to a file or taken from one |
+
+## Add an entity
+
+Give its name, its plural, the name of its title field and, if needed, what it **hangs under**. The entity gets its table; under the projects it also gets its tab, on the same grid as every other list. Add its fields in **Custom fields**: they are then in its form, its grid, its imports. An entity that another one names cannot be removed; one that holds records asks first, and Undo brings it back with them.
+
+## Add or arrange a view
+
+Choose where it goes, its kind (a grid, a Gantt Chart, an agenda…) and what it shows. Views are renamed in the table, moved, removed; a delivered view you removed or changed comes back as delivered in one click.
+
+## What a status may become
+
+In a value list, **May become** says which values may follow each one. The rule holds wherever the value is written: form, grid, paste, import. Nothing ticked means any value.
+
+## The options
+
+Each option has its name, its help and its bounds; a value outside them is refused with the reason. The wiring of the pack is hidden unless you ask for it.
+
+## Grids in the settings
+
+The tables of these pages are the grid of the other views: sort, filter, copy, paste a block, arrange the columns.
+
+## Your own choices
+
+**Preferences** holds what is yours: language, theme, formats, shortcuts, order of the tabs. The language also changes the names of the tracker (views, fields, commands); the names your team gave are never translated. A profile can be duplicated, exported to a file and imported on another device.`,
   },
   'settings-maintenance': {
     title: 'Settings and upkeep',

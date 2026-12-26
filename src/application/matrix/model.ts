@@ -134,7 +134,8 @@ export function buildMatrix(ctx: MatrixContext, state: MatrixState, words: Matri
   const stageById = new Map(stages.map((stage) => [stage.id.toLowerCase(), stage]));
   const types = work.options.types;
   const met = new Set<string>();
-  for (const [key] of placed.byCell) met.add(key.slice(key.indexOf('|') + 1));
+  // Met on the SHEET, not on the rows of the project shown: the columns stay the same from one project to the next, as on the original sheet.
+  for (const item of items) if (sheetRowIds.has(lineOf(work, item)!.id)) met.add(typeOf(item));
   const typeRecs = types ? work.reader.table(types.entity).all().filter((type) => typeLevel(work, type)?.key === level.key
     && (met.has(type.id) || (build.emptyTypes === true && isTypeActive(work, type)))) : [];
 
@@ -256,6 +257,9 @@ export function buildMatrix(ctx: MatrixContext, state: MatrixState, words: Matri
   };
 }
 
+/** A title of the checklist may have a column again as soon as an item carries it: a saved view keeps its place. */
+const titlesKnown = (checklist: readonly string[], met: readonly string[]): string[] => subItemTitles(checklist, [...met, ...checklist]);
+
 /** Every type column a saved view of the sheet may name, whatever the rows shown: the types of the level and the sub-item titles known for each. */
 export function knownTypeColumns(ctx: MatrixContext): { typeId: string; subTitles: string[] }[] {
   const { work, level } = ctx;
@@ -273,6 +277,6 @@ export function knownTypeColumns(ctx: MatrixContext): { typeId: string; subTitle
   }
   return work.reader.table(types.entity).all().filter((type) => typeLevel(work, type)?.key === level.key).map((type) => ({
     typeId: type.id,
-    subTitles: sub ? subItemTitles(types.fields.checklist ? clean(type[types.fields.checklist]).split(types.checklistSeparator ?? '|') : [], met.get(type.id) ?? []) : [],
+    subTitles: sub ? titlesKnown(types.fields.checklist ? clean(type[types.fields.checklist]).split(types.checklistSeparator ?? '|') : [], met.get(type.id) ?? []) : [],
   }));
 }

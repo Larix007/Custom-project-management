@@ -1,0 +1,39 @@
+/* What the kit becomes on paper (F-APP-06, "Print this view"): black on white
+   whatever the theme (the dark tokens apply on screen only), the grids written
+   again as plain tables whose titles come back on each page (print.ts),
+   and nothing that can only be clicked. */
+.grid-print { display: none; }
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  /* The tints of the states and of the bands are information, not decoration. */
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+  .grid--printing { display: block; height: auto; overflow: visible; border: 0; border-radius: 0; contain: none; }
+  .grid--printing > *:not(.grid-print) { display: none !important; }
+  .grid--printing .grid-print { display: table; }
+  .grid-print { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 8.5pt; line-height: 1.25; color: #111318; background: #fff; }
+  .grid-print--small { font-size: 7.5pt; }
+  .grid-print--smaller { font-size: 6pt; }
+  .grid-print--smallest { font-size: 4.5pt; }
+  .grid-print thead { display: table-header-group; }
+  .grid-print tr { break-inside: avoid; }
+  /* Every column stays on the page: a long text goes over several lines, it is never cut. */
+  .grid-print th, .grid-print td { padding: 2pt 4pt; border: 0.5pt solid #c9ccd2; text-align: left; vertical-align: top; white-space: pre-line; overflow-wrap: break-word; }
+  .grid-print--normal .grid-print__whole, .grid-print--small .grid-print__whole { white-space: nowrap; }
+  .grid-print .grid-print__long { overflow-wrap: anywhere; }
+  .grid-print--smaller th, .grid-print--smaller td, .grid-print--smallest th, .grid-print--smallest td { padding: 1pt 2pt; overflow-wrap: anywhere; white-space: pre-line; }
+  .grid-print th { background: #eceef1; font-weight: 600; }
+  .grid-print__bands th { text-align: center; }
+  .grid-print .grid-print__right { text-align: right; font-variant-numeric: tabular-nums; }
+  .grid-print .grid-print__center { text-align: center; }
+  .grid-print__group td { background: #f4f5f7; font-weight: 600; }
+
+  /* A grid drawn before the printing was announced: at least its titles are not blank. */
+  .grid, .grid__scroll { height: auto !important; max-height: none !important; overflow: visible !important; }
+  .grid__table th, .grid__table td { position: static !important; }
+  .grid__status, .grid__add, .grid__actions, .grid__gutter, .grid__find, .grid__report, .grid__live, .grid__filter-btn { display: none !important; }
+
+  /* The controls: buttons, search boxes, switches, the bars that only hold them. */
+  .btn, .toggle, .segmented, .input-wrap--search, input[type="search"], .page__actions, [class*="__actions"] { display: none !important; }
+  .drawer, .popover, .menu { display: none !important; }
+}

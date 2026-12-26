@@ -1,6 +1,6 @@
 // Buttons. A disabled button stays focusable and says why it is disabled:
 // the reason is its tooltip (architecture § 4, principle 8).
-import type { ComponentChildren, JSX, TargetedMouseEvent } from 'preact';
+import type { ComponentChildren, JSX, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
 import { Icon, type IconName } from './icons';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -16,6 +16,7 @@ export interface ButtonProps {
   type?: 'button' | 'submit';
   pressed?: boolean;
   onClick?: (event: TargetedMouseEvent<HTMLButtonElement>) => void;
+  onKeyDown?: (event: TargetedKeyboardEvent<HTMLButtonElement>) => void;
   class?: string;
   'aria-label'?: string;
   'aria-haspopup'?: 'menu' | 'listbox' | 'dialog';

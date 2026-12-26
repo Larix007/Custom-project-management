@@ -15,10 +15,10 @@ import { DataGrid, type GridColumn } from '../kit/grid';
 import { Icon } from '../kit/icons';
 import { SearchInput } from '../kit/inputs';
 import { Select } from '../kit/Select';
-import { Tabs } from '../kit/Tabs';
+import { tabPanel, Tabs } from '../kit/Tabs';
 import { useApp, useDataVersion, useUi } from './app-context';
 import type { App } from './app-model';
-import { redoEntry, undoEntry, undoUpTo } from './history-actions';
+import { redoEntry, undoEntry, undoUpTo, valueContext } from './history-actions';
 import { countsText, exactTime, HISTORY_PAGE, namedDef, shownValue, whenText, type ValueContext } from './history-model';
 import { RestorePoints } from './RestorePoints';
 
@@ -107,17 +107,6 @@ function Line({ line, ctx, values, now }: { line: HistoryLine; ctx: PanelContext
   );
 }
 
-function valueContext(app: App): ValueContext {
-  const { t, ws } = app;
-  const formats = app.formats();
-  return {
-    lists: ws.lists, kinds: (kind) => app.plugins.fieldKinds.get(kind), yes: t('common.yes'), no: t('common.no'),
-    // Dates and numbers as the user in use reads them.
-    group: formats.group, decimal: formats.decimal, date: formats.date,
-    refLabel: (field, id) => app.refLabel(field, id), empty: t('history.emptyValue'),
-  };
-}
-
 function HistoryList(): JSX.Element {
   const app = useApp();
   const { t, ws } = app;
@@ -126,7 +115,7 @@ function HistoryList(): JSX.Element {
   const [shown, setShown] = useState(HISTORY_PAGE);
   const ctx = useMemo<PanelContext>(() => ({ entityDef: (entity) => namedDef(ws.store.entityDef(entity), t), projectEntity: app.projectEntity }), [app, version]);
   const history = useMemo(() => ws.store.exportHistory(), [ws, version]);
-  const lines = useMemo(() => historyLines(history, ctx), [history, ctx]);
+  const lines = useMemo(() => historyLines(history, ctx).map((line) => ({ ...line, label: app.gestureName(line.label) })), [history, ctx]);
   const choices = useMemo(() => filterChoices(lines, ctx), [lines, ctx]);
   const values = useMemo(() => valueContext(app), [app, version]);
   const kept = filterLines(lines, filter, ctx);
@@ -187,9 +176,10 @@ export function HistoryPanel(): JSX.Element | null {
   return (
     <Drawer title={t('history.title')} onClose={() => app.ui.set({ history: false })} wide testId="history-panel">
       <Tabs
-        label={t('history.tabs')} active={tab} onChange={(id) => setTab(id === 'points' ? 'points' : 'history')}
+        label={t('history.tabs')} panel="history-tab-panel" active={tab} onChange={(id) => setTab(id === 'points' ? 'points' : 'history')}
         tabs={[{ id: 'history', label: t('history.title') }, { id: 'points', label: t('history.points') }]}
       />
+      <div class="tabs__panel" {...tabPanel('history-tab-panel', tab)}>
       {tab === 'history' ? <HistoryList /> : (
         <RestorePoints
           env={app.env} t={t}
@@ -204,6 +194,7 @@ export function HistoryPanel(): JSX.Element | null {
           onTake={() => app.run('history.takePoint')}
         />
       )}
+      </div>
     </Drawer>
   );
 }

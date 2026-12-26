@@ -45,7 +45,8 @@ describe('one shared grid for every table (architecture § 8 bis B)', () => {
 
   it('no view builds a table with createElement or a table display in its styles', () => {
     const built = Object.entries(SOURCES).filter(([, source]) => /(createElement|h)\(\s*['"](table|tr|td|th)['"]/.test(code(source))).map(([path]) => short(path));
-    expect(built).toEqual([]);
+    // The one exception is the grid itself on paper: the same rows and columns written for the printer (F-APP-06).
+    expect(built).toEqual(['src/ui/kit/grid/print.ts']);
     const styled = Object.entries(STYLES).filter(([path, css]) => !short(path).startsWith('src/ui/kit/grid/') && /display:\s*(table|table-row|table-cell)\b/.test(css)).map(([path]) => short(path));
     expect(styled).toEqual([]);
   });

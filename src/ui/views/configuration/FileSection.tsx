@@ -43,6 +43,7 @@ export function FileSection(): JSX.Element {
     setSaid([
       t('config.imported', { file: file.name, lists: report.lists, settings: report.settings }),
       report.unknownLists.length > 0 ? t('config.importUnknownLists', { lists: report.unknownLists.join(', ') }) : '',
+      report.refusedSettings.length > 0 ? t('config.importRefusedSettings', { settings: report.refusedSettings.map((left) => `${left.label} (${app.say(left.refusal)})`).join(' ; ') }) : '',
     ].filter((line) => line.length > 0).join(' '));
     notifier.note(t('config.importedNote'), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
   };

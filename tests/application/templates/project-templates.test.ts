@@ -42,7 +42,8 @@ describe('project templates (generic pack)', () => {
     expect(saveAsTemplate(f.ws, f.project.id, ' ', 'x').ok).toBe(false);
     expect(saveAsTemplate(f.ws, 'nope', 'x', 'x').ok).toBe(false);
     f.ws.store.undo();
-    expect(f.ws.store.table('projectTemplate').count()).toBe(0);
+    // The two templates delivered with the pack stay (the workspace used to open without any).
+    expect(f.ws.store.table('projectTemplate').all().map((rec) => rec.name)).toEqual(['Petit projet', 'Projet standard']);
   });
 
   it('creates a project from a template: phases, nested tasks, gates and criteria, dependencies, moved to the new start; one undo removes it all', async () => {

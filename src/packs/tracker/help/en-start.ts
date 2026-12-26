@@ -51,7 +51,7 @@ Open a project, then pick a view in its tabs. The **Milestones** tab shows the s
   },
   'excel-changes': {
     title: 'What changed since Excel',
-    body: `This application does what the Excel add-in did, with the same words, the same rules and the same messages. What follows is what works differently because it is no longer a workbook.
+    body: `This application does what the Excel add-in did, with the same words, the same rules and the same messages; the [Glossary](help:glossary) explains the words. What follows is what works differently because it is no longer a workbook.
 
 ## What you no longer do
 
@@ -71,6 +71,8 @@ Open a project, then pick a view in its tabs. The **Milestones** tab shows the s
 - **Forms do not block the page.** A record opens in a side panel; you can keep reading the grid behind it.
 - **Imports show what they will do** before writing, and are one history entry: they can be undone.
 - **The command palette** (Ctrl+K) finds any command, project or record; **All commands** (Alt+M) is laid out like the former ribbon, tab by tab.
+- **The language** of the interface is yours to choose: English, with the words of the workbook, or French.
+- **Everything is configured in the application**: entities, fields, forms, views, options, labels. See [Configuration](help:configuration).
 - **This help** is searchable, opens on the topic of the view you are in, and can be rewritten for your team.
 
 ## What is the same
@@ -156,6 +158,7 @@ Setup → Data Workbook → **Demo Workbook** loads a small set of projects, par
 ## Configure
 
 - activity types, stages, Milestone and Phase Templates, value lists → [Reference data](help:reference-data)
+- an entity, a field, a view, an option, a label → [Configuration](help:configuration)
 - settings, colours, currencies → [Settings and upkeep](help:settings-maintenance)
 
 ## When something goes wrong

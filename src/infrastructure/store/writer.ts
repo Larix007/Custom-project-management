@@ -36,6 +36,7 @@ function newId(core: Core, info: EntityInfo, values: Record<string, unknown>): s
         fail({
           code: 'ID_REQUIRED', entity: info.def.key, field: spec.parentField,
           message: `A ${itemName(info.def)} needs its ${info.fields.get(spec.parentField)?.label ?? spec.parentField}.`,
+          params: { item: itemName(info.def), field: info.fields.get(spec.parentField)?.label ?? spec.parentField, variant: 'parent' },
         });
       }
       return nextDerivedId(parentId, ids(), spec.pad ?? 2);
@@ -44,7 +45,7 @@ function newId(core: Core, info: EntityInfo, values: Record<string, unknown>): s
       // R-CFG-16: the code a name forms, unique among every record ever created (deleted ones included).
       const name = spec.from ? values[spec.from] : undefined;
       if (typeof name === 'string' && name.trim().length > 0) return makeUniqueCode(typeCodeFromName(name, spec.max), ids(), spec.max);
-      return fail({ code: 'ID_REQUIRED', entity: info.def.key, message: `A ${itemName(info.def)} needs a code.` });
+      return fail({ code: 'ID_REQUIRED', entity: info.def.key, message: `A ${itemName(info.def)} needs a code.`, params: { item: itemName(info.def) } });
     }
   }
 }
@@ -84,7 +85,7 @@ export class TxWriter implements Writer {
     if (table.get(id)) {
       fail({
         code: 'DUPLICATE_ID', entity, id,
-        message: `A ${itemName(info.def)} with the id '${id}' already exists.`,
+        message: `A ${itemName(info.def)} with the id '${id}' already exists.`, params: { item: itemName(info.def), id },
       });
     }
     const now = this.core.clock();
@@ -118,7 +119,7 @@ export class TxWriter implements Writer {
       });
     }
     if (isDeleted(current)) {
-      fail({ code: 'DELETED', entity, id, message: `This ${itemName(info.def)} is deleted: it cannot be changed.` });
+      fail({ code: 'DELETED', entity, id, message: `This ${itemName(info.def)} is deleted: it cannot be changed.`, params: { item: itemName(info.def) } });
     }
     const changes: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(patch)) {
@@ -144,7 +145,7 @@ export class TxWriter implements Writer {
       const how = info.def.removal === 'soft' ? 'it is deleted and can be restored' : 'it is deactivated';
       fail({
         code: 'REMOVAL_POLICY', entity, id,
-        message: `A ${itemName(info.def)} is never removed: ${how}.`,
+        message: `A ${itemName(info.def)} is never removed: ${how}.`, params: { item: itemName(info.def), variant: info.def.removal },
       });
     }
     for (const rule of this.core.rulesFor(entity)) {
@@ -178,7 +179,7 @@ export class TxWriter implements Writer {
     if (info.def.removal !== 'soft') {
       fail({
         code: 'NOT_SOFT_DELETABLE', entity,
-        message: `A ${itemName(info.def)} cannot be deleted this way.`,
+        message: `A ${itemName(info.def)} cannot be deleted this way.`, params: { item: itemName(info.def) },
       });
     }
     const stamp = this.core.clock();

@@ -164,9 +164,20 @@ export function listValueProblem(
     : `accepted: ${values.map((item) => item.value).join(', ')}`;
   return {
     refusal: refusal('LIST_VALUE_UNKNOWN', `Unknown ${fieldLabel}: '${typed}' (${accepted}).`, {
-      label: fieldLabel, value: typed, accepted: values.map((item) => item.value),
+      label: fieldLabel, value: typed, accepted: values.map((item) => item.value).join(', '),
     }),
   };
+}
+
+/**
+ * R-SCH-65: the values one text gives to a field of several values: separated by ";" or a line, and by "," too unless the
+ * piece is itself a value of the list (`known`). Each value once.
+ */
+export function splitListEntry(text: string, known: (piece: string) => boolean): string[] {
+  const pieces = text.split(/[;\n]+/).flatMap((piece) => (piece.includes(',') && !known(piece.trim()) ? piece.split(',') : [piece]));
+  const out: string[] = [];
+  for (const piece of pieces.map((item) => item.trim())) if (listKey(piece) !== '' && !out.some((other) => listKey(other) === listKey(piece))) out.push(piece);
+  return out;
 }
 
 /** Sort orders rewritten 10, 20, 30… in the order given (R-DAT-98). */
@@ -176,15 +187,16 @@ export function renumber<T extends ListItem>(values: readonly T[]): T[] {
 
 /** The checks of a whole edited list, before anything is written (R-CFG-15). */
 export function validateList(listLabel: string, values: readonly ListItem[]): Refusal | null {
-  const fail = (code: string, problem: string): Refusal =>
-    refusal(code, `${listLabel}: ${problem}`, { list: listLabel });
+  // `variant`: the same code as a value typed blank, which is worded for the one typing it.
+  const fail = (code: string, problem: string, params: Record<string, unknown> = {}): Refusal =>
+    refusal(code, `${listLabel}: ${problem}`, { list: listLabel, variant: 'check', ...params });
   if (values.length === 0) return fail('LIST_EMPTY', 'a list needs at least one value.');
   const seen = new Map<string, string>();
   for (const item of values) {
     const key = listKey(item.value);
     if (key.length === 0) return fail('LIST_VALUE_BLANK', 'a value cannot be blank.');
     const twin = seen.get(key);
-    if (twin !== undefined) return fail('LIST_VALUE_TWICE', `'${twin}' and '${item.value}' are the same value.`);
+    if (twin !== undefined) return fail('LIST_VALUE_TWICE', `'${twin}' and '${item.value}' are the same value.`, { first: twin, second: item.value });
     seen.set(key, item.value);
   }
   if (!values.some(isActive)) {

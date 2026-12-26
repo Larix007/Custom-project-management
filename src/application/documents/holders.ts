@@ -10,10 +10,12 @@ import {
 } from '../../domain/documents/paths';
 import { ok, refused, type Rec, type Result } from '../../domain/model/records';
 import type { Reader } from '../../domain/model/reading';
+import { recordTitle } from '../../domain/records/policy';
 import { clean, isBlank } from '../../domain/util/text';
 import type { PickedBytes, StoredFile } from '../ports/attachments';
 import { documentOptions, nounOf, refusalOf, say, type DocumentServices } from './context';
 import type { Library } from './library';
+import { quoteLabel } from './quotes';
 
 export interface HolderTarget {
   entity: string;
@@ -216,4 +218,34 @@ export function claimedKeys(services: DocumentServices): Set<string> {
     }
   }
   return keys;
+}
+
+/** How a record that holds a file is named in a message (Doc_References.ReferenceLabel, Doc_Quotes.QuoteLabel): "<type> <number>", the label of a quote. */
+export function holderLabel(services: DocumentServices, entity: string, rec: Rec): string {
+  const holder = holderOf(documentOptions(services), entity);
+  if (holder?.quote) return quoteLabel(services, entity, rec);
+  const rules = holder?.reference;
+  if (!rules) return '';
+  const typeField = services.store.entityDef(entity)?.fields.find((field) => field.key === rules.typeField);
+  const typeDef = typeField?.ref ? services.store.entityDef(typeField.ref) : undefined;
+  const type = typeDef ? services.store.table(typeDef.key).get(clean(rec[rules.typeField])) : undefined;
+  return `${typeDef && type ? recordTitle(typeDef, type, services.store) : clean(rec[rules.typeField])} ${clean(rec[rules.numberField])}`.trim();
+}
+
+/** Files named by a deletion question; the others are counted. */
+const MAX_KEPT_NAMED = 10;
+
+/**
+ * F-IMP-15 (Doc_References.DeleteReference, Doc_Quotes.DeleteQuote): deleting a record never deletes its file; the question
+ * says where it stays. "" when none of these records has one (the address of a page is not in the library).
+ */
+export function keptFilesWarning(services: DocumentServices, entity: string, ids: readonly string[]): string {
+  const holder = holderOf(documentOptions(services), entity);
+  if (!holder) return '';
+  const paths = ids.map((id) => clean(services.store.table(entity).get(id)?.[holder.pathField])).filter((path) => path !== '' && !isUrlPath(path));
+  if (paths.length === 0) return '';
+  if (paths.length === 1) return say(services.i18n, 'documents.delete.keepsOne', { path: paths[0] });
+  const named = paths.slice(0, MAX_KEPT_NAMED).map((path) => `- ${path}`);
+  if (paths.length > MAX_KEPT_NAMED) named.push(say(services.i18n, 'documents.delete.more', { count: paths.length - MAX_KEPT_NAMED }));
+  return say(services.i18n, 'documents.delete.keepsMany', { count: paths.length, paths: named.join('\n') });
 }

@@ -31,8 +31,9 @@ import { useApp, useDataVersion } from '../../shell/app-context';
 import { GRID_MENU_IDS } from '../../shell/grid-commands';
 import type { ViewProps } from '../../shell/plugins';
 import { useGridViews } from '../records/GridViews';
-import { BatchDialog } from './BatchDialog';
+import { BATCH_COMMAND } from './batch-command';
 import { fixedId, matrixColumns, matrixWords, subId, TOTAL_ID, typeId } from './columns';
+import { runCostGesture } from './cost-edit';
 import { ColumnChooser, NotesDialog, ValuePrompt, type PromptProps } from './dialogs';
 import { MassUpdateDialog } from './MassUpdateDialog';
 import { cellFacts, cellMenu, cellScope, headerMenu, MX, nounsOf, packMenu, withLine } from './menus';
@@ -40,7 +41,7 @@ import { scheduleShow } from './show';
 
 type Open =
   | { kind: 'chooser' } | { kind: 'notes' } | { kind: 'prompt'; props: Omit<PromptProps, 'onClose'> }
-  | { kind: 'mass'; selection: Extract<MassSelection, { ok: true }> } | { kind: 'batch'; typeId?: string; rowIds: string[] };
+  | { kind: 'mass'; selection: Extract<MassSelection, { ok: true }> };
 
 const columnOf = (target: MatrixTarget): string =>
   (target.kind === 'fixed' ? fixedId(target.code) : target.kind === 'item' ? typeId(target.typeId) : target.kind === 'sub' ? subId(target.typeId, target.title) : TOTAL_ID);
@@ -87,18 +88,21 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
     gridViews.onChange((Object.keys(extra).length > 0 ? { ...grid, extra } : grid) as GridViewState);
   };
 
-  const model = useMemo(() => buildMatrix(ctx, state, words, { projectId, emptyTypes: true }), [ctx, version, stateKey, projectId]);
+  const model = useMemo(() => buildMatrix(ctx, state, words, { projectId, emptyTypes: options.typeColumns === 'all' }), [ctx, version, stateKey, projectId]);
   const built = useMemo(() => matrixColumns(app, model, words), [model, readOnly.on]);
-  const hasTypes = model.allTypes.length > 0;
+  const hasTypes = work.options.types !== undefined;
   // What the commands act upon (menus, palette, shortcuts) is the item of the active cell: told when the cell moves and when the data change.
+  // The line of its row goes with it, whatever the cell (Sch_Context.ActiveTransitionId: Add Parts Activities..., Suppliers... from the palette).
   const publish = (): void => {
     const cell = activeCell.current;
+    const row = cell && model.rows.some((candidate) => candidate.id === cell.rowId) ? cell.rowId : undefined;
+    if (app.ui.get().line?.id !== row) app.ui.set({ line: row === undefined || row === null ? null : { entity: model.ctx.level.entity, id: row } });
     const selection = cell ? cellScope(model, built.targetOf(cell.columnId, cell.rowId), cell.rowId).selection : undefined;
     const now = app.ui.get().selection ?? null;
     if ((selection?.entity ?? '') !== (now?.entity ?? '') || (selection?.ids[0] ?? '') !== (now?.ids[0] ?? '') || (now?.ids.length ?? 0) > 1) app.ui.set({ selection: selection ?? null });
   };
   useLayoutEffect(publish, [model, built]);
-  useLayoutEffect(() => () => { if (app.ui.get().selection?.entity === work.options.item.entity) app.ui.set({ selection: null }); }, []);
+  useLayoutEffect(() => () => app.ui.set({ line: null, ...(app.ui.get().selection?.entity === work.options.item.entity ? { selection: null } : {}) }), []);
   // F-PLN-56: an item another view asked to show: its cell is selected; a row filtered out or a column hidden is said.
   const [shown, setShown] = useState(scheduleShow.get());
   useEffect(() => scheduleShow.subscribe(() => setShown(scheduleShow.get())), []);
@@ -124,6 +128,10 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
   const edit = (batch: EditBatch<MatrixRow>): EditAnswer => {
     const cells = batch.edits.map((cell) => ({ cell, target: built.targetOf(cell.columnId, cell.rowId) })).filter((entry) => entry.target !== undefined);
     const gesture = { label: cells.length === 1 ? t('matrix.gesture.change', { view: label }) : t('matrix.gesture.changes', { count: cells.length, view: label }) };
+    const entries = cells.map((entry) => ({ target: entry.target!, value: entry.cell.value }));
+    const entryOptions = { mode: model.mode.key, words, monthFirst: app.formats().monthFirst, gesture };
+    // R-SMX-48, R-SMX-49: in a mode of amounts every gesture over item cells, Delete included, is an entry of amounts.
+    if (model.mode.kind === 'amount' && entries.some((entry) => entry.target.kind !== 'fixed')) return runCostGesture({ app, model, title: label, entries, options: entryOptions, columnOf });
     // R-SMX-63..67: Delete is decided by what each cell showed; removing records is asked once. A cell (or a block)
     // emptied by typing is the same gesture as Delete when it aims at a record (Smx_Delete.TryHandleClear).
     const cleared = batch.kind === 'clear' || batch.kind === 'cut' || cells.every((entry) => String(entry.cell.value ?? '').trim() === '');
@@ -133,13 +141,13 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
         const done = applyMatrixClear(model, chosen, { label: t('matrix.gesture.delete', { view: label }) }, words);
         if (done.failures.length > 0) void notifier.report(t('matrix.menu.delete'), [t('matrix.delete.failures'), ...done.failures.map((failure) => `${failure.label}: ${failure.reason}`)].join('\n'));
         else if (done.deleted > 0) notifier.note(t('matrix.delete.done', { deleted: done.deleted, cleared: done.cleared }), { action: undo });
-        return { refusals: done.refusals.map((refused) => ({ rowId: refused.target.rowId, columnId: columnOf(refused.target), reason: app.say(refused.refusal) })) };
+        return { written: done.cleared + done.deleted, refusals: done.refusals.map((refused) => ({ rowId: refused.target.rowId, columnId: columnOf(refused.target), reason: app.say(refused.refusal) })) };
       };
       if (plan.plan.question === '') return run(plan);
       const others = plan.plan.cleared.length + plan.blanks.length;
       if (others === 0) {
         void notifier.confirm(plan.plan.question, { title: t('matrix.menu.delete'), destructive: true, yes: t('matrix.menu.delete'), no: t('kit.cancel') }).then((yes) => (yes ? void run(plan) : undefined));
-        return;
+        return { refusals: [], asked: true };
       }
       // R-SMX-66: the selection also holds cells to empty: delete AND empty, empty only (the records stay), or nothing.
       const mixed = t('matrix.delete.mixed', { cells: others, records: plan.plan.items.length + plan.plan.subItems.length });
@@ -147,24 +155,11 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
         if (answer === 'yes') run(plan);
         else if (answer === 'no') run(keepRecords(plan));
       });
-      return;
+      return { refusals: [], asked: true };
     }
-    const report = applyEntries(ctx, cells.map((entry) => ({ target: entry.target!, value: entry.cell.value })), { mode: model.mode.key, words, monthFirst: app.formats().monthFirst, gesture });
-    // R-SMX-49: one locked cost cell alone offers the tool that changes it: the spread of the item, else its form.
-    const locked = report.refusals.length === 1 && cells.length === 1 ? report.refusals[0]!.refusal : undefined;
-    const tool = locked?.params?.tool;
-    if (locked && (tool === 'spread' || tool === 'form') && typeof locked.params?.item === 'string' && !readOnly.on) {
-      const itemId = locked.params.item;
-      const question = `${app.say(locked).replace(t('matrix.nothingChanged'), '').trim()} ${t(tool === 'spread' ? 'matrix.cost.adjustSpread' : 'matrix.cost.openItem', { ...nounsOf(model) })}`;
-      void notifier.confirm(question, { title: label }).then((yes) => {
-        if (!yes) return;
-        if (tool === 'spread' && app.state('budget.spread', { selection: { entity: work.options.item.entity, ids: [itemId] } }).enabled) void app.run('budget.spread', { selection: { entity: work.options.item.entity, ids: [itemId] }, args: { total: cells[0]!.cell.value } });
-        else app.openRecord(work.options.item.entity, itemId);
-      });
-      return { refusals: [] };
-    }
+    const report = applyEntries(ctx, entries, entryOptions);
     if (report.written > 1) notifier.note(`${t('matrix.written', { count: report.written })}${report.created > 0 ? ` ${t('matrix.created', { count: report.created })}` : ''}`, { action: undo });
-    return { refusals: report.refusals.map((refused) => ({ rowId: refused.target.rowId, columnId: columnOf(refused.target), reason: app.say(refused.refusal) })) };
+    return { written: report.written, refusals: report.refusals.map((refused) => ({ rowId: refused.target.rowId, columnId: columnOf(refused.target), reason: app.say(refused.refusal) })) };
   };
 
   /** R-SMX-90: the form of what a cell holds, or the creation of what it lacks. */
@@ -256,7 +251,7 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
       // On a sheet of lines the items are added for several lines at once; on a sheet of roots, by the form of the row.
       if (ctx.root) openCell({ kind: 'item', rowId: activeRow.current ?? '', typeId: type.typeId }, activeRow.current ?? '');
       // F-SCH-35 (Smx_HeaderMenu: RunWizard("", m_groupId, type)): only the line of the remembered row is ticked.
-      else setOpen({ kind: 'batch', typeId: type.typeId, rowIds: activeRow.current && model.rows.some((row) => row.id === activeRow.current) ? [activeRow.current] : [] });
+      else void app.run(BATCH_COMMAND, { args: { typeId: type.typeId, line: { entity: level.entity, id: activeRow.current && model.rows.some((row) => row.id === activeRow.current) ? activeRow.current : undefined } } });
     } else if (action === 'addSubItem' && type && activeRow.current) {
       const sub = work.options.subItems;
       const item = model.item(activeRow.current, type.typeId);
@@ -297,7 +292,7 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
           <MenuButton
             label={t('matrix.stages')} text={t('matrix.stages')} size="sm" testId="matrix-stages"
             items={() => [
-              menuLine('all', t('matrix.stages.showAll'), state.hiddenStages.length > 0 ? true : t('matrix.stages.allShown')),
+              menuLine('all', t('matrix.stages.showAll'), state.hiddenStages.length > 0 ? true : t('matrix.stages.allShown', { sheet: label })),
               { kind: 'separator' },
               ...model.stages.map((stage) => ({ kind: 'command' as const, id: stage.id, label: t(hasStage(state.hiddenStages, stage.id) ? 'matrix.stages.show' : 'matrix.stages.hide', { stage: stage.name }), enabled: true })),
             ]}
@@ -375,7 +370,6 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
       {open?.kind === 'notes' ? <NotesDialog notes={state.notes} onClose={() => setOpen(null)} onSave={(notes) => { setState({ ...state, notes }); setOpen(null); }} /> : null}
       {open?.kind === 'prompt' ? <ValuePrompt {...open.props} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'mass' ? <MassUpdateDialog model={model} selection={open.selection} onClose={() => setOpen(null)} /> : null}
-      {open?.kind === 'batch' ? <BatchDialog model={model} rowIds={open.rowIds} rootId={projectId} typeId={open.typeId} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 }

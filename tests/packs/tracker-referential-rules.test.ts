@@ -82,13 +82,13 @@ describe('referential rules of the Tracker pack', () => {
       .toBe("Role 'PRJ' cannot be held on a PN Level.");
     expect(said(fx, createRecord(store, 'assignment', { project: fx.project.id, role: byCode('PNL').id, employee: employee.id })))
       .toBe("Role 'PNL' does not accept the PROJECT level.");
-    // Dom_Roles.ScopeRefusal: a role held on a project cannot become PN Level.
+    // Dom_Roles.ScopeRefusal: a role held on a project cannot become PN Level (each place starts with vbLf: an empty line comes before the first).
     store.tx({ label: 'held' }, (w) => {
       const both = w.insert('role', { code: 'ANY', name: 'Any' });
       w.insert('assignment', { project: fx.project.id, role: both.id, employee: employee.id });
     });
     expect(said(fx, updateRecord(store, 'role', byCode('ANY').id, { scope: 'TRANSITION' }))).toBe(
-      "The Role Scope of 'ANY' cannot become PN Level: the role is assigned on 1 project(s):\n- P-100\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.",
+      "The Role Scope of 'ANY' cannot become PN Level: the role is assigned on 1 project(s):\n\n- P-100\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.",
     );
   });
 

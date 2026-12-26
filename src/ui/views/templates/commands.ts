@@ -4,8 +4,10 @@
 import type { Command } from '../../../application/commands';
 import { duplicateTemplate } from '../../../application/templates/phase-templates';
 import { projectTemplateOptions } from '../../../application/templates/project-templates';
+import { stepChoices, stepOptions } from '../../../application/templates/step-catalogue';
 import { contextOf } from '../../../application/work/context';
 import type { App } from '../../shell/app-model';
+import { projectChoices, stepNoun } from './projects';
 import { templateUi } from './state';
 
 export function templateCommands(app: App): Command[] {
@@ -31,12 +33,21 @@ export function templateCommands(app: App): Command[] {
     { id: 'templates.guide', label: () => app.t('templates.guide.open'), writes: false, group: 'templates', hidden: !generation(), run: () => { templateUi.set({ guide: true }); } },
     {
       id: 'templates.saveProject', label: () => app.t('templates.project.save'), writes: true, group: 'templates', hidden: !models(),
-      enabled: (c) => ((c.project ?? app.currentProject()) ? true : app.t('templates.guide.select')),
-      run: (c) => { const projectId = c.project ?? app.currentProject(); if (projectId) templateUi.set({ save: { projectId } }); },
+      // Without a project shown, the window asks which one.
+      enabled: () => (projectChoices(app).length > 0 ? true : app.t('templates.project.noProject')),
+      run: (c) => { templateUi.set({ save: { projectId: c.project ?? app.currentProject() ?? undefined } }); },
     },
     {
       id: 'project.fromTemplate', label: () => app.t('templates.project.create'), writes: true, group: 'templates', hidden: !models(),
       run: (c) => { templateUi.set({ create: { templateId: typeof c.args?.templateId === 'string' ? c.args.templateId : undefined } }); },
+    },
+    {
+      id: 'templates.addSteps', label: () => app.t('templates.steps.add', stepNoun(app)), writes: true, group: 'templates', available: () => stepOptions(app.ws) !== undefined,
+      enabled: () => (projectChoices(app).length === 0 ? app.t('templates.project.noProject') : stepChoices(app.ws, null).length === 0 ? app.t('templates.steps.none', stepNoun(app)) : true),
+      run: (c) => {
+        const picked = c.selection && c.selection.entity === stepOptions(app.ws)?.entity ? c.selection.ids : undefined;
+        templateUi.set({ steps: { projectId: c.project ?? app.currentProject() ?? undefined, ...(picked && picked.length > 0 ? { stepIds: picked } : {}) } });
+      },
     },
   ];
 }

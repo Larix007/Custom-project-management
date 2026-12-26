@@ -24,6 +24,7 @@
 .setting__problem { color: var(--red-dark); font-size: 12px; font-weight: 600; }
 .setting__editor { min-width: 0; }
 .setting__editor .select, .setting__editor .input { width: 100%; }
+.setting__through { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .shortcut-input { width: 150px; text-align: center; font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
 .shortcut-input:focus { border-color: var(--accent); background: var(--accent-tint); }

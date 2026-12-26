@@ -128,7 +128,7 @@ try {
   await page.waitForSelector(testId('help-contents'));
   const sections = await page.locator(`${testId('help-contents')} .help__section`).allInnerTexts();
   if (sections.join('|').toLowerCase() !== 'start here|schedule and follow-up|budget|load and file|configure and maintain|reference') throw new Error(`sections: ${sections.join('|')}`);
-  if ((await page.locator(`${testId('help-contents')} [data-help-topic]`).count()) !== 22) throw new Error('the contents do not list the 22 topics');
+  if ((await page.locator(`${testId('help-contents')} [data-help-topic]`).count()) !== 23) throw new Error('the contents do not list the 23 topics');
 
   step = 'tracker: the search finds a topic by words of its text, case and accents aside';
   await page.fill('[name="help-search"]', 'ADJUSTMENT off target');
@@ -220,12 +220,12 @@ try {
   await topicShown('our-weekly-review');
   await page.click(testId('help-home'));
   await expectText(testId('help-contents'), 'Our weekly review');
-  if ((await page.locator(`${testId('help-contents')} [data-help-topic]`).count()) !== 23) throw new Error('the topic added is not listed');
+  if ((await page.locator(`${testId('help-contents')} [data-help-topic]`).count()) !== 24) throw new Error('the topic added is not listed');
   await page.click(`${testId('help-contents')} [data-help-topic="our-weekly-review"]`);
   await page.click(testId('help-edit'));
   await page.click(testId('help-edit-restore'));
   await page.waitForSelector(testId('help-contents'));
-  if ((await page.locator(`${testId('help-contents')} [data-help-topic]`).count()) !== 22) throw new Error('the topic removed is still listed');
+  if ((await page.locator(`${testId('help-contents')} [data-help-topic]`).count()) !== 23) throw new Error('the topic removed is still listed');
   await saved();
   await closeHelp();
   await page.context().close();

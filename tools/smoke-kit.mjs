@@ -237,3 +237,18 @@ function firstElement(t) {
   };
   return { firstText, expectFirstText, answerIn, closeNotes };
 }
+
+/**
+ * The matrix of the Tracker shows a column for each activity type met (R-SMX-09). A script that types the first
+ * activity of a project straight in its cell turns on the columns of every active type first, by the option of the
+ * configuration.
+ */
+export async function showEveryType(page) {
+  await page.evaluate(() => { location.hash = '#/configuration/options/matrix'; });
+  await page.fill(`${testId('config-options')} input[type="search"]`, 'typeColumns');
+  const row = `${testId('option-row')}[data-option="matrix.typeColumns"]`;
+  await page.click(`${row} td[data-column="current"]`);
+  await page.keyboard.type('all');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(`${row}[data-changed="true"]`);
+}

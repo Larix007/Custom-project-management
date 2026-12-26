@@ -45,6 +45,11 @@ export interface GestureInfo {
    * of them what it asks of a creation made by hand; what is off its place is told, not refused (R-SCH-60).
    */
   asStored?: boolean;
+  /**
+   * The question a rule wants asked before what this gesture writes, once it was asked and answered (the
+   * level of a type its items depend on, R-CFG-23): the same rule then lets the write pass, whatever the screen.
+   */
+  answered?: string;
   /** Filled by the store when the gesture enters the history: when, by whom, how many records. */
   at?: string;
   by?: string;

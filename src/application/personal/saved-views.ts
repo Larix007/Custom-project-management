@@ -24,6 +24,8 @@ export interface SavedViewDeps {
   name?: GestureNamer;
   /** Names the delivered view bears in the interface: no saved view may take them. */
   reservedNames?: () => readonly string[];
+  /** The characters the pack refuses in the name of a view (`features.views.refusedSigns`). */
+  refusedSigns?: () => readonly string[];
   /** The word added to the name of a copy. */
   copyWord?: () => string;
 }
@@ -76,7 +78,7 @@ export function createSavedViews(deps: SavedViewDeps): SavedViewService {
     get: (id) => all().find((view) => view.id === id),
 
     saveAs(target, viewName, state, scope = 'personal') {
-      const problem = viewNameProblem(viewName, service.list(target), { reserved: reserved() });
+      const problem = viewNameProblem(viewName, service.list(target), { reserved: reserved(), signs: deps.refusedSigns?.() });
       if (problem) return refused(problem);
       const label = viewName.trim();
       const made = store.tryTx(gesture('saveAs', 'Save View As', label), (w) => w.insert(SAVED_VIEW_ENTITY, {
@@ -97,7 +99,7 @@ export function createSavedViews(deps: SavedViewDeps): SavedViewService {
     rename(id, viewName) {
       const view = id === DELIVERED_VIEW ? undefined : service.get(id);
       if (id !== DELIVERED_VIEW && !view) return gone();
-      const problem = viewEditProblem(view, userKey()) ?? viewNameProblem(viewName, service.list(view!.target), { exceptId: id, reserved: reserved() });
+      const problem = viewEditProblem(view, userKey()) ?? viewNameProblem(viewName, service.list(view!.target), { exceptId: id, reserved: reserved(), signs: deps.refusedSigns?.() });
       if (problem) return refused(problem);
       const done = store.tryTx(gesture('rename', 'Rename View', viewName.trim()), (w) => w.update(SAVED_VIEW_ENTITY, id, { name: viewName.trim() }));
       return done.ok ? ok(savedViewOf(done.value)) : done;

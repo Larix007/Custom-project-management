@@ -2,9 +2,10 @@
 // spacers stand for the others; the rows and the columns frozen stay in
 // place. Then the inline "add" row.
 import type { ComponentChildren, JSX, TargetedMouseEvent } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { isNumericKind } from '../../../domain/records/entry';
 import { Icon } from '../icons';
+import { inkOn } from '../ink';
 import { aggregateText } from './aggregate';
 import { cellText, editableState } from './edits';
 import { inRange } from './fill-plan';
@@ -41,7 +42,8 @@ const KNOWN_TONES = new Set(['muted', 'strong', 'warn', 'good', 'bad', 'info']);
 
 function formatStyle(format: CellFormat | undefined): CellStyle | undefined {
   if (!format || (!format.color && !format.background && !format.bold)) return undefined;
-  return { color: format.color, background: format.background, fontWeight: format.bold ? 600 : undefined };
+  // On a colour of its own (a rule of the user, a tone of the pack) the text keeps an ink that reads, in the light theme and in the dark one.
+  return { color: format.color ?? (format.background ? inkOn(format.background) : undefined), background: format.background, fontWeight: format.bold ? 600 : undefined };
 }
 
 /**
@@ -263,38 +265,49 @@ interface AddRowProps {
 function AddRow({ spec, span, height, onProblem, onAdded }: AddRowProps): JSX.Element {
   const [text, setText] = useState('');
   const off = spec.disabled !== undefined;
-  return (
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (spec.place) input.current?.focus(); }, [spec.place?.key]);
+  const line = (content: JSX.Element): JSX.Element => (
     <tfoot>
       <tr class={`grid__add${off ? ' grid__add--off' : ''}`} style={{ height: `${height}px` }}>
-        <td colSpan={span}>
-          <div class="grid__add-inner" style={{ left: 0 }} data-grid-ignore="" title={spec.disabled}>
-            <Icon name="plus" size="sm" />
-            <input
-              type="text" class="grid__add-input" value={text} placeholder={spec.placeholder} aria-label={spec.placeholder}
-              disabled={off} autocomplete="off" data-testid="grid-add" data-escape-local={text.length > 0 ? '' : undefined}
-              onInput={(event) => setText(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && text.length > 0) {
-                  setText('');
-                  event.stopPropagation();
-                  event.preventDefault();
-                  return;
-                }
-                if (event.key !== 'Enter' || text.trim().length === 0) return;
-                event.preventDefault();
-                const refusal = spec.onAdd(text.trim());
-                // A refusal leaves what was typed in place.
-                if (typeof refusal === 'string' && refusal.length > 0) {
-                  onProblem(refusal);
-                  return;
-                }
-                setText('');
-                onAdded();
-              }}
-            />
-          </div>
-        </td>
+        <td colSpan={span}><div class="grid__add-inner" style={{ left: 0 }} data-grid-ignore="" title={spec.disabled}>{content}</div></td>
       </tr>
     </tfoot>
+  );
+  if (spec.onOpen) {
+    return line(
+      <button type="button" class="grid__add-open" disabled={off} onClick={() => spec.onOpen?.()} data-testid="grid-add-open">
+        <Icon name="plus" size="sm" /> {spec.placeholder}
+      </button>,
+    );
+  }
+  return line(
+    <>
+      <Icon name="plus" size="sm" />
+      <input
+        ref={input} type="text" class="grid__add-input" value={text} placeholder={spec.placeholder} aria-label={spec.placeholder}
+        disabled={off} autocomplete="off" data-testid="grid-add" data-escape-local={text.length > 0 || spec.place ? '' : undefined}
+        onInput={(event) => setText(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && (text.length > 0 || spec.place)) {
+            if (text.length > 0) setText('');
+            else spec.place?.onLeave();
+            event.stopPropagation();
+            event.preventDefault();
+            return;
+          }
+          if (event.key !== 'Enter' || text.trim().length === 0) return;
+          event.preventDefault();
+          const refusal = spec.onAdd(text.trim());
+          // A refusal leaves what was typed in place.
+          if (typeof refusal === 'string' && refusal.length > 0) {
+            onProblem(refusal);
+            return;
+          }
+          setText('');
+          onAdded();
+        }}
+      />
+    </>,
   );
 }

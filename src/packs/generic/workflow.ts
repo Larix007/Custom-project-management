@@ -48,6 +48,11 @@ export const PROJECT_TEMPLATES_FEATURE: ProjectTemplateOptions = {
     { entity: 'gate', project: 'project', dates: ['date'], refs: ['phase'], reset: ['status', 'decidedOn', 'decision', 'conditions'] },
     { entity: 'gateCriterion', parent: { field: 'gate', entity: 'gate' }, dates: [], refs: ['gate'], reset: ['met', 'note'] },
   ],
+  // The phase templates, one after the other from the date given, each as long as its usual duration.
+  steps: {
+    entity: 'phaseTemplate', fields: { name: 'name', duration: 'duration', notes: 'description' },
+    target: { entity: 'phase', fields: { project: 'project', name: 'name', start: 'start', end: 'end', notes: 'notes', sort: 'sort' } },
+  },
 };
 
 export const WORKFLOW_VIEWS: ViewDef[] = [

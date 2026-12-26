@@ -56,7 +56,8 @@ export interface DraftShown {
   typeLead: string;
 }
 
-export interface DraftReview { draft: Draft; label: string; verdict: Verdict; problem?: Refusal; dates?: EntryResult; values?: Record<string, unknown>; shown: DraftShown }
+/** `problem`: the first reason of a refusal (what the review shows); `problems`: every one of them, in order (what the creation says, F-SCH-37). */
+export interface DraftReview { draft: Draft; label: string; verdict: Verdict; problem?: Refusal; problems: Refusal[]; dates?: EntryResult; values?: Record<string, unknown>; shown: DraftShown }
 
 const typedText = (value: unknown): string => (value === null || value === undefined ? '' : clean(value));
 
@@ -113,26 +114,32 @@ export function reviewDrafts(services: WorkServices, drafts: readonly Draft[], c
     const status = statusContext(ctx);
     const defaultLead = defaultLeadOf(ctx, values);
     const resolved = isBlank(draft.status) ? initialStatus(status, undefined) : resolveStatus(status, draft.status);
-    let problem = duplicateProblem(seen, text) ?? checkNewItem(ctx, values)
-      ?? (resolved === undefined ? workRefusal('WORK_STATUS_UNKNOWN', { status: clean(draft.status) }, { field: item.fields.status }) : null)
-      ?? dateProblem(draft.start, label(item.fields.start)) ?? dateProblem(draft.end, label(item.fields.end)) ?? dateProblem(draft.completedOn, label(item.fields.completedOn))
-      ?? (!isBlank(draft.leadTime) && parseLeadTime(draft.leadTime, ctx.options.maxLeadTime) === null ? workRefusal('WORK_LEAD_NOT_DAYS', { lead: label(item.fields.leadTime) }, { field: item.fields.leadTime }) : null);
+    // Sch_Batch.DraftVerdict: the duplicate, what the form refuses of a new item, then each value - all said, the first one shown.
+    const lead = !isBlank(draft.leadTime) && parseLeadTime(draft.leadTime, ctx.options.maxLeadTime) === null
+      ? workRefusal('WORK_LEAD_NOT_DAYS', { lead: label(item.fields.leadTime) }, { field: item.fields.leadTime }) : null;
+    const problems = [
+      duplicateProblem(seen, text), checkNewItem(ctx, values),
+      resolved === undefined ? workRefusal('WORK_STATUS_UNKNOWN', { status: clean(draft.status) }, { field: item.fields.status }) : null,
+      dateProblem(draft.start, label(item.fields.start)), dateProblem(draft.end, label(item.fields.end)), dateProblem(draft.completedOn, label(item.fields.completedOn)), lead,
+    ].filter((problem): problem is Refusal => problem !== null);
     for (const [key, value] of Object.entries(draft.extra)) {
       const field = def?.fields.find((candidate) => candidate.key === key);
       if (isBlank(value)) delete values[key];
-      if (problem || !def || !field || isBlank(value) || !['money', 'number', 'integer'].includes(field.kind)) continue;
+      if (!def || !field || isBlank(value) || !['money', 'number', 'integer'].includes(field.kind)) continue;
       const amount = parseNumber(value);
       // What is written is what the form would write of the same entry (an amount in cents): the same reading.
       const read = amount === null ? undefined : readField(def, key, value, { lists: ctx.lists });
-      if (amount === null || !read?.ok) problem = { code: 'NOT_A_NUMBER', message: `${label(key)} must be numeric.`, field: key, params: { field: label(key) } };
-      else if (amount < 0) problem = workRefusal('WORK_NOT_NEGATIVE', { field: label(key), variant: key }, { field: key });
+      if (amount === null || !read?.ok) problems.push({ code: 'NOT_A_NUMBER', message: `${label(key)} must be numeric.`, field: key, params: { field: label(key) } });
+      else if (amount < 0) problems.push(workRefusal('WORK_NOT_NEGATIVE', { field: label(key), variant: key }, { field: key }));
       else values[key] = read.value;
     }
     const closed = resolved !== undefined && isClosed(status, resolved);
     const dates = draftDates(ctx, draft, defaultLead, closed);
-    if (!problem && dates.problem !== '') {
-      problem = workRefusal(dates.problem, { start: label(item.fields.start), end: label(item.fields.end), lead: label(item.fields.leadTime) }, { field: item.fields.end });
+    // The dates are judged together once each of them reads: one that does not is already said, under its own name.
+    if (dates.problem !== '' && !problems.some((problem) => problem.code === 'WORK_DATE_UNREADABLE' || problem.code === 'WORK_LEAD_NOT_DAYS')) {
+      problems.push(workRefusal(dates.problem, { start: label(item.fields.start), end: label(item.fields.end), lead: label(item.fields.leadTime) }, { field: item.fields.end }));
     }
+    const problem = problems[0];
     if (!problem && resolved !== undefined) {
       values[item.fields.status] = resolved;
       values[item.fields.end] = dates.end;
@@ -142,7 +149,7 @@ export function reviewDrafts(services: WorkServices, drafts: readonly Draft[], c
       if (item.fields.completedOn && !isBlank(draft.completedOn)) values[item.fields.completedOn] = parseDate(draft.completedOn);
       if (item.fields.comments && !isBlank(draft.comments)) values[item.fields.comments] = clean(draft.comments);
     }
-    return { draft, label: text, verdict: verdictOf(exists, problem !== null, draft.edited), problem: problem ?? undefined, dates, values: problem ? undefined : values, shown: draftShown(draft, dates, defaultLead) };
+    return { draft, label: text, verdict: verdictOf(exists, problem !== undefined, draft.edited), problem, problems, dates, values: problem ? undefined : values, shown: draftShown(draft, dates, defaultLead) };
   });
 }
 
@@ -181,6 +188,29 @@ export function commonDatesProblem(services: WorkServices, common: Pick<BatchCom
 export const sortedReview = (reviews: readonly DraftReview[]): DraftReview[] => reviews.map((review, index) => ({ review, index }))
   .sort((a, b) => verdictOrder(a.review.verdict) - verdictOrder(b.review.verdict) || a.index - b.index).map(({ review }) => review);
 
+/** F-SCH-37 (Sch_Batch.SaveDrafts): the refusal of a creation holds every reason of every refused draft, each with the draft it speaks of (`params.draft`). */
+function refusedReasons(reviews: readonly DraftReview[]): Refusal | null {
+  const reasons = reviews.filter((review) => review.verdict === 'refused').flatMap((review) => review.problems.map((problem) => ({ ...problem, params: { ...problem.params, draft: review.label } })));
+  return reasons.length === 0 ? null : { ...workRefusal('WORK_BATCH_REFUSED'), reasons };
+}
+
+/** The most reasons a refused creation lists (Sch_Batch.MAX_ERRORS_SHOWN); the others are counted. */
+export const MAX_REASONS_SHOWN = 50;
+
+/**
+ * F-SCH-37 (Sch_Batch.SaveDrafts): "The activities cannot be created:", an empty line, one line per reason, then how many more.
+ * `say` words a refusal, `more` the count of those left out; a reason that does not name its draft is said after its name.
+ */
+export function refusedBatchText(refusal: Refusal, say: (refusal: Pick<Refusal, 'code' | 'message' | 'params'>) => string, more: (count: number) => string, most = MAX_REASONS_SHOWN): string {
+  const lines = (refusal.reasons ?? []).map((reason) => {
+    const text = say(reason);
+    const draft = clean(reason.params?.draft);
+    return `- ${draft === '' || text.includes(draft) ? text : `${draft}: ${text}`}`;
+  });
+  if (lines.length === 0) return say(refusal);
+  return [say(refusal), '', ...lines.slice(0, most), ...(lines.length > most ? [`- ${more(lines.length - most)}`] : [])].join('\n');
+}
+
 export interface BatchOutcome { created: string[]; skipped: number; reviews: DraftReview[] }
 
 /**
@@ -189,10 +219,10 @@ export interface BatchOutcome { created: string[]; skipped: number; reviews: Dra
  */
 export function createBatch(services: WorkServices, drafts: readonly Draft[], captions: Readonly<Record<string, string>> = {}): Result<BatchOutcome> {
   const reviews = reviewDrafts(services, drafts, captions);
-  const refused = reviews.find((review) => review.verdict === 'refused');
-  if (refused?.problem) return { ok: false, refusal: { ...refused.problem, message: `${refused.label}: ${refused.problem.message}` } };
+  const refused = refusedReasons(reviews);
+  if (refused) return { ok: false, refusal: refused };
   const todo = reviews.filter((review) => isToCreate(review.verdict) && review.values);
-  if (todo.length === 0) return { ok: false, refusal: workRefusal('WORK_NOTHING_TO_DO') };
+  if (todo.length === 0) return { ok: false, refusal: workRefusal('WORK_BATCH_NOTHING') };
   const ctx = contextOf(services)!;
   return services.store.tryTx({ label: `New ${ctx.reader.entityDef(ctx.options.item.entity)?.labelPlural ?? 'items'} (${todo.length})`, command: 'work.form' }, (w) => ({
     created: todo.map((review) => w.insert(ctx.options.item.entity, review.values!).id), skipped: reviews.length - todo.length, reviews,

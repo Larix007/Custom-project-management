@@ -37,7 +37,9 @@ describe('matrix columns', () => {
     expect(isTypeHidden('s02', ['S01', 'S02'])).toBe(true);
     expect(isTypeHidden('', ['S01'])).toBe(false);
     expect(isTypeHidden('S03', ['S01'])).toBe(false);
-    expect(subItemTitles(['Send drawing', 'Review'], ['review', 'Extra', ' ', 'send DRAWING'])).toEqual(['Send drawing', 'Review', 'Extra']);
+    // Corrected: the spelling is the one of the task first met, and a title of the template no task carries has no column (Smx_Index.OrderedTitles).
+    expect(subItemTitles(['Send drawing', 'Review', 'Never used'], ['review', 'Extra', ' ', 'send DRAWING', 'Review'])).toEqual(['send DRAWING', 'review', 'Extra']);
+    expect(subItemTitles(['A', 'B'], [])).toEqual([]);
     expect(typeHeader('Defining', 'Design', PLAIN_WORDS)).toBe('Defining - Design');
     expect(typeHeader('', 'Design', PLAIN_WORDS)).toBe('(no stage) - Design');
     expect(bandRuns(['', 'A', 'A', 'B', '', 'B', 'A'])).toEqual([{ from: 1, to: 2, band: 'A' }, { from: 3, to: 3, band: 'B' }, { from: 5, to: 5, band: 'B' }, { from: 6, to: 6, band: 'A' }]);

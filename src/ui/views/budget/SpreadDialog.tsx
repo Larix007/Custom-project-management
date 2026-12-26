@@ -3,7 +3,7 @@
 // What the window shows is what the budget counts for the same values.
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { budgetContext, monthText } from '../../../application/budget/context';
+import { budgetContext, monthNames, monthText } from '../../../application/budget/context';
 import { convertedLines, evenLines, saveSpread, spreadOf, spreadTotals } from '../../../application/budget/spread-tool';
 import type { ManualLine } from '../../../domain/budget/forecast';
 import { amountWithCode, linesOfEntries, percentText, typedEntry } from '../../../domain/budget/manual';
@@ -31,7 +31,7 @@ export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total
   if (!ctx?.work || !view) return null;
   const months = view.months;
   const entries = months.map(({ month }) => ({ month, text: texts[month] ?? '' }));
-  const read = linesOfEntries(entries, percent);
+  const read = linesOfEntries(entries, percent, monthNames(app.ws));
   const typedTotal = typedEntry(totalText, false);
   const base = !typedTotal.blank && 'cents' in typedTotal ? typedTotal.cents : 0;
   const totals = spreadTotals(read.lines, base);

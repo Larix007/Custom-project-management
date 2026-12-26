@@ -4,10 +4,11 @@
 // adapted to a single file (R-APP-62), the automatic backup of the day and
 // the warning when the storage of the device fills up. Nothing here knows a
 // pack: names, wording and setting keys come from `features.shell`.
+import type { UpdateReport } from '../../application/config/updates';
 import { createActivityLog, type ActivityLog } from '../../application/maintenance';
 import { saveReportsFor } from '../../application/plugins/plugins';
 import { takeDailyBackup } from '../../application/workspace/restore-points';
-import { claimWriting, otherWriterReason, stampWriter } from '../../application/workspace/upgrade';
+import { openingSay, claimWriting, otherWriterReason, stampWriter } from '../../application/workspace/upgrade';
 import {
   compareSemver, errorCode, errorReport, formatBytes, quotaLevel, quotaShare, quotaToTell, shellSettingKeys, writerNotice, type ShellFeature,
 } from '../../domain/maintenance';
@@ -114,9 +115,19 @@ export function followReports(app: App): () => void {
     if (reports.length === 0) return;
     // Once the gesture is over: the drawer or the grid that wrote it has closed its own dialogs.
     setTimeout(() => {
-      for (const report of reports) void app.notifier.inform(report.text, { title: report.title, level: report.level ?? 'info' });
+      for (const report of reports) if (report.brief) app.notifier.note(report.text, { level: report.level ?? 'info' });
+      for (const report of reports) if (!report.brief) void app.notifier.inform(report.text, { title: report.title, level: report.level ?? 'info' });
     }, 0);
   });
+}
+
+/**
+ * What the opening tells the user of the updates of the delivered data (R-APP-61): one note of what was done, and what
+ * must be read apart. Nothing in a workspace just created: it was delivered up to date.
+ */
+export function updateNotices(updates: Pick<UpdateReport, 'summary' | 'warnings'>, created: boolean): { note?: string; warnings: string[] } {
+  if (created) return { warnings: [...updates.warnings] };
+  return { ...(updates.summary.length > 0 ? { note: updates.summary } : {}), warnings: [...updates.warnings] };
 }
 
 /** Says, when it must be said, that the storage of this device fills up. */
@@ -152,7 +163,15 @@ export function followUpkeep(app: App, opening: { milliseconds?: number } = {}):
   const records = ws.store.schema().reduce((sum, def) => sum + ws.store.table(def.key).all().length, 0);
   log.write(`${upkeep.build.title} ${upkeep.build.version} - workspace opened (${pack.id} v${pack.version}, ${records} records${ws.store.readOnly().on ? ', read-only' : ''})`, 'INFO', 'open');
   if (opening.milliseconds !== undefined && ws.settings.getBool(upkeep.keys.perf, false)) log.write(`open workspace: ${Math.round(opening.milliseconds)} ms`, 'PERF', 'open');
+  // R-APP-60: the updates of the delivered data ran before the log opened; every line of theirs is written now, a failure as a warning.
+  for (const line of ws.updates.journal) log.write(line.message, line.level, 'updates');
   for (const warning of ws.updates.warnings) log.write(warning, 'WARN', 'updates');
+  const said = updateNotices(ws.updates, ws.created);
+  if (said.note !== undefined) {
+    log.write(said.note, 'INFO', 'updates');
+    notifier.note(said.note, { duration: 10000 });
+  }
+  if (said.warnings.length > 0) void notifier.inform(t('update.warnings', { lines: said.warnings.join('\n') }), { title: t('update.warnings.title'), level: 'warning' });
 
   // The operations: one line a gesture, as it is named in the history.
   const stopLog = ws.store.subscribe((change) => {
@@ -186,7 +205,7 @@ export function followUpkeep(app: App, opening: { milliseconds?: number } = {}):
 
   // One window writes the stored workspace at a time (R-APP-07, R-APP-08): any other one reads.
   let stopped = false;
-  const otherWindow = otherWriterReason((key, fallback, params) => (ws.i18n.has(key) ? ws.i18n.t(key, params) : fallback), t('maintenance.readonly.otherWindow'));
+  const otherWindow = otherWriterReason(openingSay(ws.i18n), t('maintenance.readonly.otherWindow'));
   const settle = (writer: boolean): void => {
     if (stopped) return;
     if (!writer) {

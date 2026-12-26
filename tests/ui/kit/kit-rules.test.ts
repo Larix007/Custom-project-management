@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { choiceLabel, filterChoices, requiredName, stepIndex } from '../../../src/ui/kit/choices';
+import { nextPane } from '../../../src/ui/shell/panes';
+import { choiceLabel, filterChoices, letterIndex, listKeyIndex, requiredName, stepIndex } from '../../../src/ui/kit/choices';
 import { KIT_TEXTS } from '../../../src/ui/kit/texts';
 import { boundedLines, messageChannel, noteText } from '../../../src/ui/kit/notify-rules';
 import { placePanel } from '../../../src/ui/kit/place';
@@ -73,5 +74,32 @@ describe('placement of a floating panel', () => {
     expect(placePanel({ left: 900, top: 500, right: 980, bottom: 530 }, { width: 240, height: 200 }, viewport))
       .toEqual({ left: 1000 - 240 - 8, top: 500 - 4 - 200 });
     expect(placePanel({ left: 900, top: 500, right: 980, bottom: 530 }, { width: 240, height: 200 }, viewport, 'end').left).toBe(740);
+  });
+});
+
+describe('the keyboard of menus, tabs and parts of the window (F-APP-39)', () => {
+  it('F-APP-39 the arrows of the list wrap around, Home and End reach its ends, the other keys are left alone', () => {
+    expect(listKeyIndex('ArrowDown', 3, 2, 'vertical')).toBe(0);
+    expect(listKeyIndex('ArrowUp', 3, 0, 'vertical')).toBe(2);
+    expect(listKeyIndex('End', 3, 0, 'vertical')).toBe(2);
+    expect(listKeyIndex('Home', 3, 2, 'horizontal')).toBe(0);
+    expect(listKeyIndex('ArrowRight', 3, 0, 'horizontal')).toBe(1);
+    expect(listKeyIndex('ArrowDown', 3, 0, 'horizontal')).toBeNull();
+    expect(listKeyIndex('Home', 0, -1, 'vertical')).toBeNull();
+  });
+
+  it('F-APP-39 a letter goes to the next line of the menu that starts with it, accents and case aside', () => {
+    const labels = ['Edit', 'Delete', 'Éditer', 'Export'];
+    expect(letterIndex(labels, 'e', 0)).toBe(2);
+    expect(letterIndex(labels, 'D', 2)).toBe(1);
+    expect(letterIndex(labels, 'z', 0)).toBeNull();
+  });
+
+  it('F-APP-39 F6 goes from one part of the window to the next, from the innermost one that holds the focus', () => {
+    expect(nextPane([true, false, false], 1)).toBe(1);
+    expect(nextPane([true, false, false], -1)).toBe(2);
+    expect(nextPane([false, true, true, false], 1)).toBe(3);
+    expect(nextPane([false, false], 1)).toBe(0);
+    expect(nextPane([], 1)).toBe(-1);
   });
 });

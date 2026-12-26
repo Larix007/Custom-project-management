@@ -34,7 +34,7 @@ export const MAINTENANCE_TEXTS_FR: Record<string, string> = {
   'maintenance.verify.f.noSchema': 'L\'espace de travail n\'a pas de version de schéma.',
   'maintenance.verify.f.schemaDiffers': 'Version de schéma {stored} dans l\'espace de travail, {engine} dans l\'application.',
   'maintenance.verify.f.packDiffers': 'L\'espace de travail a été créé pour la configuration {stored}, l\'application utilise {pack}.',
-  'maintenance.verify.f.pendingUpdates': '{count} mise(s) à jour de données livrées pas encore reçue(s) : lancez « Reconstruire l\'espace de travail ».',
+  'maintenance.verify.f.pendingUpdates': '{count} mise(s) à jour de données livrées pas encore reçue(s) : lancez « {rebuild} ».',
   'maintenance.verify.repair': 'Réparer ({count})',
   'maintenance.verify.repairHelp': 'Une référence vers un enregistrement qui n\'existe plus est vidée. Un seul geste, qu\'Annuler reprend.',
   'maintenance.verify.repaired': '{count} réparation(s) faite(s).',

@@ -40,6 +40,8 @@ export interface LevelChangeOptions {
   noteOverflow?: string;
   /** Amount fields of an item that a merge adds up and a split shares in equal parts. */
   amounts?: string[];
+  /** Entities whose rows a deletion leaves hidden with the items, counted in the question; every entity that names an item when absent. */
+  attached?: string[];
   /** Fields the items of a merge must share for their amounts to add up (currency, category...). */
   sameFields?: string[];
 }

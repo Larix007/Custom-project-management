@@ -58,7 +58,7 @@ export interface VerifyInput {
   /** Rows by entity, deleted rows included. */
   tables: Readonly<Record<string, readonly Row[]>>;
   /** Markers of the workspace: the schema it was written with, the one the application knows, its pack. */
-  markers: { storedSchema: unknown; engineSchema: number; storedPack: unknown; packId: string; pendingUpdates: number };
+  markers: { storedSchema: unknown; engineSchema: number; storedPack: unknown; packId: string; pendingUpdates: number; lastUpdate?: number };
   bounds?: VerifyBounds;
 }
 
@@ -89,6 +89,11 @@ const clean = (value: unknown): string => (value === null || value === undefined
 const isDeleted = (row: Row): boolean => clean(row._deletedOn).length > 0 || clean(row._deletedBatch).length > 0;
 const labelOf = (def: EntityDef, key: string): string => def.fields.find((field: FieldDef) => field.key === key)?.label ?? key;
 
+/** A table and its columns as the exports and the documentation name them (R-DAT-06, R-APP-41); the key of the schema when the pack gives no other name. */
+const tableName = (def: EntityDef | undefined, key: string): string => def?.exportTable ?? key;
+const columnName = (def: EntityDef, key: string): string => def.fields.find((field) => field.key === key)?.export?.column ?? key;
+const keyName = (def: EntityDef): string => (typeof def.options?.keyColumn === 'string' ? def.options.keyColumn : 'id');
+
 /** Structure, keys, references and markers, in that order (R-APP-44 to R-APP-47). */
 export function verify(input: VerifyInput): VerifyResult {
   const bounds = input.bounds ?? DEFAULT_VERIFY_BOUNDS;
@@ -107,7 +112,7 @@ export function verify(input: VerifyInput): VerifyResult {
     for (const row of input.tables[def.key] ?? []) {
       for (const key of Object.keys(row)) if (!OWNED.has(key) && !key.startsWith('_') && !wanted.has(key)) extra.add(key);
     }
-    if (extra.size > 0) notes.push({ code: 'unknownFields', params: { table: def.key, fields: joinLimited(Array.from(extra), bounds.examples) } });
+    if (extra.size > 0) notes.push({ code: 'unknownFields', params: { table: tableName(def, def.key), fields: joinLimited(Array.from(extra), bounds.examples) } });
   }
 
   // Keys: no identifier twice, none blank; the business key once among the living rows.
@@ -125,8 +130,8 @@ export function verify(input: VerifyInput): VerifyResult {
         if (count === 2) duplicates.push(clean(row.id));
       }
     }
-    if (duplicates.length > 0) problems.push({ code: 'duplicateId', params: { table: def.key, count: duplicates.length, key: 'id', examples: joinLimited(duplicates, bounds.examples) } });
-    if (blanks > 0) problems.push({ code: 'blankId', params: { table: def.key, count: blanks, key: 'id' } });
+    if (duplicates.length > 0) problems.push({ code: 'duplicateId', params: { table: tableName(def, def.key), count: duplicates.length, key: keyName(def), examples: joinLimited(duplicates, bounds.examples) } });
+    if (blanks > 0) problems.push({ code: 'blankId', params: { table: tableName(def, def.key), count: blanks, key: keyName(def) } });
     const business = def.businessKey ?? [];
     if (business.length === 0) continue;
     const keys = new Map<string, number>();
@@ -141,7 +146,7 @@ export function verify(input: VerifyInput): VerifyResult {
       if (count === 2) twice.push(parts.join(' | '));
     }
     if (twice.length > 0) {
-      problems.push({ code: 'duplicateKey', params: { table: def.key, count: twice.length, key: business.map((field) => labelOf(def, field)).join(' + '), examples: joinLimited(twice, bounds.examples) } });
+      problems.push({ code: 'duplicateKey', params: { table: tableName(def, def.key), count: twice.length, key: business.map((field) => labelOf(def, field)).join(' + '), examples: joinLimited(twice, bounds.examples) } });
     }
   }
 
@@ -164,7 +169,7 @@ export function verify(input: VerifyInput): VerifyResult {
       }
     }
     if (count > 0) {
-      problems.push({ code: 'orphans', params: { table: relation.child, field: relation.field, count, parent: relation.parent, examples: joinLimited(orphans, bounds.examples) } });
+      problems.push({ code: 'orphans', params: { table: tableName(child, relation.child), field: columnName(child, relation.field), count, parent: tableName(defs.get(relation.parent), relation.parent), examples: joinLimited(orphans, bounds.examples) } });
     }
   }
 
@@ -179,7 +184,10 @@ export function verify(input: VerifyInput): VerifyResult {
   if (clean(markers.storedPack).length > 0 && clean(markers.storedPack) !== markers.packId) {
     problems.push({ code: 'packDiffers', params: { stored: clean(markers.storedPack), pack: markers.packId } });
   }
-  if (markers.pendingUpdates > 0) problems.push({ code: 'pendingUpdates', params: { count: markers.pendingUpdates } });
+  if (markers.pendingUpdates > 0) {
+    const last = markers.lastUpdate ?? markers.pendingUpdates;
+    problems.push({ code: 'pendingUpdates', params: { count: markers.pendingUpdates, done: last - markers.pendingUpdates, last } });
+  }
   return { problems, notes, repairs };
 }
 

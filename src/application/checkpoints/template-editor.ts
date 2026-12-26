@@ -102,6 +102,13 @@ export function saveCopy(services: CheckpointServices, copy: TemplateCopy, label
     for (const template of w.table(templates.entity).all()) {
       if (!copy.templates.some((kept) => kept.id === template.id)) { w.remove(templates.entity, template.id); report.removed++; }
     }
+    // Names exchanged between templates: the one that gives its name leaves it first (its id stands in), whatever order they are written in.
+    const nameOf = (value: unknown): string => clean(value).toLowerCase();
+    for (const template of copy.templates) {
+      const held = nameOf(w.table(templates.entity).get(template.id)?.[templates.nameField]);
+      const takenOver = held !== '' && held !== nameOf(template.name) && copy.templates.some((other) => other.id !== template.id && nameOf(other.name) === held);
+      if (takenOver) w.update(templates.entity, template.id, { [templates.nameField]: template.id });
+    }
     for (const template of copy.templates) {
       const patch = { [templates.nameField]: clean(template.name) };
       const stored = w.table(templates.entity).get(template.id);

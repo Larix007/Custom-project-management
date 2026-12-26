@@ -38,7 +38,7 @@ export function checkWorkspace(services: Pick<KernelServices, 'store' | 'config'
     markers: {
       storedSchema: store.getMeta(META.schemaVersion), engineSchema: options.engineSchema,
       storedPack: typeof pack === 'string' ? pack : pack?.id ?? '', packId: services.config.delivered().id,
-      pendingUpdates: pendingUpdates(services),
+      pendingUpdates: pendingUpdates(services), lastUpdate: services.config.delivered().updates.length,
     },
     bounds,
   });

@@ -7,17 +7,20 @@ import { isDeleted } from '../../domain/data/deleted';
 import { sameValue } from '../../domain/data/values';
 import { clean, isBlank } from '../../domain/util/text';
 import { parseLeadTime } from '../../domain/work/dates';
-import { buildGraph, formatPath, lineLinks, predecessorProblem, splitCodes } from '../../domain/work/deps/graph';
+import { acceptOwn, formatPath, predecessorProblem, splitCodes } from '../../domain/work/deps/graph';
 import { ownByLineOf, typeNodes } from '../../domain/work/deps/network';
 import { checkNewItem, checklistTitles } from '../../domain/work/items';
 import { workRefusal } from '../../domain/work/messages';
-import { itemOfType, lineKey, lineLabel, linesUnder, statusContext, typeLevel, typeName, isTypeActive, type LineRef, type WorkContext } from '../../domain/work/model';
+import { itemOfType, lineKey, lineLabel, lineOwnLabel, linesUnder, statusContext, typeLevel, typeName, isTypeActive, type LineRef, type WorkContext } from '../../domain/work/model';
 import { isClosed } from '../../domain/work/status';
+import { TEMPLATE_APPLY_TEXTS } from '../../domain/work/template-texts';
 import {
-  addTypeProblem, countLowerTypes, ownPredecessors, planApplication, planKey, reservedValues, storedLeadTime, subsetProblem, subsetsOverlap, templateDeleteProblem,
+  addTypeProblem, countLowerTypes, ownPredecessors, planApplication, planKey, reportText, reservedValues, storedLeadTime, subsetProblem, subsetsOverlap, templateDeleteProblem,
   templateNameProblem, type ApplicationReport, type PlanEntry, type TemplateItem, type TypeInfo,
 } from '../../domain/work/templates';
 import { contextOf, type WorkServices } from './context';
+import { noteLineReport } from './line-reports';
+import { sayOf, wordsOf, type SpokenServices } from './say';
 import { ownChecklist } from './store-rules';
 
 const code = (value: unknown): string => clean(value).toUpperCase();
@@ -113,10 +116,19 @@ export function templateRule(services: WorkServices): StoreRule {
       const root = ctx.levels[0]!;
       const project = ctx.reader.table(root.entity).get(clean(write.after[level.parentField]));
       const templateId = project ? clean(project[options.projectField]) : '';
-      if (!project || templateId === '' || !ctx.reader.table(options.entity).get(templateId)) return;
+      if (!project || templateId === '') return;
+      const line: LineRef = { level, id: write.after.id };
       // A line created closed receives nothing.
-      if (!openLines(ctx, project.id).some((line) => line.id === write.after.id)) return;
-      applyPlan(services, ctx, write.writer, project, templateId, [{ level, id: write.after.id }], false);
+      if (!openLines(ctx, project.id).some((open) => open.id === line.id)) return;
+      const told = { line: lineLabel(ctx, line), template: templateId, items: 0, subItems: 0, waiting: 0, field: fieldLabel(ctx, level.entity, options.subsetField), problems: [] as string[] };
+      if (!ctx.reader.table(options.entity).get(templateId)) {
+        noteLineReport(services, line.id, { ...told, problems: [sayOf(services, TEMPLATE_APPLY_TEXTS)('work.template.gone', { template: templateId })] });
+        return;
+      }
+      const done = applyPlan(services, ctx, write.writer, project, templateId, [line], false);
+      const untyped = options.subsetField !== undefined && isBlank(write.after[options.subsetField]);
+      const waiting = untyped ? countLowerTypes(templateItems(ctx, templateId), catalogue(ctx), true) : 0;
+      if (done.created > 0 || waiting > 0 || done.notes.length > 0) noteLineReport(services, line.id, { ...told, template: done.template, items: done.created, subItems: done.subItems, waiting, problems: done.notes });
     },
   };
 }
@@ -150,60 +162,56 @@ function applyPlan(
   const existing = new Set<string>();
   for (const [key, line] of byKey) for (const type of types.keys()) if (itemOfType(ctx, line, types.get(type)!.rec.id)) existing.add(planKey(key, type));
   const { plan, skipped } = planApplication(items, types, lines.map((line) => ({ key: line.id, subsetValue: subsetOf(line) })), withProject, existing);
-  const notes = [...skipped];
+  const say = sayOf(services, TEMPLATE_APPLY_TEXTS);
+  const notes: string[] = [];
   const toCreate = plan.filter((entry) => !entry.exists);
   const typesField = ctx.options.types?.fields.predecessors;
   const own = new Map<PlanEntry, string[]>();
-  for (const entry of toCreate) {
-    const mine = typesField ? ownPredecessors(entry.item.predecessors, types.get(entry.type)!.rec[typesField]) : [];
-    if (mine.length > 0) own.set(entry, mine);
-  }
-  const label = (entry: PlanEntry): string => `${lineLabel(ctx, byKey.get(entry.line)!)}: ${types.get(entry.type)!.name}`;
-  const refuseOwn = (entry: PlanEntry, reason: string): void => {
-    own.delete(entry);
-    notes.push(`${label(entry)}: created with the predecessors of its type; those of the template were refused (${reason})`);
-  };
-  // R-SCH-134: the own predecessors of everything to create are checked TOGETHER, on the networks as they will be.
-  for (const [entry, mine] of [...own]) {
-    const unknown = mine.find((pred) => !types.has(pred));
-    if (mine.includes(entry.type)) refuseOwn(entry, `${entry.type} cannot be its own predecessor`);
-    else if (unknown) refuseOwn(entry, `predecessor ${unknown} is not a type of the catalogue`);
-  }
-  const { nodes } = typeNodes(ctx, ctx.levels[ctx.levels.length - 1]?.key);
-  for (let guard = 0; guard <= toCreate.length; guard++) {
-    const byLine = ownByLineOf(ctx, rootLine);
-    for (const [entry, mine] of own) {
-      const key = lineKey(byKey.get(entry.line)!);
-      if (!byLine.has(key)) byLine.set(key, new Map());
-      byLine.get(key)!.set(entry.type, mine);
-    }
-    let loop: { entry: PlanEntry; reason: string } | undefined;
-    for (const [key, links] of byLine) {
-      const linked = lineLinks(nodes, links, key === lineKey(rootLine) ? undefined : byLine.get(lineKey(rootLine)));
-      const graph = buildGraph(nodes.map((node) => node.code), nodes.map((node) => linked.get(node.code) ?? []));
-      if (graph.order !== null) continue;
-      const culprit = [...own.keys()].find((entry) => graph.loop.includes(entry.type) && [key, lineKey(rootLine)].includes(lineKey(byKey.get(entry.line)!)));
-      if (!culprit) continue;
-      const elsewhere = lineKey(byKey.get(culprit.line)!) === key ? '' : `, in ${lineLabel(ctx, [...byKey.values()].find((line) => lineKey(line) === key) ?? rootLine)}`;
-      loop = { entry: culprit, reason: `they would make a loop: ${formatPath(graph.loop)}${elsewhere}` };
-      break;
-    }
-    if (!loop) break;
-    refuseOwn(loop.entry, loop.reason);
-  }
-  const report: ApplicationReport = { template: clean(ctx.reader.table(options.entity).get(templateId)?.[options.nameField]), target: lineLabel(ctx, rootLine), created: 0, subItems: 0, waiting: 0, createdLines: [], notes };
-  const sub = ctx.options.subItems;
-  for (const entry of toCreate) {
+  const valuesOf = (entry: PlanEntry): Record<string, unknown> => {
     const line = byKey.get(entry.line)!;
-    const type = types.get(entry.type)!;
-    const values: Record<string, unknown> = { [item.fields.type!]: type.rec.id };
+    const values: Record<string, unknown> = { [item.fields.type!]: types.get(entry.type)!.rec.id };
     if (root.workItemField) values[root.workItemField] = project.id;
     if (line.level.workItemField && line !== rootLine) values[line.level.workItemField] = line.id;
     const lead = parseLeadTime(entry.item.leadTime, ctx.options.maxLeadTime);
     if (item.fields.leadTime && lead !== null) values[item.fields.leadTime] = lead;
+    return values;
+  };
+  for (const entry of toCreate) {
+    const mine = typesField ? ownPredecessors(entry.item.predecessors, types.get(entry.type)!.rec[typesField]) : [];
+    // An item that is refused is not created: its predecessors are not read (Sch_PhaseApply.ReadOwnTexts).
+    if (mine.length > 0 && !checkNewItem(ctx, valuesOf(entry))) own.set(entry, mine);
+  }
+  const label = (entry: PlanEntry): string => `${lineLabel(ctx, byKey.get(entry.line)!)} - ${types.get(entry.type)!.name}`;
+  const refuseOwn = (entry: PlanEntry, reason: string): void => {
+    own.delete(entry);
+    notes.push(say('work.template.ownRefused', { item: label(entry), reason }));
+  };
+  // R-SCH-134: the own predecessors of everything to create are checked TOGETHER, on the networks as they will be.
+  for (const [entry, mine] of [...own]) {
+    const unknown = mine.find((pred) => !types.has(pred));
+    if (mine.includes(entry.type)) refuseOwn(entry, say('work.template.ownSelf', { type: entry.type }));
+    else if (unknown) refuseOwn(entry, say('work.template.ownUnknown', { type: unknown }));
+  }
+  if (own.size > 0) {
+    // R-SCH-37: of a loop the LAST proposal is refused; one refused is taken back when the links kept no longer loop with it.
+    const entries = [...own.keys()];
+    const keyOfLine = (entry: PlanEntry): string => lineKey(byKey.get(entry.line)!);
+    const { nodes } = typeNodes(ctx, ctx.levels[ctx.levels.length - 1]?.key);
+    const proposals = entries.map((entry) => ({ line: keyOfLine(entry), code: entry.type, predecessors: own.get(entry)! }));
+    for (const [index, { path, line }] of acceptOwn(proposals, lineKey(rootLine), nodes, ownByLineOf(ctx, rootLine))) {
+      const entry = entries[index]!;
+      const loop = say('work.template.loop', { path: formatPath(path) });
+      const elsewhere = [...byKey.values()].find((candidate) => lineKey(candidate) === line) ?? rootLine;
+      refuseOwn(entry, keyOfLine(entry) === line ? loop : say('work.template.loopIn', { loop, line: lineOwnLabel(ctx, elsewhere) }));
+    }
+  }
+  const report: ApplicationReport = { template: clean(ctx.reader.table(options.entity).get(templateId)?.[options.nameField]), target: lineLabel(ctx, rootLine), created: 0, subItems: 0, waiting: 0, createdLines: [], notes, lineNoun: ctx.levels[ctx.levels.length - 1]!.label };
+  const sub = ctx.options.subItems;
+  for (const entry of toCreate) {
+    const values = valuesOf(entry);
     if (item.fields.predecessors && own.has(entry)) values[item.fields.predecessors] = own.get(entry);
     const refusal = checkNewItem(ctx, values);
-    if (refusal) { notes.push(`${label(entry)}: ${refusal.message}`); continue; }
+    if (refusal) { notes.push(`${label(entry)}: ${wordsOf(services, refusal)}`); continue; }
     const created = writer.insert(item.entity, values);
     // R-SCH-133: the checklist of the element IN PLACE of that of the type.
     ownChecklist(services).add(created.id);
@@ -217,17 +225,20 @@ function applyPlan(
       report.subItems += titles.length;
     }
     report.created += 1;
-    report.createdLines.push(`${label(entry)}${titles.length > 0 ? ` (${titles.length})` : ''}`);
+    report.createdLines.push(label(entry));
   }
+  for (const type of skipped) notes.push(type.name === undefined ? say('work.template.unknownType', { type: type.type }) : say('work.template.inactiveType', { type: type.type, name: type.name }));
+  if (!withProject) return report;
   // R-SCH-72: what waits for a value of the subset, or for the first line.
   const reserved = countLowerTypes(items, types, true);
-  if (withProject && lines.length === 0) {
+  const values = reservedValues(items, types).join(', ');
+  if (lines.length === 0) {
     report.waiting = countLowerTypes(items, types);
-    if (reserved > 0) notes.push(`${reserved} item(s) reserved to ${reservedValues(items, types).join(', ')}: each new line receives those of its value.`);
+    if (reserved > 0) notes.push(say('work.template.reserved', { count: reserved, values, line: report.lineNoun }));
   }
   for (const line of lines) {
     if (reserved > 0 && options.subsetField && isBlank(subsetOf(line))) {
-      notes.push(`${lineLabel(ctx, line)}: no ${fieldLabel(ctx, line.level.entity, options.subsetField)}, so ${reserved} item(s) of the template reserved to ${reservedValues(items, types).join(', ')} wait for one.`);
+      notes.push(say('work.template.untyped', { line: lineLabel(ctx, line), field: fieldLabel(ctx, line.level.entity, options.subsetField), count: reserved, values, level: line.level.label }));
     }
   }
   return report;
@@ -235,7 +246,24 @@ function applyPlan(
 
 export interface ApplyInput { projectId: string; templateId?: string }
 
-/** R-SCH-70, R-SCH-132..134: applies the template a project follows (or the one given): one gesture, one history entry. */
+/** R-SCH-72: the report of an application, in the words of the pack and the language of the interface. */
+export const applicationText = (services: SpokenServices, report: ApplicationReport): string => reportText(report, sayOf(services, TEMPLATE_APPLY_TEXTS));
+
+/** F-SCH-38 (Ref_Phases.TemplateChoices, ChooseProject): the templates and the living projects a user applies one to the other, each by its name. */
+export interface ApplyChoices { templates: { id: string; name: string }[]; projects: { id: string; label: string; followed: string }[] }
+export function applyChoices(services: WorkServices): ApplyChoices {
+  const ctx = contextOf(services);
+  const options = ctx?.options.templates;
+  const root = ctx?.levels[0];
+  if (!ctx || !options || !root) return { templates: [], projects: [] };
+  return {
+    templates: ctx.reader.table(options.entity).all().map((rec) => ({ id: rec.id, name: clean(rec[options.nameField]) || rec.id })),
+    projects: ctx.reader.table(root.entity).all().filter((rec) => !isDeleted(rec) && !ctx.reader.isHidden(root.entity, rec.id))
+      .map((rec) => ({ id: rec.id, label: lineLabel(ctx, { level: root, id: rec.id }), followed: clean(rec[options.projectField]) })),
+  };
+}
+
+/** F-SCH-38, R-SCH-70, R-SCH-132..134: applies the template given, that the project follows from then on, or the one it follows: one gesture, one history entry. */
 export function applyTemplate(services: WorkServices, input: ApplyInput): Result<ApplyOutcome> {
   const refuse = (refusal: Refusal): Result<ApplyOutcome> => ({ ok: false, refusal });
   const reading = contextOf(services);
@@ -246,9 +274,11 @@ export function applyTemplate(services: WorkServices, input: ApplyInput): Result
   if (!project || isDeleted(project)) return refuse(workRefusal('WORK_LINE_MISSING', { level: root.label, line: input.projectId }));
   const templateId = clean(input.templateId ?? project[options.projectField]);
   const template = templateId === '' ? undefined : reading.reader.table(options.entity).get(templateId);
-  if (templateId === '') return refuse(workRefusal('WORK_TEMPLATE_CHOICE'));
-  if (!template) return refuse(workRefusal('WORK_TEMPLATE_UNKNOWN', { template: templateId }));
-  return services.store.tryTx({ label: `Apply ${clean(template[options.nameField])}`, command: 'work.applyTemplate' }, (w) => {
+  if (templateId === '') return refuse(workRefusal('WORK_TEMPLATE_NONE', { line: lineLabel(reading, { level: root, id: project.id }) }));
+  if (!template) return refuse(workRefusal('WORK_TEMPLATE_GONE', { template: templateId }));
+  return services.store.tryTx({ label: sayOf(services, TEMPLATE_APPLY_TEXTS)('work.template.gesture', { template: clean(template[options.nameField]) }), command: 'work.applyTemplate' }, (w) => {
+    // Sch_PhaseApply.ApplyTemplate: the project follows the template it receives.
+    if (clean(project[options.projectField]).toLowerCase() !== template.id.toLowerCase()) w.update(root.entity, project.id, { [options.projectField]: template.id });
     const ctx = contextOf(services, w)!;
     return { ...applyPlan(services, ctx, w, project, templateId, openLines(ctx, project.id), true), projectId: project.id };
   });

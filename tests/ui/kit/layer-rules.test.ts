@@ -2,6 +2,7 @@
 // three defects of the kit (a question under a dialog, Escape with the focus
 // outside, a note over the last row of a view).
 import { describe, expect, it } from 'vitest';
+import { returnTarget } from '../../../src/ui/kit/focus-return';
 import { createLayerStack, escapeCloses, focusReturns, layerRank, SCRIM_BASE, SCRIM_FRONT, scrimZIndex } from '../../../src/ui/kit/layer-rules';
 import { MAX_NOTES, noteRoom, notesAtBottom, queueNote } from '../../../src/ui/kit/notify-rules';
 
@@ -110,6 +111,8 @@ describe('notes never cover the last row of a view (R-APP-39)', () => {
     expect(notesAtBottom(900, 880)).toBe(true);
     expect(notesAtBottom(900, 879.4)).toBe(true);
     expect(notesAtBottom(900, 48)).toBe(false);
+    // A narrow window: the notes stand above the rail, 64 px from its bottom edge, and still over the page.
+    expect(notesAtBottom(900, 836)).toBe(true);
     // The window made lower: the same notes are measured again from its new height.
     expect(notesAtBottom(600, 580)).toBe(true);
   });
@@ -139,5 +142,16 @@ describe('notes never pile up (R-APP-39)', () => {
     expect(MAX_NOTES).toBe(3);
     expect(shown.map((item) => item.id)).toEqual([3, 4, 5]);
     expect(queueNote(shown, note(6, 'Note 6'), 1).map((item) => item.id)).toEqual([6]);
+  });
+});
+
+describe('F-APP-39 the focus goes back where it was when a drawer, a dialog or the palette closes', () => {
+  it('to the control that opened it, or to the last control of the page when that one is gone (a menu that closed itself)', () => {
+    const page = { isConnected: true, name: 'grid' };
+    const button = { isConnected: true, name: 'button' };
+    expect(returnTarget({ element: button, page })).toBe(button);
+    expect(returnTarget({ element: { ...button, isConnected: false }, page })).toBe(page);
+    expect(returnTarget({ element: null, page })).toBe(page);
+    expect(returnTarget({ element: null, page: null })).toBeNull();
   });
 });

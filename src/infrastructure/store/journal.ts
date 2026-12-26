@@ -112,6 +112,19 @@ export class Journal {
     else this.group = { gesture, entries: [], depth: 0 };
   }
 
+  /** How many transactions the open group holds: what an atomic part of it is taken back from. */
+  get grouped(): number {
+    return this.group?.entries.length ?? 0;
+  }
+
+  /** Takes out of the open group what was written since `from`, as one entry: the caller puts the records back. */
+  takeFrom(from: number): UndoEntry | undefined {
+    const entries = this.group?.entries.splice(from) ?? [];
+    if (entries.length === 0) return undefined;
+    const { changes, meta } = mergedChanges(entries);
+    return { gesture: entries[0]!.gesture, changes, ...(meta.length > 0 ? { meta } : {}) };
+  }
+
   /** Closes the group; returns the one entry that holds everything it wrote, undefined when it wrote nothing. */
   closeGroup(): UndoEntry | undefined {
     const group = this.group;

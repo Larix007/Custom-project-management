@@ -14,6 +14,7 @@ export const CHECKPOINT_OPTION_SCHEMA: FeatureOptions = {
     'derived.defaults.*.required': { type: 'items', unique: true, label: both('Required types', 'Types exigés') },
     'derived.shows.*.states': { type: 'items', unique: true, label: both('States shown', 'États affichés') },
     'derived.shows.*.states.*': { type: 'choice', choices: STATES, label: both('State', 'État') },
+    'derived.labels': { type: 'items', label: both('How the lines are named', 'Comment les lignes sont nommées'), help: both('For each level, the fields written one after the other: a number, then a name.', 'Pour chaque niveau, les champs écrits l’un après l’autre : un numéro, puis un nom.') },
     'approval.blocking': { type: 'bool', label: both('A step waits for its checkpoint', 'Une étape attend son jalon') },
     'approval.decisions.*.needsAll': { type: 'bool', label: both('Needs every required item done', 'Exige tous les éléments requis faits') },
     'approval.decisions.*.needsComment': { type: 'bool', label: both('Needs a comment', 'Exige un commentaire') },

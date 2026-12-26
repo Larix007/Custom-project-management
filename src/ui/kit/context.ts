@@ -25,8 +25,8 @@ export interface KitEnv {
 /** The arrangements the grids keep by themselves (`stateKey`), per user; the values are opaque to whoever stores them. */
 export interface GridStateMemory {
   read(key: string): unknown;
-  /** `previous` is what the arrangement replaced: an arrangement is a gesture that can be undone. */
-  write(key: string, next: unknown, previous: unknown): void;
+  /** `previous` is what the arrangement replaced (`spelled`: the same, every column written out): an arrangement is a gesture that can be undone. */
+  write(key: string, next: unknown, previous: unknown, spelled?: unknown): void;
   /** A grid on screen says how to put an arrangement back (undo, redo); the function returned is called when it leaves. */
   attach?(key: string, show: (state: unknown) => void): () => void;
 }

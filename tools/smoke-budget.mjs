@@ -13,7 +13,7 @@
 // a build: npm run build && node tools/smoke-budget.mjs.
 // SMOKE_SHOT=<file.png> keeps a screenshot of the page when a step fails.
 import { planVersions } from './smoke-budget-plan.mjs';
-import { builtApp, testId } from './smoke-kit.mjs';
+import { builtApp, testId, showEveryType } from './smoke-kit.mjs';
 
 const { url, chromium } = builtApp('smoke:budget');
 
@@ -76,6 +76,7 @@ try {
   await page.fill('#form-part-description', 'Bracket');
   await page.click(testId('form-submit'));
   await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);
+  await showEveryType(page);
   await page.evaluate((hash) => { location.hash = hash; }, projectHash);
   await page.waitForSelector(MATRIX);
   await page.click(testId('matrix-add-line'));

@@ -4,8 +4,8 @@
 // window of a new item started at the current month. Plugged into the
 // conversion of the work items at installation (`levelPastHookOf`).
 import {
-  baselineSentence, boundWindow, commentsWithLine, cutCost, fateText, hasPast, isKept, keptNote, laterEnd, leadFromMonth, pastEnd, pastText, reopenedLine, takenText, targetNote,
-  targetRefusal, textLeadBlocks, textLeadRefusal, thisMonth, type PastWords,
+  baselineSentence, boundWindow, commentsWithLine, cutCost, hasPast, isKept, keptNote, laterEnd, leadFromMonth, pastEnd, pastText, reopenedLine, takenText, targetNote,
+  targetRefusal, textLeadBlocks, textLeadRefusal, thisMonth, totalsText, type PastWords,
 } from '../../domain/budget/level-past';
 import type { Rec } from '../../domain/model/records';
 import { parseDate, type IsoDate } from '../../domain/util/dates';
@@ -13,13 +13,14 @@ import { isBlank, textOf } from '../../domain/util/text';
 import type { Cents } from '../../domain/util/money';
 import { defaultLeadOf, itemLabel, statusContext, type WorkContext } from '../../domain/work/model';
 import { isCancelled, isClosed } from '../../domain/work/status';
-import type { LevelPastHook } from '../work/level-past';
+import type { LevelPastHook, LevelTotals } from '../work/level-past';
+import { levelSayOf } from '../work/level-say';
 import { todayOf } from '../work/context';
 import { budgetContext, type BudgetContext, type BudgetServices } from './context';
 import { kindOfItem } from './forecast';
 import { isDerivedRec, natureOf } from './ledger';
 
-type Services = Omit<BudgetServices, 'i18n'>;
+type Services = BudgetServices;
 const cents = (value: unknown): Cents | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 /** The hook of the conversion for this workspace; undefined when its budget computes no forecast. */
@@ -31,7 +32,9 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
   const work = budgetContext(services)?.work;
   const itemDef = work ? services.store.entityDef(work.options.item.entity) : undefined;
   const typesDef = work?.options.types ? services.store.entityDef(work.options.types.entity) : undefined;
+  const say = levelSayOf(services);
   const words: PastWords = {
+    say,
     head: forecast.levelPast?.noteHead, completed: forecast.levelPast?.completed, cancelled: forecast.levelPast?.cancelled,
     item: itemDef?.label.toLowerCase(), items: itemDef?.labelPlural?.toLowerCase(), types: typesDef?.labelPlural,
   };
@@ -49,6 +52,7 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
   const hook: LevelPastHook = {
     costField: forecast.fields.cost,
     isKept: (work, item) => isKept(statusContext(work), item[work.options.item.fields.status], work.options.item.fields.comments ? item[work.options.item.fields.comments] : '', words),
+    isManual: (work, item) => kindOfItem(budget(work), item) === 'manual',
     ownPast: (work, item) => cut(work, item).past,
     pastOf(work, item) {
       const ctx = budget(work);
@@ -72,10 +76,10 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
       const journalField = itemDimension && corrections ? corrections.fields.dimensions[itemDimension.key] : undefined;
       const corrected = !!(corrections && journalField && ctx.reader.entityDef(corrections.entity)
         && ctx.reader.table(corrections.entity).all().some((rec) => textOf(rec[journalField]) !== '' && textOf(rec[journalField]) === journalLabel(ctx, item)));
-      return { past, converted, actual, baseline, kept: hasPast(lines, corrected, past) };
+      return { past, converted, actual, baseline, recorded: lines > 0, kept: hasPast(lines, corrected, past) };
     },
     sourceRefusal(work, item, place, past, splitting) {
-      if (splitting && kindOfItem(budget(work), item) === 'manual') return 'its item has a manual spread. Choose another spread mode for it first';
+      if (splitting && hook.isManual(work, item)) return say('work.level.no.manual');
       if (!past.kept || past.converted === 0) return '';
       const fields = work.options.item.fields;
       return textLeadBlocks(item[fields.end], leadOf(work, item), defaultLeadOf(work, item), month(work)) ? textLeadRefusal(place, leadOf(work, item), month(work), words) : '';
@@ -140,12 +144,20 @@ export function levelPastHookOf(services: Services): LevelPastHook | undefined {
       return comments ? { [comments]: commentsWithLine(target[comments], reopenedLine(statusText, words), true, work.options.maxComments) } : {};
     },
     targetNote: (sources, count, sums) => targetNote(month(budgetWork(services)), sources, count, sums, words),
-    fate: fateText,
-    summary(sums, merging, places) {
-      const current = month(budgetWork(services));
-      const stays = pastText(sums.kept, merging, { actual: sums.actual, baseline: sums.baseline, past: sums.past }, places, words);
-      return [takenText(sums.converted, current), stays, baselineSentence(words)].filter((part) => part !== '').join('; ');
+    taken: (converted) => takenText(converted, month(budgetWork(services)), words),
+    stays: (sums, merging, places) => pastText(sums.kept, merging, { actual: sums.actual, baseline: sums.baseline, past: sums.past }, places, words),
+    untouched: () => baselineSentence(words),
+    totals(work, items) {
+      const totals: LevelTotals = { forecast: 0, actual: 0, baseline: 0 };
+      for (const item of items) {
+        const own = hook.pastOf(work, item);
+        totals.forecast += own.past + own.converted;
+        totals.actual += own.actual;
+        totals.baseline += own.baseline;
+      }
+      return totals;
     },
+    totalsText: (totals) => totalsText(totals, words),
   };
   return hook;
 }

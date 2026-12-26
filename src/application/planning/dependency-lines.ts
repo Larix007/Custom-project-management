@@ -4,13 +4,15 @@
 // with its items - type, code, status, due date, float, critical - and why
 // its dates are not calculated when the calculation refuses it. Read only.
 import { isDeleted } from '../../domain/data/deleted';
-import { nodesOf, readLine, type LineGroup, type PlanBook, type ProjectGroup } from '../../domain/planning/reading';
+import { nodesOf, readDate, readLine, type PlanBook } from '../../domain/planning/reading';
 import { floatText } from '../../domain/work/deps/links';
-import { lineKey, lineLabel, lineOf, lineOwnLabel, linesUnder, rootIdOf, statusContext, typeName, typeOfItem, type LineRef } from '../../domain/work/model';
+import { lineKey, lineLabel, lineOf, lineOwnLabel, rootIdOf, statusContext, typeName, typeOfItem, type LineRef } from '../../domain/work/model';
 import { isClosed } from '../../domain/work/status';
 import type { Rec } from '../../domain/model/records';
+import { fromSerial } from '../../domain/util/dates';
 import { textOf } from '../../domain/util/text';
 import { bookOf, sayer, type PlanningServices } from './context';
+import { dependencyNet, groupOf, refsOf, type DependencyNet } from './dependency-network';
 import { criticalItems, itemFloats } from './floats';
 
 export interface DependencyLineRow {
@@ -28,6 +30,8 @@ export interface DependencyLineRow {
   level: string;
   count: number;
 }
+
+const isoOf = (serial: number): string => fromSerial(serial) ?? '';
 
 export interface DependencyActivity { id: string; label: string; code: string; status: string; due: string; float: string; critical: boolean }
 
@@ -47,22 +51,6 @@ function rowOf(book: PlanBook, projectId: string, ref: LineRef, count: number): 
     root: ref.level.key === root.key, level: ref.level.label, count,
   };
 }
-
-/** The lines of one project: its own, then the living lines under it, level after level. */
-function refsOf(book: PlanBook, projectId: string): LineRef[] {
-  const ctx = book.ctx;
-  const refs: LineRef[] = [{ level: ctx.levels[0]!, id: projectId }];
-  const under = (parent: LineRef): void => {
-    for (const level of ctx.levels.filter((candidate) => candidate.parent === parent.level.key)) {
-      for (const rec of linesUnder(ctx, level, parent.id)) { refs.push({ level, id: rec.id }); under({ level, id: rec.id }); }
-    }
-  };
-  under(refs[0]!);
-  return refs;
-}
-
-const groupOf = (project: ProjectGroup | undefined, ref: LineRef): LineGroup | undefined =>
-  project?.lines.find((candidate) => candidate.ref.level.key === ref.level.key && candidate.ref.id === ref.id);
 
 /** F-SCH-34 "Choose a line": the lines of every living project, its own first, each with the number of its items (a line without item is listed too). */
 export function dependencyLines(services: PlanningServices): DependencyLineRow[] {
@@ -118,12 +106,17 @@ export function dependencyLine(services: PlanningServices, projectId: string, ke
     const type = typeOfItem(ctx, rec);
     return type && ctx.options.types && ctx.reader.entityDef(ctx.options.types.entity)?.idSpec?.kind === 'code' ? type.id : '';
   };
-  const activities = (group?.items ?? []).filter((rec) => !ctx.reader.isHidden(ctx.options.item.entity, rec.id)).map((rec): DependencyActivity => {
-    const open = !isClosed(status, fields.status ? rec[fields.status] : '');
+  const net = dependencyNet(book, projectId, ref);
+  // The items of the line in the order of the catalogue, those of an unknown type last (Sch_DependencyRows.IndexLine).
+  const nodeOf = (rec: Rec): number => { const node = net ? net.nodeOf(rec) : -1; return node < 0 ? Number.MAX_SAFE_INTEGER : node; };
+  const items = (group?.items ?? []).filter((rec) => !ctx.reader.isHidden(ctx.options.item.entity, rec.id));
+  if (net) items.sort((a, b) => nodeOf(a) - nodeOf(b));
+  const activities = items.map((rec): DependencyActivity => {
+    const closed = isClosed(status, fields.status ? rec[fields.status] : '');
     return {
       id: rec.id, label: typeName(ctx, typeOfItem(ctx, rec)) || (fields.title ? textOf(rec[fields.title]) : '') || rec.id, code: codeOf(rec),
-      status: fields.status ? ctx.lists.label(ctx.options.statusList, textOf(rec[fields.status])) : '', due: textOf(rec[fields.end]),
-      float: open ? floatText(floats.has(rec.id), floats.get(rec.id) ?? 0) : '', critical: open && critical.has(rec.id),
+      status: fields.status ? ctx.lists.label(ctx.options.statusList, textOf(rec[fields.status])) : '', due: isoOf(readDate(book, rec, closed)),
+      float: closed ? '' : floatText(floats.has(rec.id), floats.get(rec.id) ?? 0), critical: !closed && critical.has(rec.id),
     };
   });
   // What the calculation refuses: the nodes of the project, this line, and the line of the project above it.
@@ -131,5 +124,11 @@ export function dependencyLine(services: PlanningServices, projectId: string, ke
   const ownProblem = project && group ? set?.problem ?? readLine(book, project, group).line.problem : null;
   const first = project?.lines[0];
   const upper = !project || !group || group.depth === 0 || !first ? null : readLine(book, project, first).line.problem;
-  return { ...rowOf(book, projectId, ref, activities.length), activities, problem: say(ownProblem), projectProblem: say(upper) };
+  // R-SCH-125: said in the words of the window, "two open activities of the type X", "its links make a loop: A -> B".
+  const reason = (line: DependencyNet['lines'][number] | undefined, message: string): string => {
+    const problem = line?.problem;
+    if (!problem || message === '') return message;
+    return problem.kind === 'loop' ? services.i18n.t('planning.deps.reason.loop', { path: problem.path }) : services.i18n.t('planning.deps.reason.duplicate', { type: problem.type });
+  };
+  return { ...rowOf(book, projectId, ref, activities.length), activities, problem: reason(net?.lines[net.current], say(ownProblem)), projectProblem: reason(net?.lines[0], say(upper)) };
 }

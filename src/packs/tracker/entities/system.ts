@@ -124,12 +124,12 @@ export const scheduleBaselineLine: EntityDef = {
   ],
 };
 
-// Mirror of the kernel list values: the two lists a team edits (PROJECT_TYPE, SUBSTANTIATION_TYPE).
+// Mirror of the kernel list values: the two lists a team edits (PROJECT_TYPE, SUBSTANTIATION_TYPE), first of the reading contract (R-DAT-89).
 export const valueList: EntityDef = {
   key: 'valueList',
   label: 'List Value',
   labelPlural: 'Value Lists',
-  ...table('tb_value_lists', '_ValueLists', 'none', undefined, { mirrors: '_listValue' }),
+  ...table('tb_value_lists', '_ValueLists', 'none', undefined, { mirrors: '_listValue', contract: { lists: ['PROJECT_TYPE', 'SUBSTANTIATION_TYPE'] } }),
   uniques: [{ name: 'value of the list', fields: ['list', 'value'], scope: 'all' }],
   removal: 'hard',
   undo: true,
@@ -143,12 +143,13 @@ export const valueList: EntityDef = {
   ],
 };
 
-// Mirror of the kernel settings (keys Tracker_*, values as invariant text). Journaled: a setting changed is undone like any gesture.
+// Mirror of the kernel settings (keys Tracker_*, values as invariant text). R-DAT-93: a reader gets the currency of the rates only
+// (Tracker_DocumentRoot has no meaning here: the files are in the library of the workspace). Journaled: a setting changed is undone like any gesture.
 export const settingEntry: EntityDef = {
   key: 'settingEntry',
   label: 'Setting',
   labelPlural: 'Settings',
-  ...table('tb_settings', '_Settings', 'code', 'Key', { mirrors: '_setting' }),
+  ...table('tb_settings', '_Settings', 'code', 'Key', { mirrors: '_setting', contract: { keys: ['Tracker_DefaultCurrency'] } }),
   idSpec: { kind: 'code' },
   removal: 'hard',
   undo: true,

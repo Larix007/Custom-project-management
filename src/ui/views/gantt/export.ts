@@ -75,31 +75,22 @@ export function chartSvg(app: App, input: ChartExport): ExportedSvg {
   });
 }
 
-/** Exports the chart: a vector file, an image, or the printer (which also saves as PDF) with the page laid out by the print stylesheet. */
-export async function exportChart(app: App, input: ChartExport, format: 'svg' | 'png' | 'print'): Promise<void> {
-  const chart = chartSvg(app, input);
-  const name = input.name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'gantt';
-  if (format === 'svg') { saveSvg(app.env.files, name, chart); app.notifier.note(app.t('records.exported', { file: `${name}.svg` })); return; }
-  if (format === 'png') {
-    const done = await savePng(app.env.files, name, chart);
-    app.notifier.note(done ? app.t('records.exported', { file: `${name}.png` }) : app.t('gantt.export.failed'), done ? undefined : { level: 'warning' });
-    return;
-  }
-  // Print: the drawing alone on the page, as wide as the sheet; removed once printed.
+/** The page handed to the printer: the drawing alone, as wide as the sheet. */
+export function chartSheet(app: App, input: ChartExport): HTMLElement {
   const sheet = document.createElement('div');
   sheet.className = 'gantt__print';
   sheet.setAttribute('data-testid', 'gantt-print');
-  sheet.innerHTML = chart.svg.replace(/^<svg /, '<svg preserveAspectRatio="xMinYMin meet" ');
-  document.querySelectorAll('.gantt__print').forEach((old) => old.remove());
-  document.body.append(sheet);
-  document.documentElement.classList.add('gantt-printing');
-  const done = (): void => {
-    document.documentElement.classList.remove('gantt-printing');
-    sheet.remove();
-    window.removeEventListener('afterprint', done);
-  };
-  window.addEventListener('afterprint', done);
-  window.print();
+  sheet.innerHTML = chartSvg(app, input).svg.replace(/^<svg /, '<svg preserveAspectRatio="xMinYMin meet" ');
+  return sheet;
+}
+
+/** Exports the chart: a vector file or an image. The printer (which also saves as PDF) takes `chartSheet`. */
+export async function exportChart(app: App, input: ChartExport, format: 'svg' | 'png'): Promise<void> {
+  const chart = chartSvg(app, input);
+  const name = input.name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'gantt';
+  if (format === 'svg') { saveSvg(app.env.files, name, chart); app.notifier.note(app.t('records.exported', { file: `${name}.svg` })); return; }
+  const done = await savePng(app.env.files, name, chart);
+  app.notifier.note(done ? app.t('records.exported', { file: `${name}.png` }) : app.t('gantt.export.failed'), done ? undefined : { level: 'warning' });
 }
 
 /** What the pointer reads on a bar or on a milestone: the row in words. */

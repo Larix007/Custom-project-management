@@ -25,7 +25,7 @@ const WORDS: Record<string, ReadonlySet<string>> = {
   views: new Set(['label', 'family']),
   features: new Set([
     'label', 'labelPlural', 'help', 'title', 'text', 'hint', 'empty', 'summary', 'caption', 'closeCaption', 'startQuestion', 'remainingHeading',
-    'requiredValue', 'dynamicLabel', 'note', 'message', 'subItemLabel', 'description',
+    'requiredValue', 'dynamicLabel', 'note', 'message', 'subItemLabel', 'description', 'header', 'name', 'noun', 'nounPlural',
   ]),
 };
 /** Parts of the features that are data of the pack (sample records, headers of files read and pasted), not labels. */

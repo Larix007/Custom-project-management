@@ -78,8 +78,8 @@ export const quote: EntityDef = {
     money('nre', 'NRE'),
     refBy('currency', 'Currency', 'currency', { by: 'id' }, CURRENCY),
     memo('comments', 'Comments'),
-    // Relative to the document root, folder <project>\QUOTE.
-    text('documentPath', 'Document Path'),
+    // Relative to the document root, folder <project>\QUOTE. R-GAP-08: written by Document... only, never typed.
+    text('documentPath', 'Document Path', { readOnly: true }),
     sys('createdOn', 'Created On'),
     sys('updatedOn', 'Updated On'),
   ],
@@ -154,8 +154,8 @@ export const externalRef: EntityDef = {
     ref('transition', 'Transition ID', 'transition'),
     sys('createdOn', 'Created On'),
     sys('updatedOn', 'Updated On'),
-    // Relative <project number>\<type code>\<file>, under the document root.
-    text('documentPath', 'Document Path'),
+    // Relative <project number>\<type code>\<file>, under the document root. R-IMP-56, R-GAP-08: written by Document... only, never typed.
+    text('documentPath', 'Document Path', { readOnly: true }),
   ],
 };
 

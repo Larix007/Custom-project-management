@@ -15,7 +15,7 @@ import { clean, isBlank, textOf } from '../../domain/util/text';
 import { lineLabel, rootIdOf } from '../../domain/work/model';
 import { refusalText } from '../i18n/i18n';
 import type { Writer } from '../ports/store';
-import { budgetContext, periodContext, type BudgetContext, type BudgetServices } from './context';
+import { budgetContext, monthNames, periodContext, type BudgetContext, type BudgetServices } from './context';
 import { correctionProblem, writeCorrection } from './corrections';
 import { dimensionEntity, dimsOfRec, entryOfRec, isHiddenDims, natureOf, projectEntries, type StoredEntry } from './ledger';
 import { coveredLine, ordersCovering, type Coverage } from './orders';
@@ -214,8 +214,10 @@ export function applyPlan(services: BudgetServices, steps: readonly EntryStep[],
         const conflict = conflictProblem(live.options, resolved.entry, entries);
         if (conflict) {
           const said = worded(services, conflict.refusal);
-          const note = conflict.with.hidden ? `\n\n${services.i18n.has('refusal.BUD_HIDDEN_NOTE') ? services.i18n.t('refusal.BUD_HIDDEN_NOTE') : BUDGET_MESSAGES.BUD_HIDDEN_NOTE}` : '';
-          return refuse({ ...said, message: said.message + note, params: { ...said.params, hidden: conflict.with.hidden === true } }, step.month, true);
+          if (!conflict.with.hidden) return refuse({ ...said, params: { ...said.params, hidden: false } }, step.month, true);
+          // The sentence added is named with the refusal: whoever words it again says it too.
+          const params = { ...said.params, hidden: true, noteKey: 'refusal.BUD_HIDDEN_NOTE', note: BUDGET_MESSAGES.BUD_HIDDEN_NOTE };
+          return refuse(worded(services, { ...said, message: `${said.message}\n\n${params.note}`, params }), step.month, true);
         }
       }
       if (user && isAmountChange(stored, resolved.amount)) {
@@ -230,7 +232,7 @@ export function applyPlan(services: BudgetServices, steps: readonly EntryStep[],
         if (resolved.entry.month && needsReason(resolved.oneMonth, resolved.entry.month, stored, resolved.amount, period)) {
           pending.months.push(resolved.entry.month);
           pending.changes.push({ old: stored, next: resolved.amount });
-          const problem = correctionProblem(live, answers.reason ?? 'pending', [resolved.entry.month]);
+          const problem = correctionProblem(live, answers.reason ?? 'pending', [resolved.entry.month], monthNames(services));
           if (problem) return refuse(problem, step.month);
           if (answers.reason !== undefined && clean(answers.reason) !== '') {
             writeCorrection(services, live, w, { project: step.project, entry: resolved.entry, month: resolved.entry.month, old: stored, next: resolved.amount, reason: answers.reason });

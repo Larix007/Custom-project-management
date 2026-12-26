@@ -13,7 +13,7 @@ import { deleteLine, lineEntries, type EntryAnswers } from '../../../application
 import { cellExtension, entryOpenedInExtension, openedInExtension, typedInExtensions } from '../../../application/budget/extensions';
 import { cellList, cellOpening, rowRecord, type CellList } from '../../../application/budget/pivot-cell';
 import { entryDetails, entryList } from '../../../application/budget/pivot-entries';
-import { editReport, gestureLabel, planCellEdits, reasonPrompt, writeCellEdits, type EditAnswers, type EditPlan, type EditResult } from '../../../application/budget/pivot-edit';
+import { editReport, gestureLabel, planCellEdits, reasonPrompt, writeCellEdits, type CellSkip, type EditAnswers, type EditPlan, type EditResult } from '../../../application/budget/pivot-edit';
 import { buildPivot, cellName, lockText, pivotDefaults, type PivotModel, type PivotRow } from '../../../application/budget/pivot-model';
 import { filterLines, pivotNotice } from '../../../application/budget/pivot-summary';
 import { csvOptionsFor } from '../../../application/tables/csv';
@@ -23,7 +23,7 @@ import { shiftPeriod, toggled, writePivotState, type PivotOptions, type PivotSta
 import { cutSummary } from '../../../domain/budget/pivot-text';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
-import { DataGrid, ROW_HEIGHTS, type EditAnswer, type EditBatch, type GridApi, type GridViewState } from '../../kit/grid';
+import { DataGrid, ROW_HEIGHTS, type CellRefusal, type EditAnswer, type EditBatch, type GridApi, type GridViewState } from '../../kit/grid';
 import { Segmented } from '../../kit/Segmented';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { GRID_MENU_IDS } from '../../shell/grid-commands';
@@ -115,7 +115,12 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
     const handed = typedInExtensions(services, model, typed);
     const theirs = handed.refusals.map((refusal) => ({ rowId: refusal.rowId, columnId: built.ids[refusal.column + 1] ?? '', reason: refusal.reason }));
     const inputs = handed.rest;
-    if (inputs.length === 0) return { refusals: theirs };
+    const refusalOf = (cell: { rowId: string; column: number; reason: string }): CellRefusal => ({ rowId: cell.rowId, columnId: built.ids[cell.column + 1] ?? '', reason: cell.reason });
+    const left: CellSkip[] = handed.left.map((cell) => ({ rowId: cell.rowId, column: cell.column, code: 'total', reason: cell.reason }));
+    /** What was written and what was left out, in the words of the report of the pivot (R-BUD-77). */
+    const told = (written: number, skipped: readonly CellSkip[]): EditAnswer => (skipped.length === 0 ? { refusals: theirs }
+      : { refusals: [...theirs, ...skipped.map(refusalOf)], ...(theirs.length === 0 ? { report: editReport(services, { written, skipped: [...skipped] }) } : {}) });
+    if (inputs.length === 0) return handed.answered ? { refusals: theirs, asked: true } : told(0, left);
     const all = (reason: string): EditAnswer => ({ refusals: [...theirs, ...inputs.map((cell) => ({ rowId: cell.rowId, columnId: built.ids[cell.column + 1] ?? '', reason }))] });
     // A gesture another feature refuses writes nothing at all (Tracker: a subtotal is typed alone, the baseline is pasted on its rows alone).
     if (theirs.length > 0) return all(theirs[0]!.reason);
@@ -130,17 +135,18 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
         if (offer.kind === 'item') openRecord(row ? rowRecord(model, row, 'item') : null);
         else if (row) showList(row, offer.column);
       });
-      return { refusals: theirs };
+      return { refusals: theirs, asked: true };
     }
     const { plan } = planned;
+    plan.skipped.unshift(...left);
     if (plan.confirm || plan.orders.length > 0 || plan.closed.length > 0) {
       void runAsked(plan);
-      return { refusals: theirs };
+      return { refusals: theirs, asked: true };
     }
     const result = writeCellEdits(services, plan, {}, gestureLabel(services, label, plan.typed.length + plan.computed.length));
     if (result.refused) return all(result.refused);
     if (result.written > 1) notifier.note(t('budget.pivot.written', { count: result.written }), { action: undo });
-    return { refusals: [...theirs, ...result.skipped.map((skip) => ({ rowId: skip.rowId, columnId: built.ids[skip.column + 1] ?? '', reason: skip.reason }))] };
+    return told(result.written, result.skipped);
   };
 
   /** F-BUD-16: Delete Line: every entry of the line, in one gesture, asked first. */

@@ -5,6 +5,8 @@ import { SAVED_VIEW_ENTITY } from '../../../src/domain/model/kernel';
 import { DELIVERED_VIEW } from '../../../src/domain/personal/saved-views';
 import { MemoryAdapter } from '../../../src/infrastructure/storage/adapters';
 import { demoPack, open } from '../../support/config';
+import { refusalText } from '../../../src/application/i18n/i18n';
+import { trackerFixture } from '../work/support';
 import { memoryOfTest } from '../../support/workspace';
 
 const TARGET = 'grid:project';
@@ -40,6 +42,16 @@ describe('saved views: use cases (F-SMX-14..17)', () => {
     // The same name on another screen is another view.
     expect(views.saveAs('grid:activityType', 'Plan', {}).ok).toBe(true);
     expect(views.list(TARGET)).toHaveLength(1);
+  });
+
+  it('R-SMX-77, C-SMX-19 refuses in the Tracker the character its views cannot hold, for a new name and a rename alike', async () => {
+    const { ws } = await trackerFixture();
+    const signs = (ws.config.pack().features.views as { refusedSigns: string[] }).refusedSigns;
+    const views = createSavedViews({ store: ws.store, settings: ws.settings, userKey: () => 'alex', memory: memoryOfTest(), refusedSigns: () => signs });
+    const refused = views.saveAs(TARGET, 'a|b', {});
+    expect(refused.ok ? '' : refusalText(ws.i18n, refused.refusal)).toBe("A view name cannot hold the character '|'.");
+    const view = views.saveAs(TARGET, 'ab', {});
+    expect(view.ok && views.rename(view.value.id, 'a|b')).toMatchObject({ ok: false, refusal: { code: 'VIEW_NAME_SIGN' } });
   });
 
   it('replaces what a view holds, never the delivered view — F-SMX-15, R-SMX-76, R-SMX-82', async () => {

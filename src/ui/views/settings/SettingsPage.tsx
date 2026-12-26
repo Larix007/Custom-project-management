@@ -8,6 +8,7 @@ import { Toggle } from '../../kit/Segmented';
 import { isPlainSetting, SettingsForm } from '../../kit/SettingsForm';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { routeHash, type Route } from '../../shell/routing';
+import { settingEditors } from '../../shell/setting-editors';
 import { RecordList } from '../records/RecordList';
 import { RestoreDeleted } from '../records/RestoreDeleted';
 
@@ -53,7 +54,7 @@ function SettingsIndex(): JSX.Element {
         <section class="card" aria-label={t('settings.workspace')}>
           <h2 class="card__title">{t('settings.workspace')}</h2>
           <SettingsForm
-            defs={settings} value={(key) => ws.settings.get(key)} isStored={(key) => ws.settings.isStored(key)} lists={ws.lists}
+            defs={settings} value={(key) => ws.settings.get(key)} isStored={(key) => ws.settings.isStored(key)} lists={ws.lists} {...settingEditors(app)}
             onSet={(key, value) => {
               const written = ws.settings.set(key, value);
               if (!written.ok) return app.say(written.refusal);

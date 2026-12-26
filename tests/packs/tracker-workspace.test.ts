@@ -175,8 +175,8 @@ describe('soft deletion and Restore Deleted on a Tracker workspace', () => {
     // A deleted record holds its place: it is restored, never created again (Dat_Deleted, "restore it with Setup > Restore Deleted...").
     deleteRecords(fx.ws.store, 'activity', [a.id], { label: 'Delete Activity' });
     const twin = fx.ws.store.tryTx({ label: 'New Activity' }, (w) => w.insert('activity', { project: fx.project.id, transition: fx.x1.id, type: fx.partTypes[0]!.id }));
-    expect(twin.ok ? '' : twin.refusal.message).toContain('A deleted activity holds this place');
-    expect(twin.ok ? '' : twin.refusal.message).toContain('Restore it instead of creating it again.');
+    // The store hands the refusal over in the words of the Tracker (Dom_Deleted, Tst_Deleted l. 77).
+    expect(twin.ok ? '' : twin.refusal.message).toMatch(/^The activity P-100 \/ 0332417130 - CR \/ CRAM Created was deleted on \d{4}-\d\d-\d\d by .+: restore it with Setup > Restore Deleted\.\.\.$/);
     // A record whose parent is deleted is not offered: the parent first.
     deleteRecords(fx.ws.store, 'transition', [fx.x1.id], { label: 'Delete PN Level' });
     expect(fx.ws.store.restoreCandidates().map((candidate) => candidate.entity)).toEqual(['transition']);

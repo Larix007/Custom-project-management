@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { reopenQuestion } from '../../../../src/application/budget/orders';
 import { createPlugins, writeQuestionsFor } from '../../../../src/application/plugins/plugins';
 import { cellPatches } from '../../../../src/application/records/cell-edits';
+import { levelQuestionOf } from '../../../../src/application/work/level-question';
 import type { Rec } from '../../../../src/domain/model/records';
-import { cellAsks, writeAskedCells, writeAsks, type AskingHost } from '../../../../src/ui/views/records/asked-writes';
+import { cellAsks, takenCells, writeAskedCells, writeAsks, writeTakeover, type AskingHost } from '../../../../src/ui/views/records/asked-writes';
 import { budgetFixture, type BudgetFixture } from '../../../application/budget/support';
 
 const QUESTION = (was: string): string => `This order was ${was} and goes back to OPEN: it counts again in the committed amount of its project.\n\nContinue?`;
@@ -97,5 +98,24 @@ describe('a question before a write, the same for the form, the grid and a paste
     const { app } = host(f, []);
     expect(cellAsks(app, 'purchaseOrder', [{ id: open!.id, field: 'status', value: 'CLOSED' }, { id: open!.id, field: 'amount', value: 5 }])).toEqual([]);
     expect(cellAsks(app, 'project', [{ id: f.project.id, field: 'name', value: 'Beta' }])).toEqual([]);
+  });
+});
+
+describe('a write a feature saves itself (R-CFG-23)', () => {
+  it('R-CFG-23 the level of a type typed or pasted in the list leaves the gesture and opens the question of its form; the other cells are written as usual', async () => {
+    const f = await budgetFixture();
+    const type = f.partTypes[0]!;
+    const other = f.partTypes[1]!;
+    f.activity({ type: type.id, transition: f.x1.id });
+    const { app } = host(f, []);
+    app.plugins.writeTakeovers.register('work.level', (_app, entity, write, whole) =>
+      (levelQuestionOf(f.services, entity, write, whole) ? async () => false : undefined));
+    const cells = [{ id: type.id, field: 'level', value: 'PROJECT' }, { id: other.id, field: 'name', value: 'Renamed' }];
+    const { saves, rest } = takenCells(app, 'activityType', cells);
+    expect([saves.length, rest]).toEqual([1, [cells[1]]]);
+    // A type without activity on its old level is written as any cell; and a form saved with a name alone asks nothing.
+    expect(takenCells(app, 'activityType', [{ id: other.id, field: 'level', value: 'PROJECT' }]).saves).toHaveLength(0);
+    expect(writeTakeover(app, 'activityType', { id: type.id, before: f.get('activityType', type.id), values: { name: 'X' } }, true)).toBeUndefined();
+    expect(writeTakeover(app, 'activityType', { id: type.id, before: f.get('activityType', type.id), values: { level: 'PROJECT' } }, true)).toBeDefined();
   });
 });

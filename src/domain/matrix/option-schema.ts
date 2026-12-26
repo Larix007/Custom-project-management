@@ -24,6 +24,7 @@ export const MATRIX_OPTION_SCHEMA: FeatureOptions = {
     'looks.*.italic': { type: 'bool', label: both('Italic', 'Italique') },
     'looks.*.bold': { type: 'bool', label: both('Bold', 'Gras') },
     massMaxText: { type: 'number', integer: true, min: 100, max: 32767, label: both('Longest text written in a batch', 'Texte le plus long écrit en lot') },
+    typeColumns: { type: 'choice', choices: choices(['met', 'Only the types used', 'Seulement les types utilisés'], ['all', 'Every active type', 'Tous les types actifs']), label: both('Columns of the matrix', 'Colonnes de la matrice'), help: both('A column for each type that at least one item has, or for every active type of the catalogue.', 'Une colonne pour chaque type qu’au moins un élément a, ou pour chaque type actif du catalogue.') },
     subItemsFirst: { type: 'bool', label: both('Sub-items before their item', 'Sous-éléments avant leur élément') },
   },
 };

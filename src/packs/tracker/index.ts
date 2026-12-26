@@ -25,6 +25,8 @@ import { planningLabels } from './features/planning-messages';
 import { shellFeature } from './features/shell';
 import { HELP_FEATURE as helpFeature } from './help';
 import { trackerDemo } from './features/shell-demo';
+import { levelLabels, TRACKER_FRENCH_LEVEL } from './features/level-messages';
+import { templateApplyLabels, TRACKER_FRENCH_TEMPLATE } from './features/template-messages';
 import { shellLabels } from './features/shell-messages';
 import { workFeature } from './features/work';
 import { adjustLabels } from './features/budget-adjust';
@@ -35,6 +37,7 @@ import { labels } from './labels';
 import { TRACKER_FRENCH_1 } from './french-1';
 import { TRACKER_FRENCH_2 } from './french-2';
 import { TRACKER_FRENCH_3, TRACKER_FRENCH_KEYS } from './french-3';
+import { TRACKER_FRENCH_MATRIX } from './french-matrix';
 import { lists } from './lists';
 import { seeds, typeRenames } from './seeds';
 import { settings } from './settings';
@@ -57,7 +60,7 @@ const deliveredNames: PackUpdate = {
   ops: [
     ...typeRenames.map((rename) => ({
       op: 'fixDelivered' as const, entity: 'activityType', match: { id: rename.code }, field: 'name',
-      from: [rename.from], to: rename.to,
+      from: [rename.from], to: rename.to, wording: 'update.typeName',
     })),
     {
       op: 'fixDelivered', entity: 'stage', match: { id: 'S06' }, field: 'name',
@@ -106,8 +109,8 @@ export const trackerPack: ConfigPack = {
   version: 1,
   locale: 'en',
   // § 8 bis D: the exact words of the Tracker are the reference (English); a user who reads French gets these labels.
-  translations: { fr: { texts: { ...TRACKER_FRENCH_1, ...TRACKER_FRENCH_2, ...TRACKER_FRENCH_3 }, keys: TRACKER_FRENCH_KEYS } },
-  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels, ...shellLabels, ...guideLabels, ...referentialLabels, ...documentLabels, ...archiveLabels, ...formsLabels },
+  translations: { fr: { texts: { ...TRACKER_FRENCH_1, ...TRACKER_FRENCH_2, ...TRACKER_FRENCH_3, ...TRACKER_FRENCH_MATRIX, ...TRACKER_FRENCH_LEVEL, ...TRACKER_FRENCH_TEMPLATE }, keys: TRACKER_FRENCH_KEYS } },
+  labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels, ...shellLabels, ...guideLabels, ...referentialLabels, ...documentLabels, ...archiveLabels, ...formsLabels, ...levelLabels, ...templateApplyLabels },
   entities,
   levels,
   lists,
@@ -122,6 +125,8 @@ export const trackerPack: ConfigPack = {
     outline: outlineFeature, overview: overviewFeature, dashboard: { project: projectDashboard, home: HOME_DASHBOARD }, budget: budgetFeature, variance: varianceFeature,
     // The ribbon as a command surface, what Verify and Reset read, and the demonstration (Set_Demo).
     shell: shellFeature, demo: trackerDemo, forms: formsFeature,
+    // R-SMX-77, C-SMX-19 (Dom_Views.NameProblem): the character a view name cannot hold.
+    views: { refusedSigns: ['|'] },
     // The user guide (F1, the "?" of each view): topics in English and in French, rewritten in the application.
     help: helpFeature,
     // The import profiles (From WATS, From ECE), read by the generic import engine.

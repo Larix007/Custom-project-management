@@ -73,7 +73,7 @@ export function EstimateWizard({ specId, edit, project, folder, onClose }: { spe
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     const read = readEstimateSource(app.plugins, services, spec, { fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
-    if (!read.ok) { warn(read.refusal.message); return; }
+    if (!read.ok) { warn(app.say(read.refusal)); return; }
     const started = startEstimate(services, spec, read.value);
     // R-CFG-45: the project the import was asked on is chosen first; the Source screen may still change it.
     if (started.ok && project) started.value.setProject(project);

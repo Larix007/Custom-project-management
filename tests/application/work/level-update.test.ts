@@ -47,7 +47,7 @@ describe('F-CFG-41, R-CFG-47, C-CFG-52: CRAM/CR Approval and Gate B Completion b
       expect(living).toHaveLength(1);
       expect([living[0]!.project, living[0]!.transition ?? '', living[0]!.forecastedCompletionDate]).toEqual([f.project.id, '', '2027-03-15']);
     }
-    expect(report.labels.filter((label) => label.includes('is now a Project step'))).toHaveLength(2);
+    expect(report.labels.filter((label) => label.includes('made a Project step'))).toHaveLength(2);
     const again = f.run();
     expect(again.labels.filter((label) => label.includes('step') || label.startsWith('WARNING'))).toEqual([]);
     expect(f.store.table('activity').all().filter((rec) => TYPES.includes(String(rec.type)))).toHaveLength(2);
@@ -66,7 +66,7 @@ describe('F-CFG-41, R-CFG-47, C-CFG-52: CRAM/CR Approval and Gate B Completion b
     const report = f.run();
     expect(report.failed, JSON.stringify(report.failed)).toBeUndefined();
     expect(TYPES.map((code) => f.store.table('activityType').get(code)?.level)).toEqual(['TRANSITION', 'TRANSITION']);
-    expect(report.labels.filter((label) => label.includes('left on the'))).toHaveLength(2);
+    expect(report.labels.filter((label) => label.includes('kept'))).toHaveLength(2);
     expect(f.store.table('activity').all().filter((rec) => TYPES.includes(String(rec.type)))).toHaveLength(4);
   });
 

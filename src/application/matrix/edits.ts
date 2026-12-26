@@ -9,18 +9,16 @@ import { matrixRefusal } from '../../domain/matrix/messages';
 import { modeByKey } from '../../domain/matrix/modes';
 import type { FixedColumn, MatrixMode, MatrixWords } from '../../domain/matrix/options';
 import { RefusalError, type GestureInfo, type Rec, type Refusal } from '../../domain/model/records';
-import { nounOf, readField, recordTitle } from '../../domain/records';
-import { parseNumberInput } from '../../domain/util/numbers';
+import { nounOf, recordTitle } from '../../domain/records';
 import { clean, isBlank } from '../../domain/util/text';
 import { parseLeadTime } from '../../domain/work/dates';
 import { sameNumber } from '../../domain/work/keys';
 import { defaultLeadOf, itemOfType, statusContext, subItemsOf, typeName, type LineRef } from '../../domain/work/model';
 import { defaultStatus, isClosed, reopenStatus, resolveStatus } from '../../domain/work/status';
 import type { Writer } from '../ports/store';
-import { budgetContext } from '../budget/context';
-import { costCell, isCostField } from '../budget/cost-cells';
 import { todayOf } from '../work/context';
 import { typedEnd } from '../work/store-rules';
+import { applyAmounts } from './amounts';
 import { withReader, type MatrixContext } from './context';
 import { fixedOwner, roleLines, type Owner } from './derivations';
 
@@ -54,6 +52,8 @@ export interface EntryOptions {
   words: MatrixWords;
   monthFirst?: boolean;
   gesture: GestureInfo;
+  /** In a mode of amounts: says what the gesture would do (`written`: the items it would change, `refusals`), and writes nothing. */
+  dryRun?: boolean;
 }
 
 const refuse = (refusal: Refusal): never => {
@@ -189,7 +189,6 @@ function writeItem(live: Live, row: Rec, typeId: string, typed: unknown): void {
     w.update(entity, item.id, { [fields.leadTime]: days });
     return;
   }
-  if (mode.kind === 'amount') return writeAmount(live, item, modeField, typed, missing);
   // R-SMX-43: a status before a date.
   const entry = classifyEntry(typed, (text) => resolveStatus(status, text), live.options.monthFirst);
   if (!item) {
@@ -221,41 +220,6 @@ function writeItem(live: Live, row: Rec, typeId: string, typed: unknown): void {
   w.update(entity, item.id, entry.kind === 'blank' ? { [fields.end]: null } : typedEnd(work, item, entry.date));
 }
 
-/**
- * R-SMX-48, R-SMX-49 (Smx_CostView.CheckCell): an amount typed in the cell of an item, the checks in
- * the order of the original - a date, a cell without item, the amount as it is shown (nothing to
- * write), a locked state, then the number itself. Empty = 0. The Delete key comes through here too.
- */
-function writeAmount(live: Live, item: Rec | undefined, modeField: string, typed: unknown, missing: (what: string) => never): void {
-  const { ctx, w, mode } = live;
-  const work = ctx.work;
-  const fields = work.options.item.fields;
-  const entity = work.options.item.entity;
-  const def = work.reader.entityDef(entity);
-  const blank = isBlank(typed);
-  const typedNumber = parseNumberInput(typed);
-  // The amount is read by the rule of its field (the same as in the form): it is stored the way the field stores it.
-  const read = def && !blank ? readField(def, modeField, clean(typed), { lists: work.lists, monthFirst: live.options.monthFirst }) : { ok: true as const, value: 0 };
-  const unreadable = !read.ok || (!typedNumber.ok && typedNumber.reason !== 'empty');
-  // R-SMX-48 (Dom_CostView.FormatRefusal): a percentage, then a date, is no amount - whatever a number reader would make of it.
-  if (clean(typed).includes('%')) return refuse(matrixRefusal('MX_AMOUNT_PERCENT'));
-  if (unreadable && classifyEntry(typed, () => undefined, live.options.monthFirst).kind === 'date') return refuse(matrixRefusal('MX_AMOUNT_DATE'));
-  if (!item) return blank ? undefined : missing(mode.label);
-  const amount = read.ok && typeof read.value === 'number' ? read.value : 0;
-  // R-SMX-49: a locked cost names the tool that changes it: the spread of the item, else its form.
-  const budget = budgetContext(ctx.services, w);
-  const cost = budget && isCostField(budget, modeField) ? costCell(budget, item) : undefined;
-  // A cell typed as it was shown changes nothing, locked or not.
-  if (!unreadable && !blank && amount === (cost ? cost.value : item[modeField])) return;
-  const tool = cost?.tool ? { tool: cost.tool, item: item.id } : {};
-  if (isClosed(statusContext(work), item[fields.status])) return refuse(matrixRefusal('MX_AMOUNT_CLOSED', { state: clean(item[fields.status]), ...tool }));
-  if (cost?.state === 'converted' && !cost.manual) return refuse(matrixRefusal('MX_AMOUNT_CONVERTED', { currency: cost.currency, project: cost.projectCurrency, ...tool }));
-  if (cost?.manual) return refuse(matrixRefusal('MX_AMOUNT_MANUAL', { ...tool }));
-  if (unreadable) return refuse(matrixRefusal(!typedNumber.ok && typedNumber.reason === 'ambiguous' ? 'MX_AMOUNT_AMBIGUOUS' : 'MX_AMOUNT_INVALID', { value: clean(typed) }));
-  if (amount < 0) return refuse(matrixRefusal('MX_AMOUNT_INVALID', { value: clean(typed) }));
-  w.update(entity, item.id, { [modeField]: amount });
-}
-
 /** R-SMX-50: an entry in the cell of a sub-item; a missing one is created under its item. */
 function writeSub(live: Live, row: Rec, typeId: string, title: string, typed: unknown): void {
   const { ctx, w, mode } = live;
@@ -263,7 +227,6 @@ function writeSub(live: Live, row: Rec, typeId: string, title: string, typed: un
   const sub = work.options.subItems;
   if (!sub) return;
   if (mode.kind === 'lead') return refuse(matrixRefusal('MX_SUB_NO_LEAD'));
-  if (mode.kind === 'amount') return refuse(matrixRefusal('MX_SUB_NO_AMOUNT'));
   const status = statusContext(work);
   const fields = work.options.item.fields;
   const text = mode.kind === 'text' ? textFromCell(typed, live.options.words) : '';
@@ -347,6 +310,7 @@ export function applyEntries(ctx: MatrixContext, entries: readonly MatrixEntry[]
   if (allOrNothing && grid.length !== entries.length) {
     return { written: 0, created: 0, refusals: entries.map((entry) => ({ target: entry.target, refusal: matrixRefusal('MX_AMOUNT_APART') })) };
   }
+  if (allOrNothing) return applyAmounts(ctx, entries, options);
 
   // R-SMX-56: a record shown on several rows that receives several values keeps its own.
   const asked = new Map<string, Set<string>>();
@@ -401,10 +365,9 @@ export function applyEntries(ctx: MatrixContext, entries: readonly MatrixEntry[]
     });
     if (result.ok) return { written: remaining.length, created, refusals, gestureId: result.value };
     const culprit = current;
-    if (!culprit || allOrNothing) {
-      // Not about one cell (a read-only workspace, a rule of the whole), or a gesture that is all or nothing.
-      const first = culprit ?? remaining[0]!;
-      refusals.push({ target: first.target, refusal: result.refusal });
+    if (!culprit) {
+      // Not about one cell: a read-only workspace, a rule of the whole.
+      refusals.push({ target: remaining[0]!.target, refusal: result.refusal });
       return { written: 0, created: 0, refusals };
     }
     const culprits = together.includes(culprit) ? together : [culprit];

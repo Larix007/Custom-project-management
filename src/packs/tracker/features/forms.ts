@@ -157,7 +157,7 @@ const eventForm: FormWindowSpec = {
   gestures: { create: 'Add Project Event', edit: 'Edit Project Event' },
   errorsHeading: ERRORS,
   captions: { transition: 'PN Level' },
-  parts: ['work.events'],
+  parts: ['work.events', 'variance.comment'],
 };
 
 // --- The list windows -----------------------------------------------------------------------------
@@ -198,6 +198,8 @@ export const formsFeature: FormsFeature = {
     // R-BUD-87 (Bud_Orders.ConfirmReopen): reopening a closed or cancelled order is asked first.
     // C-BUD-58 (Bud_Orders: TITLE_ORDER, TITLE_LINE, "Purchase order saved."): the titles of the two windows and the note of the status bar.
     purchaseOrder: { parts: ['budget.order'], titles: { create: 'Purchase Order', edit: 'Purchase Order' }, notes: { created: 'Purchase order saved.', updated: 'Purchase order saved.' } },
+    // Doc_References.ReferenceLabel, Doc_Quotes.QuoteLabel: "<type name> <number>", the label of a quote, in the sentences about them.
+    externalRef: { named: { part: 'documents.labels', key: 'label' } }, quote: { named: { part: 'documents.labels', key: 'label' } },
     poLine: { titles: { create: 'Purchase Order Line', edit: 'Purchase Order Line' } },
   },
   windows: [tasksWindow, suppliersWindow, levelsWindow],
@@ -205,6 +207,17 @@ export const formsFeature: FormsFeature = {
 
 /** The sentences of the list windows and of their gestures (Sch_Tasks, Sch_Transitions, Sch_LevelTypes), and the texts of absence (C-SCH-60). */
 export const formsLabels: Record<string, string> = {
+  // R-SCH-74 (Dom_ProjectEvent.EventProblem): the same sentences in the window, in a list, a paste or an import.
+  ...Object.fromEntries(['REQUIRED', 'WORK_EVENT_REQUIRED'].flatMap((code) => [
+    [`refusal.${code}.projectEvent.eventDate`, 'Enter the date of the event.'], [`refusal.${code}.projectEvent.description`, 'Describe the event.'],
+  ])),
+  ...Object.fromEntries(['ENTRY_DATE', 'INVALID_VALUE'].flatMap((code) => [
+    [`refusal.${code}.projectEvent.eventDate`, 'The date of the event does not read: type it as yyyy-mm-dd or choose it in the calendar.'],
+  ])),
+  ...Object.fromEntries(['ENTRY_MONTH', 'INVALID_VALUE'].map((code) => [`refusal.${code}.projectEvent.budgetMonth`, "The budget month '{value}' does not read: choose one in the list."])),
+  'refusal.WORK_EVENT_TOO_LONG': 'The description holds {length} characters: {max} at most.',
+  ...Object.fromEntries(['ENTRY_LIST', 'LIST_VALUE_UNKNOWN', 'WORK_EVENT_CATEGORY'].map((code) => [
+    `refusal.${code}.projectEvent.expenseCategory`, "'{value}' is not an expense category: choose one in the list."])),
   // F-SCH-16, F-SCH-18.
   'records.deleteOne.task': "Delete the task '{title}'?",
   'records.deleteMany.task': 'Delete the {count} selected tasks?',
@@ -257,6 +270,17 @@ export const formsLabels: Record<string, string> = {
     + 'Follows F, an open activity with no link follows F, the first activity of the project. A cancelled activity is ignored. A type a PN Level does not plan takes the date of the project line, '
     + 'and the project line the latest of the PN Levels: their activities are shown, with their line in Note. A Completed activity of the line keeps its own date.',
   'planning.deps.noLink': 'No predecessor and no successor.',
+  // Dom_Links.SourceSentence, SOURCE_*; Sch_DependencyRows (captions of the lines, problems).
+  'planning.deps.projectLine': 'Project line',
+  'planning.deps.reason.duplicate': 'two open activities of the type {type}',
+  'planning.deps.sentence.type': 'Its predecessors are those of its activity type.',
+  'planning.deps.sentence.upper': 'A project step: its predecessors are those of the project line, the same on every PN Level.',
+  'planning.deps.sentence.order': 'No type has predecessors: each activity follows the columns before it.',
+  'work.links.source.type': 'Type',
+  'work.links.source.order': 'Column order',
+  'work.links.source.own': 'Own',
+  'work.links.source.upper': 'Project step',
+  'work.links.source.first': 'Follows F',
   // The windows themselves.
   'records.window.back': 'Back to {title}',
   'imports.breakdown.none': 'ECE: no row for this activity.',

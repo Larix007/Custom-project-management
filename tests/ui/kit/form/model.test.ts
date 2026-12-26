@@ -139,6 +139,10 @@ describe('choices of a form', () => {
     expect(listChoices(env.lists, 'STATUS', null).map((choice) => choice.value)).toEqual(['OPEN', 'IN_PROGRESS', 'DONE']);
   });
   it('keeps a reference to a record that is no longer among the options', () => {
+    const notes = (id: string, label: string, keys: string[]) => refChoices([{ id, label, keys }], null, (held) => held)[0]!.note;
+    // The code of the record is said beside its label, never its technical identifier, nor what the label holds already.
+    const uuid = 'd59f15ee-d46d-4eb5-bd28-05826426998c';
+    expect([notes(uuid, 'Alpha', [uuid, 'A-1']), notes(uuid, 'A-1 - Alpha', [uuid, 'A-1']), notes(uuid, 'Alpha', [uuid]), notes('DEV_NRE', 'NRE', ['DEV_NRE'])]).toEqual(['A-1', undefined, undefined, 'DEV_NRE']);
     const choices = refChoices([{ id: 'P1', label: 'Alpha', keys: ['A-1'] }], 'P9', (id) => `${id} (deleted)`);
     expect(choices).toEqual([{ value: 'P1', label: 'Alpha', note: 'A-1' }, { value: 'P9', label: 'P9 (deleted)', held: true, note: undefined }]);
     expect(refChoices([{ id: 'P1', label: 'Alpha' }], ['P1'], (id) => id)).toHaveLength(1);

@@ -42,8 +42,10 @@ class StoreImpl implements Store {
   private readonly journal: Journal;
   private readonly steps: Steps;
   private readonly listeners = new Set<(change: ChangeSet) => void>();
+  private readonly word: (refusal: Refusal) => Refusal;
 
   constructor(options: EngineOptions) {
+    this.word = options.word ?? ((refusal) => refusal);
     this.core = new Core(
       options.entities, options.clock ?? systemClock, options.user ?? (() => ''), options.newUuid ?? systemUuid,
     );
@@ -54,7 +56,10 @@ class StoreImpl implements Store {
         const outcome = this.run(gesture, true, (_w, tx) => fn(tx));
         return { changes: outcome.changes, meta: outcome.meta.map((change) => change.key) };
       },
-      announce: (direction, gesture, changes, meta) => this.emit(direction, gesture, changes, meta.length > 0 ? meta : undefined),
+      // A step that writes nothing (a gesture whose changes cancel out) still moves the history: the buttons that name it follow.
+      announce: (direction, gesture, changes, meta) => (changes.length === 0 && meta.length === 0
+        ? this.historyChanged(gesture.label) : this.emit(direction, gesture, changes, meta.length > 0 ? meta : undefined)),
+      historyChanged: (label) => this.historyChanged(label),
     });
   }
 
@@ -132,8 +137,17 @@ class StoreImpl implements Store {
     return outcome.value;
   }
 
-  group<R>(gesture: GestureInfo, fn: () => R): R {
+  group<R>(gesture: GestureInfo, fn: () => R, options: { atomic?: boolean } = {}): R {
     this.journal.openGroup({ ...gesture, id: gesture.id ?? this.core.newUuid() });
+    const from = this.journal.grouped;
+    const failed = (): void => {
+      const written = options.atomic ? this.journal.takeFrom(from) : undefined;
+      if (written) this.steps.takeBack(written);
+    };
+    const checked = <V>(value: V): V => {
+      if (typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false) failed();
+      return value;
+    };
     const close = (): void => {
       const entry = this.journal.closeGroup();
       if (entry) this.emit('history', entry.gesture, [], undefined, entry.gesture.id);
@@ -142,10 +156,12 @@ class StoreImpl implements Store {
     try {
       result = fn();
     } catch (error) {
+      failed();
       close();
       throw error;
     }
-    if (result instanceof Promise) return result.finally(close) as R;
+    if (result instanceof Promise) return result.then(checked, (error: unknown) => { failed(); throw error; }).finally(close) as R;
+    checked(result);
     close();
     return result;
   }
@@ -154,7 +170,7 @@ class StoreImpl implements Store {
     try {
       return { ok: true, value: this.tx(gesture, fn) };
     } catch (error) {
-      if (isRefusalError(error)) return { ok: false, refusal: error.refusal };
+      if (isRefusalError(error)) return { ok: false, refusal: this.word(error.refusal) };
       throw error;
     }
   }
@@ -170,7 +186,7 @@ class StoreImpl implements Store {
       });
     } catch (error) {
       if (error === PROBED) return null;
-      if (isRefusalError(error)) return error.refusal;
+      if (isRefusalError(error)) return this.word(error.refusal);
       throw error;
     }
     return null;
@@ -249,7 +265,7 @@ class StoreImpl implements Store {
   }
 
   restore(target: string | { entity: string; id: string }, named?: GestureInfo): RestoreReport {
-    const refusedWith = (refusal: Refusal): RestoreReport => ({ ok: false, restored: 0, counts: {}, refusal });
+    const refusedWith = (refusal: Refusal): RestoreReport => ({ ok: false, restored: 0, counts: {}, refusal: this.word(refusal) });
     if (this.core.readOnlyReason !== null) {
       return refusedWith({
         code: 'READ_ONLY',

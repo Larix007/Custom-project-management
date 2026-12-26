@@ -82,7 +82,8 @@ describe('the planning of the generic pack', () => {
   it('R-PLN-07 refuses a loop of predecessors and names it, in the language of the interface', async () => {
     const f = await genericFixture();
     const { a, b } = tasks(f);
-    f.ws.store.tx({ label: 'edit' }, (w) => w.update('workItem', a, { predecessors: [b] }));
+    // Only data written before the rule on the links (R-IMP-24) can hold a loop: no surface writes one any more.
+    f.ws.store.tx({ label: 'edit', asStored: true }, (w) => w.update('workItem', a, { predecessors: [b] }));
     const french = { ...f.ws, i18n: createI18n({ locale: 'fr', labels: () => f.ws.config.pack().labels, extra: PLANNING_TEXTS }) };
     const refused = previewPlan(french, requestForItem(f.ws, a, 'line', 'selected')!);
     expect(refused).toMatchObject({ ok: false, refusal: { code: 'PLAN_ITEM_LOOP' } });

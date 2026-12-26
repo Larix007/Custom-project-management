@@ -3,7 +3,8 @@
 // filters of the shared grid (architecture § 8 bis B: every table has every
 // feature, a tree included).
 import { describe, expect, it } from 'vitest';
-import { outlineRows } from '../../../../src/ui/kit/grid/outline';
+import { flatColumn, outlineRows } from '../../../../src/ui/kit/grid/outline';
+import type { GridColumn } from '../../../../src/ui/kit/grid/types';
 
 interface Row { id: string; depth: number; amount: number; total?: boolean }
 const ROWS: Row[] = [
@@ -51,5 +52,15 @@ describe('sort and filters of the shared grid on an outline (architecture § 8 b
   it('a row deeper than the one before by more than one level still sits under it', () => {
     const rows: Row[] = [{ id: 'X', depth: 0, amount: 2 }, { id: 'X.deep', depth: 3, amount: 1 }, { id: 'Y', depth: 0, amount: 1 }];
     expect(ids(outlineRows(rows, { depth: (row) => row.depth }, null, byAmount))).toEqual(['Y', 'X', 'X.deep']);
+  });
+});
+
+describe('an outline grouped by a column (architecture § 8 bis B)', () => {
+  it('its rows are a flat list: no mark of child under a group, the tree back as soon as the grouping goes', () => {
+    const column: GridColumn<Row> = { id: 'name', title: 'Name', kind: 'text', value: (row) => row.id, indent: (row) => row.depth };
+    expect(flatColumn(column).indent).toBeUndefined();
+    expect(column.indent?.(ROWS[1]!)).toBe(1);
+    const plain: GridColumn<Row> = { id: 'amount', title: 'Amount', kind: 'number', value: (row) => row.amount };
+    expect(flatColumn(plain)).toBe(plain);
   });
 });

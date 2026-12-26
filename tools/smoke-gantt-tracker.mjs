@@ -1,6 +1,6 @@
 // The Tracker leg of the smoke test of the Gantt (tools/smoke-gantt.mjs): a Tracker workspace typed by
 // hand, its Gantt Chart with its rows, its colours and its exact wording, Gantt Settings... and Baseline...
-import { testId } from './smoke-kit.mjs';
+import { testId, showEveryType } from './smoke-kit.mjs';
 
 const BODY = testId('gantt-body');
 
@@ -37,6 +37,7 @@ export async function trackerGantt(g) {
   await page.fill('#form-part-description', 'Bracket');
   await page.click(testId('form-submit'));
   await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);
+  await showEveryType(page);
   await page.evaluate((hash) => { location.hash = hash; }, `${tracker}/pnSchedule`);
   await page.click(testId('matrix-add-line'));
   await page.waitForSelector(testId('form-transition'));

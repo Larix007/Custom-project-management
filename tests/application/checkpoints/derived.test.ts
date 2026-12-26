@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addMissing, addMissingText, assignToProjectsWithout, detailText, missingWithTemplate, readDerived, checkpointState, followedTemplates } from '../../../src/application/checkpoints/derived';
 import { copyProblems, loadCopy, restoredGates, saveCopy } from '../../../src/application/checkpoints/template-editor';
+import { createI18n, refusalText } from '../../../src/application/i18n/i18n';
 import { addTemplate, gatesOf, removeTemplate } from '../../../src/domain/checkpoints/templates';
 import { say } from '../../domain/checkpoints/support';
 import { trackerFixture, type TrackerFixture } from '../work/support';
@@ -42,6 +43,24 @@ describe('derived checkpoints of a workspace (F-PLN-39..48, R-PLN-54..63)', () =
     expect(stateOf()).toBe('open');
     expect(f.ws.store.entityDef('milestone')?.fields.some((field) => field.key === 'state')).toBe(false);
     expect(detailText(f.ws, rows().find((row) => row.key === key)!)).toContain(String(milestone.name));
+  });
+
+  it('F-PLN-39 the list names its lines and its types as the Milestones sheet does: "number - name", the names of the types separated by a comma (Gat_View.SheetValues)', () => {
+    const type = (code: string): string => String(f.ws.store.table('activityType').get(code)?.name);
+    const own = rows().find((row) => row.lineId === '' && row.def.required.length > 1)!;
+    const project = f.ws.store.table('project').get(own.projectId)!;
+    expect(own.projectText).toBe(`${String(project.number)} - ${String(project.name)}`);
+    expect(own.lineText).toBe('');
+    expect(own.missingNames).toBe(own.missing.map(type).join(', '));
+    expect(own.missingNames).not.toContain(own.missing[0]);
+    expect(own.unjustifiedNames).toBe('');
+    const line = rows().find((row) => row.lineId === f.x1.id && row.def.required.length > 0)!;
+    const part = f.ws.store.table('part').get(String(f.x1.part))!;
+    expect(line.lineText).toBe(`${String(part.number)} - ${String(part.description)}`);
+    // The codes compared by the gestures and the filters stay what they were.
+    expect([line.project, line.line]).toEqual([String(project.number), String(part.number)]);
+    f.activity({ type: line.def.required[0], transition: f.x1.id, status: 'Cancelled' });
+    expect(rows().find((row) => row.key === line.key)!.unjustifiedNames).toBe(type(line.def.required[0]!));
   });
 
   it('F-PLN-46 the template each living project follows is read to announce the one just chosen', () => {
@@ -130,6 +149,20 @@ describe('the working copy of the checkpoint templates (F-CFG-17, F-CFG-18, R-CF
     expect(saved.ok).toBe(false);
     if (!saved.ok) expect(saved.refusal.message).toBe(text);
     expect(f.ws.store.table('milestoneTemplate').count()).toBe(1);
+  });
+
+  it('R-CFG-28 two templates never carry the same name, case and spaces aside, whatever the way in; names may be exchanged in one save', () => {
+    expect(saveCopy(f.ws, addTemplate(loadCopy(f.ws), 'TPL-', 'Light', 'DEFAULT').copy, 'save').ok).toBe(true);
+    const twin = f.ws.store.tryTx({ label: 'paste' }, (w) => w.insert('milestoneTemplate', { name: ' light ' }));
+    expect(twin.ok).toBe(false);
+    if (!twin.ok) expect(refusalText(createI18n({ locale: 'en', labels: f.ws.config.pack().labels }), twin.refusal)).toBe("- Two templates are named 'light'.");
+    const copy = loadCopy(f.ws);
+    const [first, second] = copy.templates.map((template) => template.name);
+    const exchanged = { ...copy, templates: copy.templates.map((template) => ({ ...template, name: template.name === first ? second! : first! })) };
+    expect(saveCopy(f.ws, exchanged, 'save')).toMatchObject({ ok: true, value: { templates: 2 } });
+    expect(loadCopy(f.ws).templates.map((template) => template.name).sort()).toEqual([first, second].sort());
+    f.ws.store.undo();
+    expect(loadCopy(f.ws).templates).toEqual(copy.templates);
   });
 
   it('R-CFG-28 the default template and a template still followed cannot be deleted; a free one goes with its checkpoints', () => {

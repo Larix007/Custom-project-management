@@ -7,7 +7,8 @@ import { closedThrough, monthState, monthToClose, monthToOffer, monthToReopen, t
 import type { Refusal } from '../../domain/model/records';
 import { addMonthsToKey, monthKey, type MonthKey } from '../../domain/util/dates';
 import { refusalText } from '../i18n/i18n';
-import { budgetContext, budgetToday, monthText, periodRules, type BudgetServices } from './context';
+import { budgetContext, budgetToday, monthText, periodRules, type BudgetContext, type BudgetServices } from './context';
+import { natureOf } from './ledger';
 import { firstTime } from './warnings';
 
 export interface PeriodStatus {
@@ -83,11 +84,19 @@ export function periodQuestion(services: BudgetServices, kind: 'close' | 'reopen
   return services.i18n.t(`budget.${kind}.question`, { month: monthText(services, month) });
 }
 
+/** True when an amount of the actuals is typed in the month, in any project. */
+function holdsActuals(ctx: BudgetContext, month: MonthKey): boolean {
+  const { entity, fields } = ctx.options.ledger;
+  return ctx.reader.table(entity).all().some((rec) => rec[fields.month] === month && natureOf(ctx, rec[fields.scenario]) === 'actual' && !ctx.reader.isHidden(entity, rec.id));
+}
+
 /** R-BUD-24: the month to offer for closing now, once per month and per session; null otherwise. */
 export function monthOffered(services: BudgetServices): MonthKey | null {
   const ctx = budgetContext(services);
   const periods = ctx?.options.periods;
   if (!ctx || !periods) return null;
   const month = monthToOffer(ctx.settings.get(periods.closedThroughSetting, ''), budgetToday(services, ctx), periodRules(ctx.options));
+  // Nothing was spent yet: a question about closing would only stand before the first entry.
+  if (month && periods.offerNeedsActuals && !holdsActuals(ctx, month)) return null;
   return month && firstTime(services.store, `offer:${month}`) ? month : null;
 }

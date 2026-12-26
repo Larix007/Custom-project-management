@@ -7,7 +7,7 @@ import { recordTitle } from '../../domain/records';
 import { Button, IconButton } from '../kit/Button';
 import { EmptyState } from '../kit/EmptyState';
 import { Pill } from '../kit/Pill';
-import { Tabs } from '../kit/Tabs';
+import { tabPanel, Tabs } from '../kit/Tabs';
 import { useApp, useDataVersion } from './app-context';
 import type { Route } from './routing';
 
@@ -59,11 +59,13 @@ export function ProjectPage({ route }: { route: Extract<Route, { page: 'project'
           {t(ws.store.readOnly().on ? 'records.open' : 'records.edit')}
         </Button>
       </header>
-      {plugins.projectStrips.entries().map(([id, Strip]) => <Strip key={id} projectId={project.id} />)}
+      {plugins.projectStrips.entries().length > 0 ? (
+        <div class="page__strips">{plugins.projectStrips.entries().map(([id, Strip]) => <Strip key={id} projectId={project.id} />)}</div>
+      ) : null}
       {views.length > 0 ? (
         <div class="page__tabs-row">
           <Tabs
-            tabs={views.map((candidate) => ({ id: candidate.id, label: candidate.label }))} active={view?.id ?? ''} label={t('shell.views')} class="page__tabs"
+            tabs={views.map((candidate) => ({ id: candidate.id, label: candidate.label }))} active={view?.id ?? ''} label={t('shell.views')} panel="project-view" class="page__tabs"
             onChange={(id) => app.navigate({ page: 'project', projectId: project.id, viewId: id })}
           />
           {/* The "?" of the view shown: drawn only when the help is plugged in. */}
@@ -75,7 +77,7 @@ export function ProjectPage({ route }: { route: Extract<Route, { page: 'project'
           ) : null}
         </div>
       ) : null}
-      <div class="page__body" role="tabpanel" aria-label={view?.label}>
+      <div class="page__body" {...tabPanel('project-view', view?.id ?? '')}>
         {view && View ? <View key={`${project.id}:${view.id}`} view={view} projectId={project.id} />
           : <EmptyState icon="list" title={view ? t('shell.viewSoon', { view: view.label }) : t('shell.noViews')} text={view ? t('shell.viewSoonText') : undefined} />}
       </div>

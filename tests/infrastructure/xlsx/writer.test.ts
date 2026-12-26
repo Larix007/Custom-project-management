@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { SheetTable } from '../../../src/application/ports/tables';
+import { readWorkbook } from '../../../src/infrastructure/xlsx/reader';
 import { columnLetters, escapeXml, sheetName, xlsxParts, xlsxWriter } from '../../../src/infrastructure/xlsx/writer';
 
 const TABLE: SheetTable = {
@@ -94,5 +95,15 @@ describe('XLSX writer', () => {
     expect(sheetName("'quoted'")).toBe('quoted');
     expect(sheetName('///').length).toBeGreaterThan(0);
     expect(escapeXml('a<b>&"c"\u0001')).toBe('a&lt;b&gt;&amp;&quot;c&quot;');
+  });
+
+  it('R-IMP-24 a text that looks like the escape of a spreadsheet is escaped itself, and reads back unchanged', () => {
+    expect(escapeXml('_x000D_')).toBe('_x005F_x000D_');
+    const texts = ['_x000D_', '_x005F_x000D_', '_x000D_x000D_', 'a_xZZZZ_b', '_x12_', '&#10;_x0041_', "'- Note"];
+    const bytes = xlsxWriter.xlsx({ name: 'T_x0041_', columns: [{ title: 'Text', type: 'text' }], rows: texts.map((text) => ({ cells: [text] })) });
+    const file = readWorkbook(bytes);
+    const read = file.ok ? file.value[0] : undefined;
+    expect(read!.name).toBe('T_x0041_');
+    expect(read!.rows.slice(1).map((row) => row[0])).toEqual(texts);
   });
 });

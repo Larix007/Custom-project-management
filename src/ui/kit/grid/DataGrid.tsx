@@ -27,6 +27,7 @@ import { handleGridKey } from './keys';
 import { columnWindow, rowWindow } from './layout';
 import { clearSelection, clipboardOf, fillSelectionWith, fillSource, pasteContent } from './ops';
 import { onBodyContextMenu, onBodyDoubleClick, onBodyMouseDown, type PointerState } from './pointer';
+import { useGridPrint } from './print';
 import { isWorthShowing, reportLines, type EditReport } from './report';
 import type { EditingCell, GridRuntime } from './runtime';
 import { selectAll, selectCell, type Range, type Selection } from './selection';
@@ -87,6 +88,7 @@ export function DataGrid<R>(given: GridProps<R>): JSX.Element {
   const pointer = useRef<PointerState>({ dragging: false });
   const commitText = useRef<(() => string) | null>(null);
   const closing = useRef(false);
+  const leaving = useRef(false);
   const idPrefix = props.testId ?? 'grid';
   const hasSelection = selection.ranges.length > 0;
   const writable = props.onEdit !== undefined;
@@ -177,7 +179,7 @@ export function DataGrid<R>(given: GridProps<R>): JSX.Element {
 
   const rt: GridRuntime<R> = {
     props, t, model, writable, selection, hasSelection, setSelection, editing, startEdit, commitEdit, stopEdit, write, requestsOf, say,
-    announce: setLive, focus: focusGrid, scroller: () => container.current,
+    announce: setLive, focus: focusGrid, leaving, scroller: () => container.current,
     pageRows: Math.max(1, Math.floor((viewport.height - metrics.headerHeight) / metrics.rowHeight) - 1),
     pageCols: Math.max(1, win.cols.end - win.cols.start - 4),
     fillPreview, setFillPreview,
@@ -203,6 +205,8 @@ export function DataGrid<R>(given: GridProps<R>): JSX.Element {
   useEffect(() => {
     props.onDisplay?.({ rowIds: display.map((item) => (item.kind === 'data' ? props.rowId(item.row) : null)), rowHeight: metrics.rowHeight, headerHeight: metrics.headerHeight });
   }, [display, metrics.rowHeight, metrics.headerHeight]);
+
+  useGridPrint(root, latest);
 
   useEffect(() => () => {
     kit.grids?.release(api);
@@ -243,13 +247,14 @@ export function DataGrid<R>(given: GridProps<R>): JSX.Element {
     <div ref={root} class={`grid grid--${model.view.density}${embedded ? ' grid--embedded' : ''}${props.wrap ? ' grid--wrap' : ''}`} data-testid={props.testId}>
       {finding ? <GridFind rt={rt} latest={latest} onClose={() => { setFinding(false); focusGrid(); }} /> : null}
       <div
-        ref={container} class="grid__scroll" tabIndex={0} role="grid" aria-label={props.label} aria-multiselectable="true"
+        ref={container} class="grid__scroll" tabIndex={0} role="grid" aria-label={props.label} aria-description={t('grid.leaveHint')} aria-multiselectable="true"
         aria-rowcount={bounds.rows + 1} aria-colcount={bounds.cols} aria-readonly={writable ? undefined : 'true'}
         aria-activedescendant={active ? `${idPrefix}-c-${active.row}-${active.col}` : undefined}
         style={embedded ? { maxHeight: `${metrics.headerHeight + (embedded.maxRows ?? EMBEDDED_ROWS) * metrics.rowHeight + (props.addRow ? metrics.rowHeight : 0) + SCROLLBAR_ROOM}px` } : undefined}
         onScroll={onScroll} onKeyDown={(event) => { dismiss(event); handleGridKey(rt, event); }}
         onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}
         onFocus={() => {
+          leaving.current = false;
           kit.grids?.activate(api);
           props.onApi?.(api);
           // Arriving by keyboard: the first cell becomes the active one.

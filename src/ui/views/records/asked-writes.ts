@@ -2,7 +2,7 @@
 // status), the same whatever the screen: the form asks them before its save, a list before it writes the
 // cells typed or pasted. A No leaves that record as it was; the other records of the gesture are written,
 // in ONE history entry (architecture § 8 bis B and C: one rule for form, grid and paste).
-import { writeQuestionsFor, type PendingWrite, type WriteAsk } from '../../../application/plugins/plugins';
+import { writeQuestionsFor, writeTakeoverFor, type PendingWrite, type WriteAsk } from '../../../application/plugins/plugins';
 import { cellPatches, writeCells, type CellWrite, type CellWriteReport } from '../../../application/records/cell-edits';
 import type { GestureInfo, Result } from '../../../domain/model/records';
 import type { App } from '../../shell/app-model';
@@ -19,6 +19,23 @@ export function writeAsks(app: AskingHost, entity: string, writes: readonly Pend
 export function cellAsks(app: AskingHost, entity: string, cells: readonly CellWrite[]): WriteAsk[] {
   const table = app.ws.store.table(entity);
   return writeAsks(app, entity, Array.from(cellPatches(cells), ([id, values]) => ({ id, before: table.get(id), values })));
+}
+
+/** R-CFG-23: the save of this record a feature takes over (it asks more than a Yes), if any. */
+export function writeTakeover(app: AskingHost, entity: string, write: PendingWrite, whole: boolean): (() => Promise<boolean>) | undefined {
+  return writeTakeoverFor(app.plugins, app as App, entity, write, whole);
+}
+
+/** The cells of ONE grid gesture parted: the records a feature saves itself, each with its cells, and the cells written as usual. */
+export function takenCells(app: AskingHost, entity: string, cells: readonly CellWrite[]): { saves: (() => Promise<boolean>)[]; rest: CellWrite[] } {
+  const table = app.ws.store.table(entity);
+  const taken = new Set<string>();
+  const saves: (() => Promise<boolean>)[] = [];
+  for (const [id, values] of cellPatches(cells)) {
+    const save = writeTakeover(app, entity, { id, before: table.get(id), values }, false);
+    if (save) { saves.push(save); taken.add(id); }
+  }
+  return { saves, rest: cells.filter((cell) => !taken.has(cell.id)) };
 }
 
 /** Asks the questions in order (answered No by default); returns the records whose writing was declined. */

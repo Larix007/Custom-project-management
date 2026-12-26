@@ -9,6 +9,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DragKind } from '../../../application/gantt/edits';
 import type { GanttModel } from '../../../application/gantt/model';
 import { clampZoom, type Scale } from '../../../domain/gantt/axis';
+import type { GanttColors } from '../../../domain/gantt/options';
 import type { GanttRow } from '../../../domain/gantt/rows';
 import { axisScene, barBox, bodyScene, type Shape } from '../../../domain/gantt/scene';
 import { fromSerial } from '../../../domain/util/dates';
@@ -18,6 +19,8 @@ export interface TimelineApi { scrollToDay(day: number, fraction?: number): void
 export interface TimelineProps {
   rows: readonly (GanttRow | null)[];
   model: GanttModel;
+  /** The colours of the pack, as they read on the theme in use. */
+  colors: GanttColors;
   zoom: number;
   scale: Scale;
   /** First and last day of the axis. */
@@ -70,7 +73,7 @@ function draw(shape: Shape, key: number): JSX.Element {
 }
 
 export function Timeline(props: TimelineProps): JSX.Element {
-  const { rows, model, zoom, origin, rowHeight, headerHeight } = props;
+  const { rows, model, colors, zoom, origin, rowHeight, headerHeight } = props;
   const box = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ left: 0, width: 800, height: 400 });
@@ -144,14 +147,14 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
   const window = { origin, zoom, rowHeight, left: view.left, top: props.top };
   const axis = useMemo(
-    () => axisScene({ scale: props.scale, origin, zoom, left: view.left, width: view.width, bandHeight: BAND, headerHeight, colors: model.options.colors, months: props.months, today: model.today, firstWeekday: props.firstWeekday }),
-    [props.scale, origin, zoom, view.left, view.width, headerHeight, model, props.firstWeekday],
+    () => axisScene({ scale: props.scale, origin, zoom, left: view.left, width: view.width, bandHeight: BAND, headerHeight, colors, months: props.months, today: model.today, firstWeekday: props.firstWeekday }),
+    [props.scale, origin, zoom, view.left, view.width, headerHeight, colors, model, props.firstWeekday],
   );
-  const stageColor = (rank: number): string => model.stages.find((stage) => stage.rank === rank)?.color ?? model.options.colors.noStage;
+  const stageColor = (rank: number): string => model.stages.find((stage) => stage.rank === rank)?.color ?? colors.noStage;
   const shapes = useMemo(() => bodyScene({
-    rows, markers: model.markers, links: props.links ? model.links : [], stageColor, colors: model.options.colors, ...window, today: model.today,
+    rows, markers: model.markers, links: props.links ? model.links : [], stageColor, colors, ...window, today: model.today,
     width: view.width, height: bodyHeight, floats: props.floats, floatText: props.floatText, hover: hover?.row, movable: props.canMove,
-  }), [rows, model, zoom, origin, rowHeight, view, props.top, props.floats, props.links, hover?.row, bodyHeight]);
+  }), [rows, model, colors, zoom, origin, rowHeight, view, props.top, props.floats, props.links, hover?.row, bodyHeight]);
 
   const rowAt = (clientY: number): { row: GanttRow | null; index: number } => {
     const svg = box.current?.querySelector('.gantt__body');
@@ -289,7 +292,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
             onDblClick={(event) => { const at = rowAt(event.clientY); if (at.row) props.onOpen(at.row); }}
             onContextMenu={(event) => { event.preventDefault(); const at = rowAt(event.clientY); if (at.row) setActive(at.index); props.onMenu(at.row, { x: event.clientX, y: event.clientY }); }}
           >
-            {axis.grid.map((x, index) => <line key={`g${index}`} x1={x} y1={0} x2={x} y2={bodyHeight} stroke={model.options.colors.separator} stroke-width={0.5} />)}
+            {axis.grid.map((x, index) => <line key={`g${index}`} x1={x} y1={0} x2={x} y2={bodyHeight} stroke={colors.separator} stroke-width={0.5} />)}
             {activeY >= 0 && activeY < bodyHeight ? <rect class="gantt__active" x={0} y={activeY} width={view.width} height={rowHeight} /> : null}
             {shapes.map(draw)}
             {ghost ? <rect class="gantt__ghost" x={ghost.x} y={ghost.y} width={ghost.w} height={ghost.h} rx={3} /> : null}

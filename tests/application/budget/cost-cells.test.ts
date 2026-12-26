@@ -61,7 +61,7 @@ describe('the cost cells of the matrix (R-SMX-22..24, R-SMX-48, R-SMX-49)', () =
     });
     expect(said(b).text).toBe('The amounts of this activity are in CAD: the cell shows its Forecasted Cost converted to USD, the currency of its project, and is changed in its form. Nothing was changed.');
     expect(said(b).params).toMatchObject({ tool: 'form' });
-    expect(said(c)).toMatchObject({ text: 'This activity is COMPLETED: its Forecasted Cost is not changed here. Nothing was changed.', params: { tool: 'form', item: done.id } });
+    expect(said(c)).toMatchObject({ text: 'This activity is Completed: its Forecasted Cost is not changed here. Nothing was changed.', params: { tool: 'form', item: done.id } });
     expect(fx.get('activity', manual.id).forecastedTotalCost).toBe(100000);
     expect(fx.get('activity', converted.id).forecastedTotalCost).toBe(100000);
     // The manual cell is locked (grey), the converted one yellow; the legend says so.

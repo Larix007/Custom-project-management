@@ -16,10 +16,10 @@ import type { MonthKey } from '../../domain/util/dates';
 import { formatCents } from '../../domain/util/money';
 import { clean } from '../../domain/util/text';
 import { refusalText } from '../i18n/i18n';
-import { budgetContext, monthText, periodContext, type BudgetServices } from './context';
+import { budgetContext, monthNames, monthText, periodContext, type BudgetServices } from './context';
 import { applyPlan, type EntryStep } from './entries';
 import { coveredLine, ordersCovering, type Coverage } from './orders';
-import { cellAmount, cellName, lockText, pivotCell, type PivotModel, type PivotRow } from './pivot-model';
+import { cellAmount, cellName, lockText, pivotCell, rowName, type PivotModel, type PivotRow } from './pivot-model';
 import { cellAnswer, writeForecastMonths, type MonthEdit } from './spread-tool';
 import { alreadySaid, firstTime } from './warnings';
 
@@ -116,7 +116,7 @@ export function planCellEdits(services: BudgetServices, model: PivotModel, input
       const text = refusalText(i18n, futureRefusal(scenario, true, cell!.month, false, period)!);
       return { kind: 'refused', message: many ? i18n.t('budget.pivot.nothingWritten', { reason: text }) : text };
     }
-    return { kind: 'refused', message: refusalText(i18n, splitRefusal(scenario, many ? cellName(model, cell!.row, cell!.month) : '')) };
+    return { kind: 'refused', message: refusalText(i18n, splitRefusal(scenario, many ? cellName(model, cell!.row, cell!.month, monthNames(services)) : '')) };
   }
   // R-BUD-73: under a filter by work item, an amount lands on a line shown, or nowhere.
   const itemKey = model.ctx.options.ledger.dimensions.find((dimension) => dimension.kind === 'item')?.key;
@@ -130,8 +130,8 @@ export function planCellEdits(services: BudgetServices, model: PivotModel, input
       const answer = cellAnswer(services, { items: cell.row.items, column: 'month' });
       if (answer.kind === 'write') plan.computed.push({ item: cell.row.items[0]!, month: cell.month, amount: typedText(cell.value), rowId: cell.row.id, column: cell.column });
       else {
-        const held = refused.find((group) => group.row === cell.row.label && group.reason === answer.refusal.message);
-        if (held) held.count += 1; else refused.push({ row: cell.row.label, month: cell.month, reason: answer.refusal.message, count: 1 });
+        const held = refused.find((group) => group.row === rowName(model, cell.row) && group.reason === answer.refusal.message);
+        if (held) held.count += 1; else refused.push({ row: rowName(model, cell.row), month: cell.month, reason: answer.refusal.message, count: 1 });
       }
     }
     if (refused.length > 0) {

@@ -53,8 +53,8 @@ describe('texts typed or pasted into cells', () => {
     ]);
   });
 
-  // R-APP-31: a value that is already there is not written again.
-  it('writes nothing for a cell that already holds the value', () => {
+  // A value that is already there is not written again.
+  it('R-APP-31, R-SMX-42 writes nothing for a cell that already holds the value', () => {
     const batch = buildEdits([{ row: A, column: HOURS, text: '4' }, { row: A, column: NAME, text: 'Alpha' }, { row: B, column: HOURS, text: '' }], idOf);
     expect(batch.edits).toEqual([]);
     expect(batch.unchanged).toBe(3);

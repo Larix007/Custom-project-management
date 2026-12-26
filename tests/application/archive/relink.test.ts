@@ -81,7 +81,7 @@ describe('Import Archive: the parts the PN Levels name (R-DAT-49, Dat_Archive.Mi
     // PN Level always names a part (the expectation of this test was a refusal, which the VBA source contradicts): the part is created with the import.
     const planned = plan(other, doc);
     if (!planned.ok) throw new Error(planned.refusal.message);
-    expect(planned.value.notes.join('\n')).toContain('Parts the PN Levels name that this tracker does not hold: ZZ-404. They are created with this import (Part Number only: complete them in Setup > Referentials > Parts); Undo takes them back with the project.');
+    expect(planned.value.notes.join('\n')).toContain('Parts the PN Levels name that this tracker does not hold: ZZ-404. They come back as new parts with their Part Number only (complete them in Setup > Referentials > Parts); Undo takes them back with the project.');
     expect(planned.value.notes.join('\n')).not.toContain('emptied');
     // Nothing is written by the plan.
     expect(other.ws.store.table('project').get(f.project)).toBeUndefined();
@@ -247,6 +247,26 @@ describe('Import Archive: an older file (R-DAT-48, Dat_Archive.InsertRows)', () 
     const cell = at(current.doc, 'tb_activities', 'Forecasted Completion Date');
     cell.rows[0]![cell.i] = '2026-03-11';
     expect(notes(current.other, current.doc)).not.toContain('older version');
+  });
+
+  it('R-SCH-30 (Dom_StartDate.ConversionNotice): a start without end is left and counted, one that cannot be kept is named, one of a deleted activity is counted apart', async () => {
+    const said = async (start: string, end: string | null, deleted = false): Promise<string> => {
+      const { doc, other } = await world();
+      doc.schemaVersion = 18;
+      const set = (column: string, value: unknown): void => { const cell = at(doc, 'tb_activities', column); cell.rows[0]![cell.i] = value; };
+      set('Start Date', start);
+      set('Forecasted Completion Date', end);
+      set('Lead Time', null);
+      if (deleted) { set('Deleted On', '2026-04-01 10:00:00'); set('Deleted By', 'Ana'); }
+      return notes(other, doc);
+    };
+    expect(await said('2026-03-01', null)).toContain('1 row(s) of tb_activities written under an older version have no Forecasted Completion Date: their Start Date is left as it is, and follows the Forecasted Completion Date as soon as they get one.');
+    const late = await said('2026-03-12', '2026-03-11');
+    expect(late).toMatch(/1 Start Date of tb_activities written under an older version could not be kept \(after the Forecasted Completion Date, or too far before it\): it becomes Forecasted Completion Date minus Lead Time\. .+ - .+/);
+    expect(late).not.toContain('set to the days between');
+    const gone = await said('2026-03-12', '2026-03-11', true);
+    expect(gone).toContain('1 deleted row(s) of tb_activities written under an older version: if one is restored, its Start Date becomes Forecasted Completion Date minus Lead Time.');
+    expect(gone).not.toContain('could not be kept');
   });
 
   it('R-DAT-48: a column of the archive this tracker does not know is ignored and named; one it lacks is left empty', async () => {

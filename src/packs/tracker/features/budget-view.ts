@@ -134,6 +134,7 @@ export const budgetViewLabels: Record<string, string> = {
   'budget.pivot.menu.reason.noEntryLine': 'Select an ACTUAL line that holds entries.',
   'budget.pivot.menu.reason.notTyped': 'Amounts are entered on the ACTUAL rows.',
   // Bmx_Text.PasteReport (R-BUD-77).
+  'budget.pivot.report.total': '- {count} on the FORECAST total: {reason}',
   'budget.pivot.report.computed': '- {count} on a FORECAST row. {reason}',
   'budget.pivot.report.severalMonths': '- {count} in a yearly column: an ACTUAL amount is entered one month at a time, in the cell of its month.',
   'budget.pivot.report.snapshot': '- {count} on a BASELINE row. {reason}',

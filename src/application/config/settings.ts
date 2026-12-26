@@ -22,13 +22,13 @@ function rowId(def: SettingDef | undefined, key: string, user: string): string {
  * C-DAT-settings (R-DAT-32): an enumerated setting takes one of its values only, whoever writes it (the settings page, a
  * configuration file, a command). A setting of a value list (`list`, kind list or multilist) names values of the list; a setting
  * that names records (`options.entity`, several joined by `options.separator`) names records the workspace holds, by their id.
- * The value comes back in the spelling of what it names; `null` when a part names nothing.
+ * A value of a list is kept as it was written (every reader takes the spellings the list tolerates, "FORECAST_ACTUAL"); a record comes
+ * back under its own id; `null` when a part names nothing.
  */
 export function namedSettingValue(store: Store, lists: ListLookup | undefined, def: SettingDef, value: unknown): { value: unknown } | null {
   if ((def.kind === 'list' || def.kind === 'multilist') && def.list && lists?.def(def.list)) {
-    const resolved = (Array.isArray(value) ? value : [value]).map((part) => lists.resolve(def.list!, part));
-    if (resolved.some((part) => part === undefined)) return null;
-    return { value: Array.isArray(value) ? resolved : resolved[0] };
+    const known = (Array.isArray(value) ? value : [value]).every((part) => lists.resolve(def.list!, part) !== undefined);
+    return known ? { value } : null;
   }
   const entity = def.options?.entity;
   if (typeof entity !== 'string' || !store.entityDef(entity) || (typeof value !== 'string' && !Array.isArray(value))) return { value };

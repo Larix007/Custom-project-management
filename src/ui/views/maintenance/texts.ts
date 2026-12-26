@@ -9,7 +9,7 @@ const FINDINGS: Finding['code'][] = ['unknownTable', 'unknownFields', 'duplicate
 export function verifyTexts(t: Translate): VerifyTexts {
   return {
     complete: t('maintenance.verify.complete'), found: t('maintenance.verify.found'), readOnly: t('maintenance.verify.readOnly'), more: t('maintenance.verify.more'),
-    findings: Object.fromEntries(FINDINGS.map((code) => [code, t(`maintenance.verify.f.${code}`)])) as VerifyTexts['findings'],
+    findings: Object.fromEntries(FINDINGS.map((code) => [code, t(`maintenance.verify.f.${code}`, { rebuild: t('maintenance.cmd.rebuild') })])) as VerifyTexts['findings'],
   };
 }
 

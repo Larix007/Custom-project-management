@@ -19,7 +19,7 @@
 .gantt__chart { flex: 1 1 0; min-width: 120px; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; }
 .gantt__time {
   position: relative; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line);
-  border-radius: 0 var(--radius-card) var(--radius-card) 0; background: #ffffff; overscroll-behavior: contain;
+  border-radius: 0 var(--radius-card) var(--radius-card) 0; background: var(--surface); overscroll-behavior: contain;
 }
 .gantt__time:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .gantt__time-size { height: 100%; }
@@ -32,9 +32,9 @@
 .gantt__body [data-part="start"], .gantt__body [data-part="end"] { cursor: ew-resize; }
 .gantt__body [data-part="link"] { cursor: crosshair; }
 .gantt__body [data-part="marker"] { cursor: help; }
-.gantt__active { fill: rgba(67, 56, 202, 0.08); pointer-events: none; }
-.gantt__ghost { fill: rgba(67, 56, 202, 0.18); stroke: #4338ca; stroke-dasharray: 4 3; pointer-events: none; }
-.gantt__linking { stroke: #4338ca; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.gantt__active { fill: var(--accent); fill-opacity: 0.08; pointer-events: none; }
+.gantt__ghost { fill: var(--accent); fill-opacity: 0.18; stroke: var(--accent); stroke-dasharray: 4 3; pointer-events: none; }
+.gantt__linking { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
 .gantt__tip {
   position: absolute; z-index: 5; max-width: 320px; padding: 6px 9px; border-radius: var(--radius-control); background: #111318; color: #ffffff;
   font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: var(--shadow-float); white-space: nowrap;
@@ -64,5 +64,4 @@ label.gantt__set { border: 0; padding: 0; }
   html.gantt-printing body > *:not(.gantt__print) { display: none !important; }
   html.gantt-printing .gantt__print { display: block; }
   html.gantt-printing .gantt__print svg { width: 100%; height: auto; }
-  @page { size: landscape; margin: 10mm; }
 }

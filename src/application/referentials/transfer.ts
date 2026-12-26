@@ -27,7 +27,7 @@ const entryContext = (services: ReferentialServices) => ({
 /** The referential as a table of texts: what the import reads back to the same values. */
 export function exportReferential(services: ReferentialServices, entity: string, separator = '\t'): Result<{ name: string; text: string; rows: number }> {
   const def = services.store.entityDef(entity);
-  if (!def) return refused({ code: 'UNKNOWN_ENTITY', entity, message: `Unknown list: ${entity}.` });
+  if (!def) return refused({ code: 'UNKNOWN_ENTITY', entity, message: `Unknown list: ${entity}.`, params: { entity } });
   const fields = transferFields(def);
   const ctx = entryContext(services);
   const recs = orderBySort(services.store.table(entity).all().filter((rec) => !services.store.isHidden(entity, rec.id)), sortFieldOf(def)?.key);

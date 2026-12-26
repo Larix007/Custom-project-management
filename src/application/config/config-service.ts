@@ -34,17 +34,17 @@ function fieldProblem(pack: ConfigPack, entity: EntityDef, field: FieldDef): Ref
   const where = { entity: entity.key, field: field.key };
   if (field.label.trim().length === 0) return { code: 'FIELD_NO_LABEL', message: 'A field needs a name.', ...where };
   if (!FIELD_KINDS.includes(field.kind)) {
-    return { code: 'FIELD_BAD_KIND', message: `'${String(field.kind)}' is not a kind of field.`, ...where };
+    return { code: 'FIELD_BAD_KIND', message: `'${String(field.kind)}' is not a kind of field.`, params: { kind: String(field.kind) }, ...where };
   }
   if ((field.kind === 'list' || field.kind === 'multilist')
     && !pack.lists.some((list) => list.id.toUpperCase() === (field.list ?? '').toUpperCase())) {
-    return { code: 'FIELD_NO_LIST', message: `${field.label}: choose the list this field takes its values from.`, ...where };
+    return { code: 'FIELD_NO_LIST', message: `${field.label}: choose the list this field takes its values from.`, params: { label: field.label }, ...where };
   }
   if ((field.kind === 'ref' || field.kind === 'multiref') && !pack.entities.some((e) => e.key === field.ref)) {
-    return { code: 'FIELD_NO_ENTITY', message: `${field.label}: choose what this field refers to.`, ...where };
+    return { code: 'FIELD_NO_ENTITY', message: `${field.label}: choose what this field refers to.`, params: { label: field.label }, ...where };
   }
   if (field.derived) {
-    return { code: 'FIELD_DERIVED', message: `${field.label}: a custom field cannot be computed.`, ...where };
+    return { code: 'FIELD_DERIVED', message: `${field.label}: a custom field cannot be computed.`, params: { label: field.label }, ...where };
   }
   return null;
 }
@@ -120,7 +120,7 @@ export function createConfigService(store: Store, reference: ConfigPack, name: G
 
     addCustomField(entityKey, field) {
       const def = entity(entityKey);
-      if (!def) return refused({ code: 'CONFIG_UNKNOWN_ENTITY', message: `Unknown entity '${entityKey}'.` });
+      if (!def) return refused({ code: 'CONFIG_UNKNOWN_ENTITY', message: `Unknown entity '${entityKey}'.`, params: { entity: entityKey } });
       const label = field.label.trim();
       const keys = def.fields.map((f) => f.key);
       const key = field.key && field.key.trim().length > 0 ? field.key.trim() : customFieldKey(label, keys);
@@ -131,7 +131,7 @@ export function createConfigService(store: Store, reference: ConfigPack, name: G
         || def.fields.some((f) => f.label.trim().toLowerCase() === label.toLowerCase())) {
         return refused({
           code: 'FIELD_EXISTS', entity: entityKey, field: key,
-          message: `${def.label} already has a field named '${label}'.`,
+          message: `${def.label} already has a field named '${label}'.`, params: { entity: def.label, label },
         });
       }
       const next = clone(overrides);
@@ -148,7 +148,7 @@ export function createConfigService(store: Store, reference: ConfigPack, name: G
       if (!def || !current) {
         return refused({
           code: 'FIELD_NOT_CUSTOM', entity: entityKey, field: key,
-          message: `'${key}' is not a custom field of ${def?.label ?? entityKey}.`,
+          message: `'${key}' is not a custom field of ${def?.label ?? entityKey}.`, params: { field: key, entity: def?.label ?? entityKey },
         });
       }
       const edited: FieldDef = { ...current, ...patch, key, custom: true };
@@ -158,7 +158,7 @@ export function createConfigService(store: Store, reference: ConfigPack, name: G
       if (def.fields.some((f) => f.key !== key && f.label.trim().toLowerCase() === edited.label.toLowerCase())) {
         return refused({
           code: 'FIELD_EXISTS', entity: entityKey, field: key,
-          message: `${def.label} already has a field named '${edited.label}'.`,
+          message: `${def.label} already has a field named '${edited.label}'.`, params: { entity: def.label, label: edited.label },
         });
       }
       // The kind of a field that holds values does not change: they would no longer read.
@@ -166,7 +166,7 @@ export function createConfigService(store: Store, reference: ConfigPack, name: G
         const used = store.table(entityKey).all({ includeDeleted: true }).filter((rec) => !isEmptyValue(rec[key])).length;
         if (used > 0) {
           return refused({
-            code: 'FIELD_HAS_DATA', entity: entityKey, field: key, params: { count: used },
+            code: 'FIELD_HAS_DATA', entity: entityKey, field: key, params: { count: used, label: current.label },
             message: `${current.label} holds a value on ${used} record(s): its kind cannot change.`,
           });
         }
@@ -183,7 +183,7 @@ export function createConfigService(store: Store, reference: ConfigPack, name: G
       if (!def || !customOf(entityKey, key)) {
         return refused({
           code: 'FIELD_NOT_CUSTOM', entity: entityKey, field: key,
-          message: `'${key}' is not a custom field of ${def?.label ?? entityKey}.`,
+          message: `'${key}' is not a custom field of ${def?.label ?? entityKey}.`, params: { field: key, entity: def?.label ?? entityKey },
         });
       }
       const removed = customOf(entityKey, key)!;

@@ -9,176 +9,41 @@ import type { Reader } from '../../domain/model/reading';
 import type { StoreRule } from '../../domain/model/rules';
 import { isDeleted } from '../../domain/data/deleted';
 import { parseNumber } from '../../domain/util/numbers';
+import { formatCents } from '../../domain/util/money';
 import { clean, isBlank } from '../../domain/util/text';
-import { splitCodes } from '../../domain/work/deps/graph';
-import {
-  amountsAddUp, commentsWithNote, convertedNote, deletedByConversion, equalParts, levelChangeLog, mergedComments, mergedDates, needsQuestion, reopenedNote,
-  NOTE_HEAD, type LevelChoice,
-} from '../../domain/work/levelchange';
+import { commentsWithNote, convertedNote, equalParts, mergedComments, mergedDates, reopenedNote, LEVEL_QUESTION, type LevelChoice, type MergedDates } from '../../domain/work/levelchange';
+import type { LevelSay } from '../../domain/work/level-texts';
 import { workRefusal } from '../../domain/work/messages';
-import { itemOfType, levelByKey, lineLabel, linesUnder, rootIdOf, statusContext, subItemsOf, typeLevel, typeName, type LineRef, type WorkContext } from '../../domain/work/model';
-import type { LevelDef } from '../../domain/model/schema';
+import { itemOfType, lineLabel, lineOf, rootIdOf, statusContext, subItemsOf, typeLevel, typeName, type LineRef, type WorkContext } from '../../domain/work/model';
+import type { EntityDef, LevelDef } from '../../domain/model/schema';
+import { namedLines } from '../../domain/work/off-level';
 import { isCancelled, isClosed } from '../../domain/work/status';
 import { contextOf, FORM_COMMAND, type WorkServices } from './context';
-import { levelPastHook, sumPasts, type ItemPast, type LevelPastHook } from './level-past';
+import { amountOf, broughtOf, levelImpact, noteHead, openLines, speakerOf, type LevelImpact, type LevelServices, type ProjectImpact } from './level-impact';
+import { levelPastHook, sumPasts, type ItemPast, type LevelPastHook, type LevelTotals } from './level-past';
+import { deletedLog, mergeReport, refusedReport, reportHead, splitReport, stayingText, type Speaker } from './level-report';
+import { levelNoteSay, levelPlaces, type LevelPlaces } from './level-say';
 
-export interface ProjectImpact {
-  projectId: string;
-  label: string;
-  /** Living items of the type on the lines of the level it leaves. */
-  items: Rec[];
-  subItems: number;
-  /** What converting would do, or why it cannot be done for this project. */
-  plan: string;
-  refusal?: string;
-}
-
-export interface LevelImpact {
-  typeId: string;
-  typeName: string;
-  from: LevelDef;
-  to: LevelDef;
-  levelChanges: boolean;
-  merge: boolean;
-  projects: ProjectImpact[];
-  itemCount: number;
-  subItemCount: number;
-  /** Milestones of the old level that cite the type: they will read it missing. */
-  milestones: string[];
-  /** Template elements that reserve the type to values of the subset: an upper-level step ignores them. */
-  reservedElements: number;
-  /** Items that name the type among their own predecessors: they keep it. */
-  ownLinks: number;
-  choices: LevelChoice[];
-  needsQuestion: boolean;
-}
-
-const head = (ctx: WorkContext): string => ctx.options.levelChange?.noteHead ?? NOTE_HEAD;
-
-/** R-SCH-52: the living items of a type that are on lines of another level than `level`. */
-function offLevelItems(ctx: WorkContext, typeId: string, level: LevelDef, past?: LevelPastHook): Rec[] {
-  const fields = ctx.options.item.fields;
-  if (!fields.type) return [];
-  return ctx.reader.table(ctx.options.item.entity).find(fields.type, typeId).filter((item) => {
-    if (isDeleted(item) || (fields.parent && !isBlank(item[fields.parent]))) return false;
-    // R-SCH-58: an item an earlier change of level kept closed with its past is not left over.
-    if (past?.isKept(ctx, item)) return false;
-    const line = lineOfItem(ctx, item);
-    return line !== undefined && line.level.key !== level.key;
-  });
-}
-
-function lineOfItem(ctx: WorkContext, item: Rec): LineRef | undefined {
-  for (const level of [...ctx.levels].reverse()) {
-    const id = level.workItemField ? clean(item[level.workItemField]) : '';
-    if (id !== '') return { level, id };
-  }
-  return undefined;
-}
-
-const isOpenLine = (ctx: WorkContext, level: LevelDef, rec: Rec): boolean => {
-  const field = ctx.reader.entityDef(level.entity)?.fields.find((candidate) => candidate.list === ctx.options.statusList)?.key;
-  return !field || !isClosed(statusContext(ctx), rec[field]);
-};
-
-/** The amount of a field an item brings to the new level: with a past, only what is not past (R-SCH-57). */
-const broughtOf = (item: Rec, field: string, past?: LevelPastHook, cut?: ItemPast): number => (past && cut && field === past.costField ? cut.converted : parseNumber(item[field]) ?? 0);
-const amountOf = (ctx: WorkContext, item: Rec, past?: LevelPastHook): number =>
-  (ctx.options.levelChange?.amounts ?? []).reduce((sum, field) => sum + broughtOf(item, field, past, past?.pastOf(ctx, item)), 0);
-const upperPlace = (level: LevelDef): string => `the ${level.label} line`;
-const lowerPlace = (ctx: WorkContext, level: LevelDef, id: string): string => `${level.label} ${lineLabel(ctx, { level, id }).split(' / ').pop() ?? ''}`;
-
-/** Why a project cannot be converted, or '' (R-SCH-55, R-SCH-56). */
-function convertRefusal(ctx: WorkContext, impact: Pick<LevelImpact, 'typeId' | 'to' | 'merge'>, projectId: string, items: readonly Rec[], past?: LevelPastHook): string {
-  const root = ctx.levels[0]!;
-  const status = statusContext(ctx);
-  if (projectId === '') return `these items have no ${root.label}. Give them one first`;
-  if (impact.merge) {
-    const holder = itemOfType(ctx, { level: impact.to, id: projectId }, impact.typeId, { includeDeleted: true });
-    if (holder && isDeleted(holder) && !deletedByConversion(holder[ctx.options.item.fields.comments ?? ''], head(ctx))) {
-      return `an item of this type deleted by hand holds the place on the ${impact.to.label} line. Restore it once the type is a ${impact.to.label} step, then save the type again`;
-    }
-    const counted = items.filter((item) => !isCancelled(status, item[ctx.options.item.fields.status]));
-    if (!amountsAddUp(counted.map((item) => ({ amount: amountOf(ctx, item, past), same: (ctx.options.levelChange?.sameFields ?? []).map((field) => item[field]) })))) {
-      return 'their amounts cannot be added up: they do not share the same values. Give them the same values first';
-    }
-    if (!past) return '';
-    // R-SCH-57: the item in place takes nothing that would change its past months; a window that cannot be cut refuses the project.
-    const cuts = items.map((item) => ({ item, cut: past.pastOf(ctx, item) }));
-    const target = itemOfType(ctx, { level: impact.to, id: projectId }, impact.typeId);
-    const converted = sumPasts(cuts.map((entry) => entry.cut)).converted;
-    let refusal = target ? past.targetRefusal(ctx, target, upperPlace(impact.to), converted, false) : '';
-    for (const { item, cut } of cuts) if (refusal === '') refusal = past.sourceRefusal(ctx, item, lowerPlace(ctx, lineOfItem(ctx, item)!.level, lineOfItem(ctx, item)!.id), cut, false);
-    return refusal;
-  }
-  if (items.length > 1) return `${items.length} items of this type are on the ${root.label} line. Delete the extra ones first`;
-  const lines = linesUnder(ctx, impact.to, projectId).filter((rec) => isOpenLine(ctx, impact.to, rec));
-  if (lines.length === 0) return `it has no open ${impact.to.label} (living, not closed): its item stays as it is. Add a ${impact.to.label}, then save the type again; or delete the item`;
-  for (const line of lines) {
-    const holder = itemOfType(ctx, { level: impact.to, id: line.id }, impact.typeId, { includeDeleted: true });
-    if (holder && isDeleted(holder) && !deletedByConversion(holder[ctx.options.item.fields.comments ?? ''], head(ctx))) {
-      return `an item of this type deleted by hand holds the place on ${impact.to.label} ${lineLabel(ctx, { level: impact.to, id: line.id })}. Restore it once the type is a ${impact.to.label} step, then save the type again`;
-    }
-  }
-  if (!past) return '';
-  // R-SCH-57: the source is cut at the current month; an item already on a line takes a part only when its own past months stay as they are.
-  const source = items[0]!;
-  const cut = past.pastOf(ctx, source);
-  let refusal = past.sourceRefusal(ctx, source, upperPlace(root), cut, true);
-  for (const line of lines) {
-    const other = itemOfType(ctx, { level: impact.to, id: line.id }, impact.typeId);
-    if (other && refusal === '') refusal = past.targetRefusal(ctx, other, lowerPlace(ctx, impact.to, line.id), cut.converted, true, source);
-  }
-  return refusal;
-}
-
-/** R-SCH-53: what changing the level of a type to `newLevel` entails, project by project. Reads only. */
-export function levelImpact(services: WorkServices, typeId: string, newLevel: string): Result<LevelImpact> {
-  const ctx = contextOf(services);
-  const type = ctx?.options.types ? ctx.reader.table(ctx.options.types.entity).get(typeId) : undefined;
-  const to = ctx ? levelByKey(ctx, newLevel) : undefined;
-  if (!ctx || !type) return { ok: false, refusal: workRefusal('WORK_TYPE_UNKNOWN', { type: typeId }) };
-  if (!to) return { ok: false, refusal: workRefusal('WORK_LEVEL_UNKNOWN', { level: newLevel }) };
-  const current = typeLevel(ctx, type) ?? ctx.levels[0]!;
-  const past = levelPastHook(services.store);
-  const items = offLevelItems(ctx, type.id, to, past);
-  const from = current.key !== to.key ? current : (items[0] ? lineOfItem(ctx, items[0])!.level : current);
-  const merge = ctx.levels.indexOf(to) < ctx.levels.indexOf(from);
-  const root = ctx.levels[0]!;
-  const byProject = new Map<string, Rec[]>();
-  for (const item of items) {
-    const id = rootIdOf(ctx, item);
-    byProject.set(id, [...(byProject.get(id) ?? []), item]);
-  }
-  const base = { typeId: type.id, to, merge };
-  const projects = [...byProject].map(([projectId, mine]): ProjectImpact => {
-    const label = projectId === '' ? `(no ${root.label})` : lineLabel(ctx, { level: root, id: projectId });
-    const refusal = convertRefusal(ctx, base, projectId, mine, past);
-    const openLines = merge ? 0 : linesUnder(ctx, to, projectId).filter((rec) => isOpenLine(ctx, to, rec)).length;
-    const plan = refusal !== '' ? `${label}: not converted: ${refusal}.`
-      : merge ? `${label}: ${mine.length} item(s) become one item of the ${to.label} line.` : `${label}: the item is copied on ${openLines} open ${to.label} line(s).`;
-    return { projectId, label, items: mine, subItems: mine.reduce((sum, item) => sum + subItemsOf(ctx, item.id).length, 0), plan, refusal: refusal || undefined };
-  });
-  const milestones = ctx.options.milestones;
-  const cites = (value: unknown): boolean => splitCodes(value).includes(type.id.toUpperCase());
-  const citing = milestones ? ctx.reader.table(milestones.entity).all().filter((rec) => !isDeleted(rec)
-    && (!milestones.fields.level || levelByKey(ctx, rec[milestones.fields.level])?.key === from.key)
-    && (cites(milestones.fields.closingType ? rec[milestones.fields.closingType] : '') || cites(milestones.fields.requiredTypes ? rec[milestones.fields.requiredTypes] : ''))) : [];
-  const templates = ctx.options.templates;
-  const reserved = templates?.items.fields.subset && merge ? ctx.reader.table(templates.items.entity).find(templates.items.fields.type, type.id)
-    .filter((rec) => !isDeleted(rec) && !isBlank(rec[templates.items.fields.subset!])).length : 0;
-  const own = ctx.options.item.fields.predecessors;
-  const ownLinks = own ? ctx.reader.table(ctx.options.item.entity).all().filter((rec) => !isDeleted(rec) && cites(rec[own])).length : 0;
-  const levelChanges = current.key !== to.key;
-  return { ok: true, value: {
-    typeId: type.id, typeName: typeName(ctx, type), from, to, levelChanges, merge, projects, itemCount: items.length,
-    subItemCount: projects.reduce((sum, project) => sum + project.subItems, 0), milestones: citing.map((rec) => clean(rec[milestones!.fields.name])),
-    reservedElements: reserved, ownLinks, choices: levelChanges ? ['convert', 'delete'] : ['convert', 'delete', 'leave'], needsQuestion: needsQuestion(levelChanges, items.length),
-  } };
-}
+export { levelImpact, type LevelImpact, type LevelServices, type ProjectImpact } from './level-impact';
 
 export interface LevelChangeInput { typeId: string; newLevel: string; choice: LevelChoice; /** Other values of the type saved in the same gesture (the type form). */ values?: Record<string, unknown> }
-export interface LevelChangeReport { converted: number; created: number; deleted: number; /** Old items kept, closed, with their past (R-SCH-57). */ kept: number; lines: string[]; refused: string[]; log: string }
+export interface LevelChangeReport {
+  converted: number; created: number; deleted: number;
+  /** Old items kept, closed, with their past (R-SCH-57). */
+  kept: number;
+  /** What was done: how many projects were converted, then a sentence each. */
+  head: string;
+  lines: string[];
+  refused: string[];
+  /** The line of the log (R-SCH-54). */
+  log: string;
+}
+
+/** One project being converted: the words, the notes written in the data, the past, the items an earlier conversion deleted that are back. */
+interface Conversion {
+  schema: readonly EntityDef[];
+  ctx: WorkContext; w: Writer; impact: LevelImpact; report: LevelChangeReport; speaker: Speaker; note: LevelSay; noted: LevelPlaces; past?: LevelPastHook; restored: ReadonlySet<string>;
+}
 
 /** The comments with a line added last, within the cap: what does not fit of the comments is cut, never the line. */
 function commentsWithNoteLine(current: unknown, line: string, max: number): string {
@@ -206,37 +71,68 @@ function moveSubItems(ctx: WorkContext, w: Writer, from: Rec, to: Rec): number {
   return children.length;
 }
 
-function retire(ctx: WorkContext, w: Writer, item: Rec, goneTo: string): void {
+function retire({ ctx, w, note }: Conversion, item: Rec, goneTo: string): void {
   const comments = ctx.options.item.fields.comments;
   const values: Record<string, unknown> = {};
   // Its amounts are carried by where it went: taken off it, a restoration (a way back) never counts them twice (Ref_LevelWrite.TakeCostOff).
-  if (!isCancelled(statusContext(ctx), item[ctx.options.item.fields.status])) for (const field of ctx.options.levelChange?.amounts ?? []) if ((parseNumber(item[field]) ?? 0) !== 0) values[field] = 0;
-  if (comments) values[comments] = commentsWithNote(item[comments], convertedNote(goneTo, head(ctx)), ctx.options.maxComments);
+  const amount = isCancelled(statusContext(ctx), item[ctx.options.item.fields.status]) ? 0 : amountOf(ctx, item);
+  if (amount !== 0) for (const field of ctx.options.levelChange?.amounts ?? []) if ((parseNumber(item[field]) ?? 0) !== 0) values[field] = 0;
+  const gone = amount === 0 ? goneTo : `${goneTo}${note('work.level.note.moved', { amount: formatCents(Math.round(amount), { group: '', decimal: '.' }) })}`;
+  if (comments) values[comments] = commentsWithNote(item[comments], convertedNote(gone, noteHead(ctx)), ctx.options.maxComments);
   if (Object.keys(values).length > 0) w.update(ctx.options.item.entity, item.id, values);
   w.softDelete(ctx.options.item.entity, [item.id]);
 }
 
 /** R-SCH-57: the old items once the new ones are written: one with a past keeps it, closed; the others are deleted. Returns how many are kept. */
-function dispose(ctx: WorkContext, w: Writer, sources: readonly Rec[], cuts: Map<string, ItemPast> | undefined, past: LevelPastHook | undefined, goneTo: string): number {
+function dispose(run: Conversion, sources: readonly Rec[], cuts: Map<string, ItemPast> | undefined, goneTo: string): number {
   let kept = 0;
   for (const rec of sources) {
     const cut = cuts?.get(rec.id);
-    if (past && cut?.kept) { w.update(ctx.options.item.entity, rec.id, past.keepSource(ctx, rec, cut, goneTo)); kept++; } else retire(ctx, w, rec, goneTo);
+    if (run.past && cut?.kept) { run.w.update(run.ctx.options.item.entity, rec.id, run.past.keepSource(run.ctx, rec, cut, goneTo)); kept++; } else retire(run, rec, goneTo);
   }
   return kept;
 }
 
-function mergeProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project: ProjectImpact, report: LevelChangeReport, past?: LevelPastHook): void {
+/** The totals of the type in a project: every living item of it, on both levels (Dom_LevelConvert.TotalsAgree). */
+function totalsOf({ ctx, impact, past }: Pick<Conversion, 'ctx' | 'impact' | 'past'>, projectId: string): LevelTotals | undefined {
+  if (!past) return undefined;
+  const type = ctx.options.item.fields.type!;
+  return past.totals(ctx, ctx.reader.table(ctx.options.item.entity).find(type, impact.typeId).filter((item) => !isDeleted(item) && rootIdOf(ctx, item) === projectId));
+}
+
+/** The status and the dates of the merged item (Ref_LevelWrite.WriteMergedDates); one with a past of its own keeps its window. */
+function mergedValues({ ctx, impact, note }: Conversion, target: Rec | undefined, dates: MergedDates, keepWindow: boolean): Record<string, unknown> {
+  const f = ctx.options.item.fields;
+  const status = statusContext(ctx);
+  const values: Record<string, unknown> = { [f.status]: dates.status };
+  if (dates.end && !keepWindow) values[f.end] = dates.end;
+  if (f.completedOn && dates.completedOn) values[f.completedOn] = dates.completedOn;
+  else if (f.completedOn && !isBlank(target?.[f.completedOn])) values[f.completedOn] = null;
+  if (isCancelled(status, dates.status)) {
+    if (f.cancelledOn && dates.cancelledOn && isBlank(target?.[f.cancelledOn])) values[f.cancelledOn] = dates.cancelledOn;
+    if (f.cancelReason && isBlank(target?.[f.cancelReason])) {
+      values[f.cancelReason] = `${noteHead(ctx)}: ${note('work.level.note.allCancelled', { from: impact.from.label, cancelled: dates.status })}`;
+    }
+  } else for (const field of [f.cancelledOn, f.cancelledBy, f.cancelReason]) if (field && !isBlank(target?.[field])) values[field] = null;
+  if (keepWindow || !dates.start) return values;
+  if (f.start && (isClosed(status, dates.status) || !dates.end)) values[f.start] = dates.start;
+  if (f.leadTime && dates.end && dates.start <= dates.end) values[f.leadTime] = Math.round((Date.parse(dates.end) - Date.parse(dates.start)) / 86400000);
+  return values;
+}
+
+function mergeProject(run: Conversion, project: ProjectImpact): void {
+  const { ctx, w, impact, report, speaker, note, noted, past } = run;
   const item = ctx.options.item;
   const f = item.fields;
   const status = statusContext(ctx);
   const targetLine: LineRef = { level: impact.to, id: project.projectId };
-  const members = project.items.map((rec) => ({ rec, label: lineLabel(ctx, lineOfItem(ctx, rec)!).split(' / ').pop() ?? '' }));
-  const dates = mergedDates(status, members.map(({ rec }) => ({
+  const members = project.items.map((rec, index) => ({ rec, label: project.lines[index] ?? '' }));
+  let target = itemOfType(ctx, targetLine, impact.typeId);
+  const made = !target ? 'created' : run.restored.has(target.id) ? 'restored' : 'existing';
+  // The item in place counts among them (Ref_LevelStage.StageMerge): its status and its dates are merged with theirs.
+  const dates = mergedDates(status, [...project.items, ...(target ? [target] : [])].map((rec) => ({
     status: rec[f.status], start: f.start ? rec[f.start] : null, end: rec[f.end], completedOn: f.completedOn ? rec[f.completedOn] : null, cancelledOn: f.cancelledOn ? rec[f.cancelledOn] : null,
   })));
-  let target = itemOfType(ctx, targetLine, impact.typeId);
-  const created = !target;
   const values: Record<string, unknown> = {};
   const cuts = past ? new Map(project.items.map((rec) => [rec.id, past.pastOf(ctx, rec)] as const)) : undefined;
   const sums = cuts ? sumPasts([...cuts.values()]) : undefined;
@@ -245,34 +141,36 @@ function mergeProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project:
   if (target && reopened) Object.assign(values, past!.reopen(ctx, target, ''));
   // R-SCH-57: one with a past of its own keeps its window (the project was refused when it would take a part).
   const ownPast = target && past ? past.ownPast(ctx, target) : 0;
-  if ((!target || reopened || !isClosed(status, target[f.status]) || isCancelled(status, target[f.status])) && ownPast === 0) {
-    // A cancelled target the merge reopens keeps a note of what it was (R-SCH-58).
-    if (target && isCancelled(status, target[f.status]) && !isCancelled(status, dates.status) && f.comments) {
-      values[f.comments] = commentsWithNote(target[f.comments], reopenedNote(f.cancelledOn ? target[f.cancelledOn] : null, f.cancelledBy ? target[f.cancelledBy] : null, f.cancelReason ? target[f.cancelReason] : null, head(ctx)), ctx.options.maxComments);
-    }
-    values[f.status] = dates.status;
-    if (dates.end) values[f.end] = dates.end;
-    if (f.start && dates.start && isClosed(status, dates.status)) values[f.start] = dates.start;
-    if (f.leadTime && dates.start && dates.end && dates.start <= dates.end) values[f.leadTime] = Math.round((Date.parse(dates.end) - Date.parse(dates.start)) / 86400000);
-    if (f.completedOn && dates.completedOn) values[f.completedOn] = dates.completedOn;
-    if (f.cancelledOn && dates.cancelledOn) values[f.cancelledOn] = dates.cancelledOn;
-  }
-  if (f.comments) values[f.comments] = mergedComments(values[f.comments] ?? target?.[f.comments], members.map(({ rec, label }) => ({ label, comments: rec[f.comments!] })), ctx.options.maxComments, ctx.options.levelChange?.noteOverflow) || null;
+  // A cancelled target the merge reopens keeps a note of what it was (R-SCH-58).
+  const back = target && isCancelled(status, target[f.status]) && !isCancelled(status, dates.status)
+    ? reopenedNote(f.cancelledOn ? target[f.cancelledOn] : null, f.cancelledBy ? target[f.cancelledBy] : null, f.cancelReason ? target[f.cancelReason] : null, noteHead(ctx)) : '';
+  Object.assign(values, mergedValues(run, target, dates, ownPast !== 0));
   const counted = project.items.filter((rec) => !isCancelled(status, rec[f.status]));
   for (const field of ctx.options.levelChange?.amounts ?? []) {
     const sum = counted.reduce((total, rec) => total + broughtOf(rec, field, past, cuts?.get(rec.id)), 0);
     if (sum !== 0) values[field] = (parseNumber(target?.[field]) ?? 0) + sum;
   }
-  if (past && sums) {
-    // Its forecast starts at the current month; the note says what it took and what stays on the old items.
-    if (sums.converted !== 0 && ownPast === 0 && !isCancelled(status, values[f.status] ?? target?.[f.status])) Object.assign(values, past.startAtMonth(ctx, { ...(target ?? {}), [f.type!]: impact.typeId, ...values }, null));
-    if (f.comments) {
-      const note = past.targetNote(`the ${impact.from.label} items ${members.map((member) => member.label).join(', ')}`, members.length, sums);
-      values[f.comments] = [clean(values[f.comments]), note].filter((part) => part !== '').join('\n');
-    }
+  // Its forecast starts at the current month.
+  if (past && sums && sums.converted !== 0 && ownPast === 0 && !isCancelled(status, values[f.status] ?? target?.[f.status])) {
+    Object.assign(values, past.startAtMonth(ctx, { ...(target ?? {}), [f.type!]: impact.typeId, ...values }, null));
   }
+  // What it takes has the currency and the kind of what was on the old items; said when it had others (Ref_LevelWrite.AlignCost).
   const first = counted.find((rec) => amountOf(ctx, rec) !== 0);
-  for (const field of ctx.options.levelChange?.sameFields ?? []) if (first && isBlank(target?.[field]) && !isBlank(first[field])) values[field] = first[field];
+  const aligned: string[] = [];
+  for (const field of ctx.options.levelChange?.sameFields ?? []) {
+    if (!first || isBlank(first[field]) || clean(target?.[field]).toLowerCase() === clean(first[field]).toLowerCase()) continue;
+    if (target && !isBlank(target[field])) aligned.push(`${(ctx.reader.entityDef(item.entity)?.fields.find((def) => def.key === field)?.label ?? field).toLowerCase()} ${clean(target[field])} -> ${clean(first[field])}`);
+    values[field] = first[field];
+  }
+  if (f.comments) {
+    // Ref_LevelStage.MergeHead: its own comments, how it was made, what it took and what stays on the old items; then the comments of the members.
+    const own = clean(values[f.comments] ?? target?.[f.comments]) === '' ? '' : String(values[f.comments] ?? target?.[f.comments]);
+    const keptCount = sums?.kept ?? 0;
+    const lead = `${noteHead(ctx)}: ${note(`work.level.note.${made}`, { count: members.length, from: impact.from.label })}: ${fate(note, members.length - keptCount, keptCount)}.`;
+    const changes = aligned.length > 0 ? `${noteHead(ctx)}: ${note('work.level.note.aligned', { changes: aligned.join(', '), many: noted.many(impact.from) })}` : '';
+    const took = past && sums ? past.targetNote(`${noted.many(impact.from)} ${namedLines(project.lines)}`, members.length, sums) : '';
+    values[f.comments] = mergedComments([own, lead, back, changes, took].filter((part) => part !== '').join('\n'), members.map(({ rec, label }) => ({ label, comments: rec[f.comments!] })), ctx.options.maxComments, ctx.options.levelChange?.noteOverflow) || null;
+  }
   if (!target) {
     const root = ctx.levels[0]!;
     target = w.insert(item.entity, { [f.type!]: impact.typeId, ...(root.workItemField ? { [root.workItemField]: rootIdOf(ctx, project.items[0]!) } : {}),
@@ -280,33 +178,39 @@ function mergeProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project:
   } else if (Object.keys(values).length > 0) w.update(item.entity, target.id, values);
   let moved = 0;
   for (const { rec } of members) moved += moveSubItems(ctx, w, rec, target!);
-  const kept = dispose(ctx, w, project.items, cuts, past, `the ${impact.to.label} line`);
+  const staying = stayingText(speaker, ctx, run.schema, project.items, true);
+  const kept = dispose(run, project.items, cuts, noted.one(impact.to));
   report.converted += members.length;
   report.kept += kept;
-  if (created) report.created++;
-  report.lines.push(`${project.label}: ${members.length} item(s) merged into one ${created ? 'new ' : ''}item of the ${impact.to.label} line (${dates.status}${dates.end ? `, ${dates.end}` : ''})${past && sums ? `; ${past.fate(members.length - kept, kept)}; ${past.summary(sums, true, { lower: impact.from.label, upper: upperPlace(impact.to).replace(/^the /, '') })}` : ''}${moved > 0 ? `; ${moved} sub-item(s) moved` : ''}.`);
+  if (made === 'created') report.created++;
+  report.lines.push(mergeReport(speaker, {
+    project: project.label, from: impact.from, count: members.length, lines: project.lines, made, status: ctx.lists.label(ctx.options.statusList, dates.status), start: dates.start, end: dates.end,
+    sums, kept, subItems: moved, staying, totals: totalsOf(run, project.projectId),
+  }));
 }
 
-function splitProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project: ProjectImpact, report: LevelChangeReport, past?: LevelPastHook): void {
+function splitProject(run: Conversion, project: ProjectImpact): void {
+  const { ctx, w, impact, report, speaker, noted, past } = run;
   const item = ctx.options.item;
   const f = item.fields;
   const source = project.items[0]!;
   const root = ctx.levels[0]!;
-  const lines = linesUnder(ctx, impact.to, project.projectId).filter((rec) => isOpenLine(ctx, impact.to, rec));
+  const lines = openLines(ctx, impact.to, project.projectId);
   const amounts = ctx.options.levelChange?.amounts ?? [];
   const cut = past?.pastOf(ctx, source);
   const parts = new Map(amounts.map((field) => [field, equalParts(broughtOf(source, field, past, cut), lines.length)]));
-  const note = past && cut && f.comments ? past.targetNote(`the ${root.label} item`, 1, cut) : '';
+  const note = past && cut && f.comments ? past.targetNote(noted.one(root), 1, cut) : '';
   const max = ctx.options.maxComments;
   let made = 0;
+  let restored = 0;
   let firstTarget: Rec | undefined;
-  lines.forEach((line, index) => {
-    const lineRef: LineRef = { level: impact.to, id: line.id };
+  lines.forEach((lineRef, index) => {
     let target = itemOfType(ctx, lineRef, impact.typeId);
     const share: Record<string, unknown> = {};
     for (const field of amounts) { const part = parts.get(field)![index]!; if (part !== 0) share[field] = (parseNumber(target?.[field]) ?? 0) + part; }
     const takes = past !== undefined && Object.keys(share).some((field) => field === past.costField);
     if (target) {
+      if (run.restored.has(target.id)) restored++;
       if (past) {
         // R-SCH-58: kept there by an earlier change of level (a way back): reopened with the status of the source.
         if (past.isKept(ctx, target)) Object.assign(share, { [f.status]: source[f.status] }, past.reopen(ctx, target, clean(source[f.status])));
@@ -317,7 +221,7 @@ function splitProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project:
     } else {
       const values: Record<string, unknown> = {
         ...copyValues(ctx, source, [f.status, f.end, f.start, f.leadTime, f.completedOn, f.comments, f.predecessors, f.cancelReason, f.cancelledBy, f.cancelledOn, f.followUp, ...(ctx.options.levelChange?.sameFields ?? [])]),
-        [f.type!]: impact.typeId, ...(root.workItemField ? { [root.workItemField]: project.projectId } : {}), [impact.to.workItemField!]: line.id, ...share,
+        [f.type!]: impact.typeId, ...(root.workItemField ? { [root.workItemField]: project.projectId } : {}), [impact.to.workItemField!]: lineRef.id, ...share,
       };
       if (past && takes) Object.assign(values, past.startAtMonth(ctx, values, source[f.end]));
       if (note !== '') values[f.comments!] = commentsWithNoteLine(values[f.comments!], note, max);
@@ -328,19 +232,60 @@ function splitProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project:
   });
   // R-SCH-56: the sub-items go to the FIRST line.
   const moved = firstTarget ? moveSubItems(ctx, w, source, firstTarget) : 0;
-  const kept = dispose(ctx, w, [source], cut ? new Map([[source.id, cut]]) : undefined, past, `${lines.length} ${impact.to.label} line(s)`);
+  const staying = stayingText(speaker, ctx, run.schema, [source], false);
+  const kept = dispose(run, [source], cut ? new Map([[source.id, cut]]) : undefined, noted.many(impact.to));
   report.converted++;
   report.kept += kept;
   report.created += made;
-  const told = past && cut ? `; ${past.fate(1 - kept, kept)}; ${past.summary(sumPasts([cut]), false, { lower: impact.to.label, upper: upperPlace(root).replace(/^the /, '') })}` : '';
-  report.lines.push(`${project.label}: the item copied on ${lines.length} ${impact.to.label} line(s), ${made} created${told}${moved > 0 ? `; its ${moved} sub-item(s) moved to the first` : ''}.`);
+  const share = (index: number): number => amounts.reduce((sum, field) => sum + (parts.get(field)![index] ?? 0), 0);
+  report.lines.push(splitReport(speaker, {
+    project: project.label, from: impact.from, to: impact.to, count: lines.length, created: made, completed: lines.length - made - restored, restored, sums: cut ? sumPasts([cut]) : undefined,
+    firstShare: share(0), lastShare: share(lines.length - 1), subItems: moved, staying, first: lines[0], kept: kept > 0, totals: totalsOf(run, project.projectId),
+  }));
+}
+
+/** "2 deleted the same day, 1 closed with the past" (Dom_LevelPast.FateText), in the words of a note. */
+const fate = (say: LevelSay, deleted: number, kept: number): string =>
+  [deleted > 0 ? say('work.level.past.deleted', { count: deleted }) : '', kept > 0 ? say('work.level.past.closed', { count: kept }) : ''].filter((part) => part !== '').join(', ');
+
+/** The totals of a project that did not agree once converted: it is put back, its reason said (Dom_LevelConvert.TotalsRefusal). */
+class TotalsProblem extends Error {
+  constructor(readonly projectId: string, readonly refusal: string) { super(refusal); }
+}
+
+const newReport = (): LevelChangeReport => ({ converted: 0, created: 0, deleted: 0, kept: 0, head: '', lines: [], refused: [], log: '' });
+
+/** Converts the projects of an impact inside a transaction; `excluded`: those left as they are, with their reason. */
+function convertProjects(services: LevelServices, w: Writer, impact: LevelImpact, excluded: ReadonlyMap<string, string>, restored: ReadonlySet<string>, onMismatch: (problem: TotalsProblem) => void): LevelChangeReport {
+  const report = newReport();
+  const reading = contextOf(services, w)!;
+  const speaker = speakerOf(services, reading);
+  const note = levelNoteSay(services);
+  let converted = 0;
+  for (const project of impact.projects) {
+    const refusal = project.refusal ?? excluded.get(project.projectId);
+    if (refusal !== undefined) { report.refused.push(refusedReport(speaker, project.label, project.items.length, impact.from, refusal)); continue; }
+    const ctx = contextOf(services, w)!;
+    const run: Conversion = { schema: services.store.schema(), ctx, w, impact, report, speaker: { ...speaker, places: levelPlaces(ctx, speaker.say) }, note, noted: levelPlaces(ctx, note), past: speaker.past, restored };
+    const before = totalsOf(run, project.projectId);
+    if (impact.merge) mergeProject(run, project); else splitProject(run, project);
+    converted++;
+    const done = totalsOf(run, project.projectId);
+    if (speaker.past && before && done && (before.forecast !== done.forecast || before.actual !== done.actual || before.baseline !== done.baseline)) {
+      const text = (totals: LevelTotals): string => speaker.past!.totalsText(totals);
+      onMismatch(new TotalsProblem(project.projectId, speaker.say('work.level.no.totals', { root: ctx.levels[0]!.label, before: text(before), after: text(done) })));
+    }
+  }
+  report.head = reportHead(speaker, impact.typeName, impact.to, reading.levels[0]!, converted, report.refused.length);
+  report.log = [report.head, ...report.lines, ...report.refused].join(' ');
+  return report;
 }
 
 /**
  * R-SCH-53..56: saves the level of the type and applies the choice to the items of the old level,
  * project by project, in ONE gesture: one undo brings everything back, the level included.
  */
-export function changeTypeLevel(services: WorkServices, input: LevelChangeInput): Result<LevelChangeReport> {
+export function changeTypeLevel(services: LevelServices, input: LevelChangeInput): Result<LevelChangeReport> {
   const before = levelImpact(services, input.typeId, input.newLevel);
   if (!before.ok) return before;
   const impact = before.value;
@@ -348,43 +293,56 @@ export function changeTypeLevel(services: WorkServices, input: LevelChangeInput)
   if (!impact.choices.includes(input.choice)) return refuse(workRefusal('WORK_NOTHING_TO_DO'));
   const reading = contextOf(services)!;
   const levelField = reading.options.types!.fields.level;
-  const gesture = { label: `${impact.typeName}: ${impact.from.label} → ${impact.to.label}`, command: FORM_COMMAND };
+  const gesture = { label: `${impact.typeName}: ${impact.from.label} → ${impact.to.label}`, command: FORM_COMMAND, answered: LEVEL_QUESTION };
   const entity = reading.options.item.entity;
-  const past = levelPastHook(services.store);
+  const speaker = speakerOf(services, reading);
   return services.store.group(gesture, (): Result<LevelChangeReport> => {
     const saved = services.store.tryTx(gesture, (w) => { w.update(reading.options.types!.entity, impact.typeId, { ...(input.values ?? {}), ...(levelField ? { [levelField]: impact.to.key } : {}) }); });
     if (!saved.ok) return saved;
-    // R-SCH-55, R-SCH-58: an item deleted by an earlier conversion that holds the place comes back.
-    if (input.choice === 'convert') {
-      const ctx = contextOf(services)!;
-      for (const project of impact.projects.filter((candidate) => !candidate.refusal)) {
-        const lines: LineRef[] = impact.merge ? [{ level: impact.to, id: project.projectId }]
-          : linesUnder(ctx, impact.to, project.projectId).filter((rec) => isOpenLine(ctx, impact.to, rec)).map((rec) => ({ level: impact.to, id: rec.id }));
-        for (const line of lines) {
-          const holder = itemOfType(ctx, line, impact.typeId, { includeDeleted: true });
-          if (holder && isDeleted(holder)) services.store.restore({ entity, id: holder.id }, gesture);
-        }
+    if (input.choice === 'leave' || impact.itemCount === 0) {
+      const params = { type: impact.typeName, from: impact.from.label, to: impact.to.label };
+      return { ok: true, value: { ...newReport(), head: speaker.say('work.level.done.none', params), log: impact.levelChanges ? speaker.say('work.level.log.changed', params) : '' } };
+    }
+    if (input.choice === 'delete') {
+      return services.store.tryTx(gesture, (w) => {
+        const report = newReport();
+        for (const project of impact.projects) w.softDelete(entity, project.items.map((rec) => rec.id));
+        report.deleted = impact.itemCount;
+        report.log = deletedLog(speaker, { type: impact.typeName, from: impact.from, to: impact.to, count: impact.itemCount, levelChanges: impact.levelChanges, perProject: impact.projects.map((project) => `${project.label}: ${project.items.length}`) });
+        report.head = report.log;
+        return report;
+      });
+    }
+    const back = restoreHolders(services, impact, gesture);
+    // A project whose totals would not agree is put back with the whole, and the others converted again, until a round passes.
+    const excluded = new Map<string, string>();
+    for (;;) {
+      try {
+        return services.store.tryTx(gesture, (w) => {
+          for (const [id, projectId] of back) if (excluded.has(projectId)) w.softDelete(entity, [id]);
+          return convertProjects(services, w, impact, excluded, new Set(back.keys()), (problem) => { throw problem; });
+        });
+      } catch (error) {
+        if (!(error instanceof TotalsProblem) || excluded.has(error.projectId)) throw error;
+        excluded.set(error.projectId, error.refusal);
       }
     }
-    return services.store.tryTx(gesture, (w) => {
-      const report: LevelChangeReport = { converted: 0, created: 0, deleted: 0, kept: 0, lines: [], refused: [], log: '' };
-      const perProject: string[] = [];
-      for (const project of impact.projects) {
-        const ctx = contextOf(services, w)!;
-        if (input.choice === 'delete') {
-          w.softDelete(entity, project.items.map((rec) => rec.id));
-          report.deleted += project.items.length;
-          perProject.push(`${project.label}: ${project.items.length}`);
-        } else if (input.choice === 'convert') {
-          if (project.refusal) { report.refused.push(project.plan); continue; }
-          if (impact.merge) mergeProject(ctx, w, impact, project, report, past); else splitProject(ctx, w, impact, project, report, past);
-        }
-      }
-      report.log = input.choice === 'delete' ? levelChangeLog(impact.typeName, impact.from.label, impact.to.label, report.deleted, perProject)
-        : `Type '${impact.typeName}' moved from ${impact.from.label} to ${impact.to.label}: ${report.converted} item(s) converted, ${report.created} created${report.refused.length > 0 ? `, ${report.refused.length} project(s) left as they are` : ''}.`;
-      return report;
-    });
-  });
+    // Refused by a rule halfway: the level is put back with the items, nothing was changed.
+  }, { atomic: true });
+}
+
+/** R-SCH-55, R-SCH-58: the items an earlier conversion deleted that hold the places come back; their ids, with their project. */
+function restoreHolders(services: LevelServices, impact: LevelImpact, gesture: { label: string }): Map<string, string> {
+  const back = new Map<string, string>();
+  const ctx = contextOf(services)!;
+  const entity = ctx.options.item.entity;
+  for (const project of impact.projects.filter((candidate) => !candidate.refusal)) {
+    for (const line of impact.merge ? [{ level: impact.to, id: project.projectId }] : openLines(ctx, impact.to, project.projectId)) {
+      const holder = itemOfType(ctx, line, impact.typeId, { includeDeleted: true });
+      if (holder && isDeleted(holder) && services.store.restore({ entity, id: holder.id }, gesture).ok) back.set(holder.id, project.projectId);
+    }
+  }
+  return back;
 }
 
 /**
@@ -392,21 +350,16 @@ export function changeTypeLevel(services: WorkServices, input: LevelChangeInput)
  * saved and its items converted project by project, as `changeTypeLevel` does for the choice "convert".
  * No item deleted by an earlier conversion is brought back: the update runs once.
  */
-export function convertLevelIn(services: WorkServices, w: Writer, typeId: string, newLevel: string): Result<LevelChangeReport> {
+export function convertLevelIn(services: LevelServices, w: Writer, typeId: string, newLevel: string): Result<LevelChangeReport> {
   const before = levelImpact(services, typeId, newLevel);
   if (!before.ok) return before;
   const impact = before.value;
   const reading = contextOf(services, w)!;
   const levelField = reading.options.types!.fields.level;
   if (levelField && impact.levelChanges) w.update(reading.options.types!.entity, impact.typeId, { [levelField]: impact.to.key });
-  const past = levelPastHook(services.store);
-  const report: LevelChangeReport = { converted: 0, created: 0, deleted: 0, kept: 0, lines: [], refused: [], log: '' };
-  for (const project of impact.projects) {
-    if (project.refusal) { report.refused.push(project.plan); continue; }
-    const ctx = contextOf(services, w)!;
-    if (impact.merge) mergeProject(ctx, w, impact, project, report, past); else splitProject(ctx, w, impact, project, report, past);
-  }
-  report.log = `Type '${impact.typeName}' moved from ${impact.from.label} to ${impact.to.label}: ${report.converted} item(s) converted, ${report.created} created${report.refused.length > 0 ? `, ${report.refused.length} project(s) left as they are` : ''}.`;
+  const problems: string[] = [];
+  const report = convertProjects(services, w, impact, new Map(), new Set(), (problem) => problems.push(problem.refusal));
+  report.refused.push(...problems);
   return { ok: true, value: report };
 }
 
@@ -414,7 +367,7 @@ export function convertLevelIn(services: WorkServices, w: Writer, typeId: string
 function leftLevel(services: WorkServices, ctx: WorkContext, rec: Rec): { label: string; level: LevelDef } | undefined {
   if (!ctx.options.types || !ctx.options.item.fields.type) return undefined;
   const type = ctx.reader.table(ctx.options.types.entity).get(clean(rec[ctx.options.item.fields.type]));
-  const line = lineOfItem(ctx, rec);
+  const line = lineOf(ctx, rec);
   const level = typeLevel(ctx, type);
   if (!type || !line || !level || level.key === line.level.key) return undefined;
   // R-SCH-58: one a change of level kept closed with its past comes back where it was.

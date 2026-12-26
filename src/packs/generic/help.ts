@@ -193,27 +193,38 @@ Widgets are added, moved and removed in place; the layout is kept with your prof
       title: { fr: 'Documents, imports et archives', en: 'Documents, imports and archives' },
       body: {
         fr: `- **Documents** : les références d’un projet, chacune avec au plus un fichier joint, gardé dans la bibliothèque de cet appareil.
-- **Imports** : [ouvrez l’import](cmd:imports.open) pour charger un fichier CSV ou Excel avec un profil ; l’aperçu montre ce qui sera créé ou modifié avant d’écrire.
+- **Imports** : [ouvrez l’import](cmd:imports.open) pour charger un fichier CSV ou Excel avec un profil ; l’aperçu montre ce qui sera créé ou modifié avant d’écrire. L’import finit par son journal, une ligne par valeur refusée avec sa raison, que l’on copie ou que l’on garde dans un fichier ; il s’annule en un geste.
 - **Archives** : un projet clos s’écrit dans un fichier d’archive et se ramène plus tard avec ses identifiants.`,
         en: `- **Documents**: the references of a project, each with at most one attached file, kept in the library of this device.
-- **Imports**: [open the import](cmd:imports.open) to load a CSV or Excel file with a profile; the preview shows what will be created or changed before writing.
+- **Imports**: [open the import](cmd:imports.open) to load a CSV or Excel file with a profile; the preview shows what will be created or changed before writing. The import ends with its journal, one line per value refused with its reason, to copy or to keep in a file; it is undone in one gesture.
 - **Archives**: a closed project is written to an archive file and brought back later with its identifiers.`,
       },
     },
     {
       id: 'configure', section: 'more', pages: ['configuration', 'settings', 'preferences', 'referentials', 'templates'],
-      keywords: { fr: 'configuration champs listes libellés réglages préférences modèles raccourcis aide', en: 'configuration fields lists labels settings preferences templates shortcuts help' },
+      keywords: { fr: 'configuration entité vue option langue profil champs listes libellés réglages préférences modèles raccourcis aide', en: 'configuration entity view option language profile fields lists labels settings preferences templates shortcuts help' },
       title: { fr: 'Configurer', en: 'Configure' },
       body: {
         fr: `Tout ce qui se configure se modifie dans l’application, et s’annule comme le reste.
 
 | Page | On y change |
 | --- | --- |
-| **Configuration** | les champs, les formulaires, les listes de valeurs, les libellés, les options des vues |
+| **Configuration** | les entités, les champs, les formulaires, les vues et onglets, les listes de valeurs, les libellés, les options |
 | **Référentiels** | les listes de référence (personnes, catégories…) |
 | **Modèles** | les projets gardés comme modèles |
 | **Réglages** | les réglages de l’espace de travail (seuils, devise…) |
 | **Préférences** | vos choix : langue, thème, formats, raccourcis |
+
+## Votre propre entité
+
+Dans **Configuration → Entités**, donnez un nom, un pluriel, le nom du champ titre et ce dont elle dépend. Sous les projets, elle reçoit son onglet, sur la même grille que les autres listes ; ses champs s’ajoutent dans **Champs personnalisés**. **Vues et onglets** ajoute une vue, la renomme, la déplace ou la retire ; une vue livrée revient telle que livrée en un clic.
+
+## Statuts et options
+
+- **Peut devenir**, dans une liste de valeurs, dit quelles valeurs peuvent suivre chacune ; la règle vaut pour le formulaire, la grille, le collage et l’import.
+- **Options** règle chaque fonction : un nom, une aide, des bornes ; une valeur hors des bornes est refusée avec la raison.
+- La langue change aussi les noms livrés (vues, champs, commandes) ; ceux que votre équipe a donnés ne sont jamais traduits.
+- Un profil se duplique, s’exporte et s’importe ; la configuration entière aussi, par le **Fichier de configuration**.
 
 ## Clavier
 
@@ -233,11 +244,22 @@ Une rubrique se réécrit (le crayon) et une rubrique à vous s’ajoute (le plu
 
 | Page | You change |
 | --- | --- |
-| **Configuration** | fields, forms, value lists, labels, the options of the views |
+| **Configuration** | entities, fields, forms, views and tabs, value lists, names, options |
 | **Referentials** | the reference lists (people, categories…) |
 | **Templates** | the projects kept as models |
 | **Settings** | the settings of the workspace (thresholds, currency…) |
 | **Preferences** | your choices: language, theme, formats, shortcuts |
+
+## An entity of your own
+
+In **Configuration → Entities**, give a name, a plural, the name of the title field and what it hangs under. Under the projects it gets its tab, on the same grid as the other lists; its fields are added in **Custom fields**. **Views and tabs** adds a view, renames it, moves it or removes it; a delivered view comes back as delivered in one click.
+
+## Statuses and options
+
+- **May become**, in a value list, says which values may follow each one; the rule holds for the form, the grid, the paste and the import.
+- **Options** sets each feature: a name, a help, bounds; a value outside the bounds is refused with the reason.
+- The language also changes the delivered names (views, fields, commands); those your team gave are never translated.
+- A profile can be duplicated, exported and imported; so can the whole configuration, by the **Configuration file**.
 
 ## Keyboard
 

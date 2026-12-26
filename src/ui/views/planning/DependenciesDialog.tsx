@@ -6,7 +6,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { dependencyLine, dependencyLines, lineKeyOfItem, type DependencyActivity, type DependencyLineRow } from '../../../application/planning/dependency-lines';
-import { dependencyView, type DependencyLink } from '../../../application/planning/dependency-view';
+import { dependencyHeading, dependencyView, noteText, type DependencyLink } from '../../../application/planning/dependency-view';
 import { contextOf } from '../../../application/work/context';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
@@ -70,7 +70,7 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
   const selected = link !== undefined ? links[link] : undefined;
   const go = (target: DependencyLink | undefined): void => {
     if (!target) { void app.notifier.inform(t('planning.deps.selectLink'), { title: t('planning.deps.window') }); return; }
-    if (!target.id) { void app.notifier.inform(t('planning.deps.passThrough', { type: target.label }), { title: t('planning.deps.window') }); return; }
+    if (!target.id) { void app.notifier.inform(t('planning.deps.passThrough', { type: target.code || target.label }), { title: t('planning.deps.window') }); return; }
     const next = lineKeyOfItem(services, target.id);
     if (!next) { void app.notifier.inform(t('planning.deps.gone'), { title: t('planning.deps.window'), level: 'warning' }); return; }
     setAt(next); setItem(target.id); setLink(undefined);
@@ -103,7 +103,7 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
     { id: 'source', title: t('planning.deps.col.source'), kind: 'text', width: 150, value: (row) => t(row.sourceKey) },
     { id: 'due', title: t('planning.deps.col.due'), kind: 'date', width: 120, value: (row) => row.due, text: (row) => date(row.due) },
     { id: 'float', title: t('planning.deps.col.float'), kind: 'text', width: 90, align: 'right', value: (row) => row.float },
-    { id: 'note', title: t('planning.deps.col.note'), kind: 'text', width: 220, value: (row) => [...row.notes.map((note) => t(note)), row.critical ? t('planning.deps.critical') : ''].filter((note) => note !== '').join('; ') },
+    { id: 'note', title: t('planning.deps.col.note'), kind: 'text', width: 280, value: (row) => noteText(row, t) },
   ];
   const notes = [
     shown.problem !== '' ? t('planning.deps.notCalculated', { reason: shown.problem }) : '',
@@ -128,7 +128,8 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
         <Button onClick={() => refresh((n) => n + 1)} data-testid="deps-refresh">{t('planning.deps.refresh')}</Button>
       </p>
       {notes.map((note) => <p key={note} class="dialog__text" data-testid="deps-note">{note}</p>)}
-      {!view ? <p class="dialog__text" data-testid="deps-none">{t('planning.deps.selectItem')}</p> : links.length === 0 ? <p class="dialog__text" data-testid="deps-none">{t('planning.deps.noLink')}</p> : (
+      {!view ? <p class="dialog__text" data-testid="deps-none">{t('planning.deps.selectItem')}</p> : <p class="dialog__text" data-testid="deps-heading">{dependencyHeading(view, t, date)}</p>}
+      {links.length === 0 ? null : (
         <DataGrid<LinkRow>
           key={current?.id} testId="deps-links" label={t('planning.deps.window')} columns={linkColumns} rows={linkRows} rowId={(row) => `${row.side}-${row.index}`} selectable={false}
           embedded={{ maxRows: 8 }} stateKey="planning.deps.links" features={{ fill: false }} rowAttributes={(row) => ({ 'data-side': row.side })}

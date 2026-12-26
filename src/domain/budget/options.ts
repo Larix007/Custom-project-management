@@ -54,6 +54,8 @@ export interface ScenarioOptions {
 export interface PeriodOptions extends Partial<PeriodRules> {
   /** The shared setting that holds the last closed month. */
   closedThroughSetting: string;
+  /** The closing is offered only for a month that holds actual amounts; otherwise from the day alone, whatever the ledger holds (R-BUD-24). */
+  offerNeedsActuals?: boolean;
 }
 
 export interface CorrectionOptions {

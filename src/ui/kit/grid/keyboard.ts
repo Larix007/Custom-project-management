@@ -41,6 +41,8 @@ export type GridAction =
 export interface GridKeyState {
   /** A cell editor is open. */
   editing: boolean;
+  /** Escape was the last key typed on a cell: the next Tab leaves the grid instead of going to the next cell (F-APP-39). */
+  leaving?: boolean;
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -78,7 +80,7 @@ export function gridKeyAction(stroke: KeyStroke, state: GridKeyState): GridActio
     case 'End': return { type: 'jump', to: ctrl ? 'last' : 'rowEnd', extend: shift };
     case 'PageUp': return { type: 'jump', to: 'pageUp', extend: shift };
     case 'PageDown': return { type: 'jump', to: 'pageDown', extend: shift };
-    case 'Tab': return ctrl ? null : { type: 'tab', backwards: shift };
+    case 'Tab': return ctrl || state.leaving ? null : { type: 'tab', backwards: shift };
     case 'Enter': return ctrl ? { type: 'fillSelection' } : { type: 'enter', backwards: shift };
     case 'F2': return { type: 'edit' };
     case 'F10': return shift ? { type: 'menu' } : null;

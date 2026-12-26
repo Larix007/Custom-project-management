@@ -48,7 +48,8 @@ describe('the windows of the Schedule in the Tracker pack', () => {
     // `project`: R-DAT-56, the form of a new project opens on the default currency (part `budget.currency`).
     // `purchaseOrder`: R-BUD-87, reopening a closed order is asked by the form (part `budget.order`).
     // Adapted with C-BUD-58: the line of a purchase order has its own window title (Bud_Orders.TITLE_LINE).
-    expect(Object.keys(forms).sort()).toEqual(['activity', 'poLine', 'project', 'projectEvent', 'purchaseOrder', 'sourcing', 'task', 'transition']);
+    // `externalRef`, `quote`: F-IMP-15, how a document and a quote are named in the sentences about them (no other rule).
+    expect(Object.keys(forms).sort()).toEqual(['activity', 'externalRef', 'poLine', 'project', 'projectEvent', 'purchaseOrder', 'quote', 'sourcing', 'task', 'transition']);
     for (const [key, spec] of Object.entries(forms)) {
       const fields = fieldKeys(key);
       const named = [
@@ -217,7 +218,7 @@ describe('the windows of the Schedule in the Tracker pack', () => {
   });
 
   it('F-SCH-42 C-SCH-60 the form of a project event and the texts of absence: (project level), (not in the parts list), no type, --', () => {
-    expect(forms.projectEvent).toMatchObject({ titles: { create: 'Add Project Event', edit: 'Edit Project Event' }, parts: ['work.events'], captions: { transition: 'PN Level' } });
+    expect(forms.projectEvent).toMatchObject({ titles: { create: 'Add Project Event', edit: 'Edit Project Event' }, parts: ['work.events', 'variance.comment'], captions: { transition: 'PN Level' } });
     expect(entity('projectEvent').fields.find((field) => field.key === 'transition')?.options?.emptyLabel).toBe('(project level)');
     const t = (key: string): string => labels[key] ?? ({ 'kit.heldNote': 'no longer offered' } as Record<string, string>)[key] ?? key;
     expect([heldNoteOf(t, 'part'), heldNoteOf(t, 'supplier'), heldNoteOf(t, 'project'), heldNoteOf(t, undefined)])

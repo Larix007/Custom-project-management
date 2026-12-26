@@ -6,6 +6,7 @@
 import { createPortal, type ComponentChildren, type JSX, type TargetedKeyboardEvent } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useT } from './context';
+import { focusOrigin, giveFocusBack } from './focus-return';
 import { Icon } from './icons';
 import { focusReturns, layerRank, scrimZIndex } from './layer-rules';
 import { layerHost, pushLayer } from './layers';
@@ -18,7 +19,8 @@ export interface DialogProps {
   children: ComponentChildren;
   /** Buttons, the default one marked `data-autofocus`. */
   footer: ComponentChildren;
-  wide?: boolean;
+  /** Wide: a list or a table; 'full': a table of many columns, as wide as the window allows. */
+  wide?: boolean | 'full';
   testId?: string;
   /** A dialog that waits for an answer (the notifier's): in front of the ordinary dialogs, whenever they are drawn. */
   front?: boolean;
@@ -33,10 +35,11 @@ export function Dialog({ title, level, onClose, children, footer, wide, testId, 
   closeRef.current = onClose;
 
   const [depth, setDepth] = useState(0);
+  // Read before the dialog is drawn: the control it was opened from.
+  const [origin] = useState(focusOrigin);
 
   // With the layout, not after the paint: a key pressed right after the dialog shows reaches it, never the control behind.
   useLayoutEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     const pop = pushLayer(() => closeRef.current(), { modal: true, front, element: () => box.current });
     const mine = pop.rank;
     setDepth(pop.depth);
@@ -64,7 +67,7 @@ export function Dialog({ title, level, onClose, children, footer, wide, testId, 
     return () => {
       document.removeEventListener('focusin', onFocusIn);
       pop();
-      previous?.focus?.();
+      giveFocusBack(origin, box.current);
     };
   }, []);
 
@@ -90,7 +93,7 @@ export function Dialog({ title, level, onClose, children, footer, wide, testId, 
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
-        ref={box} class={`dialog${wide ? ' dialog--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}
+        ref={box} class={`dialog${wide === 'full' ? ' dialog--full' : wide ? ' dialog--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}
         data-testid={testId} onKeyDown={trap}
       >
         <div class="dialog__header">

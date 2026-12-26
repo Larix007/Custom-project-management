@@ -3,7 +3,7 @@
 // change before anything is written; one gesture.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { applyMass, checkMassField, massChoices, massFields, massHeadText, massResultText, planMass, type MassDraft } from '../../../application/matrix/mass';
+import { applyMass, checkMassField, massChoices, massFields, massHeadText, massNothingText, massRefusalLines, massResultText, planMass, type MassDraft } from '../../../application/matrix/mass';
 import type { MatrixModel } from '../../../application/matrix/model';
 import { closingDetails, type MassEntry, type MassSelection } from '../../../domain/matrix/mass';
 import { matrixRefusal } from '../../../domain/matrix/messages';
@@ -21,8 +21,6 @@ export interface MassDialogProps {
 }
 
 interface Line { ticked: boolean; text: string; append: boolean }
-
-const MAX_LISTED = 10;
 
 export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps): JSX.Element {
   const app = useApp();
@@ -47,14 +45,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
       // R-SMX-74: each count with its noun, singular or plural ("1 activity closed, and 2 open tasks closed with them").
       ...closingDetails(family, counts).map((line) => t(line.key, Object.fromEntries(Object.entries(line.counts).map(([name, part]) => [name, part.noun === '' ? part.count : t(`matrix.mass.n.${part.noun}`, { count: part.count })])))),
     ].filter((line) => line !== '');
-    if (refusals.length > 0) {
-      out.push(t('matrix.mass.leftAsIs'));
-      for (const refusal of refusals.slice(0, MAX_LISTED)) {
-        out.push(refusal.code === 'TOO_LONG' ? t('matrix.mass.tooLong', { label: refusal.label, field: refusal.reason, max: model.ctx.options.massMaxText ?? '' }) : t('matrix.mass.notCreated', { label: refusal.label, reason: refusal.reason }));
-      }
-      if (refusals.length > MAX_LISTED) out.push(t('matrix.mass.more', { count: refusals.length - MAX_LISTED }));
-    }
-    return out.join('\n');
+    return [...out, ...massRefusalLines(t, refusals, model.ctx.options.massMaxText)].join('\n');
   };
 
   const apply = (): void => {
@@ -75,7 +66,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
     if (draft.plan.steps.length === 0) {
       // R-SMX-73: nothing to write.
       onClose();
-      return void app.notifier.inform([t('matrix.mass.nothing'), draft.plan.refusals.length > 0 ? details(draft, captions) : ''].filter((part) => part !== '').join('\n\n'), { title: t('matrix.mass.title') });
+      return void app.notifier.inform(massNothingText(t, draft.plan, model.ctx.options.massMaxText), { title: t('matrix.mass.title') });
     }
     onClose();
     const question = `${t(`matrix.mass.confirm.${family}`, { count: draft.plan.counts.records })}\n\n${details(draft, captions)}\n\n${t('matrix.mass.atOnce')}`;

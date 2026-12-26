@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { showEveryType } from './smoke-kit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const file = resolve(root, 'dist/jalons.html');
@@ -89,6 +90,7 @@ try {
     await page.click(testId('form-submit'));
     await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=${number}`);
   }
+  await showEveryType(page);
   await page.evaluate((hash) => { location.hash = hash; }, projectHash);
   await page.waitForSelector(MATRIX);
   for (const number of ['0332417130', '0332417131']) {
@@ -247,12 +249,24 @@ try {
   await drawerTitle('New Activity from Schedule');
   await page.click(testId('form-cancel'));
   await page.waitForSelector(DRAWER, { state: 'detached' });
-  await cellMenu(0, TYPES[0], 'work.addRootItem');
+  // R-SMX-86 (Smx_MenuSpec: Add Project Activity... X:PART, Add Parts Activities... X:PROJECT): each Schedule offers its own.
+  await page.click(cell(0, TYPES[0]), { button: 'right' });
+  await page.waitForSelector(menuItem('matrix.batch'));
+  if (await page.locator(menuItem('work.addRootItem')).count() > 0) throw new Error('the menu of the PN Level Schedule offers Add Project Activity');
+  await page.keyboard.press('Escape');
+  await page.click('[role="tab"]:has-text("Project Schedule")');
+  await page.waitForSelector(testId('matrix-project'));
+  await page.click(`${testId('grid-matrix-project')} tbody td[data-r="0"][data-column^="f:"]`, { button: 'right' });
+  await page.waitForSelector(menuItem('work.addRootItem'));
+  if (await page.locator(menuItem('matrix.batch')).count() > 0) throw new Error('the menu of the Project Schedule offers Add Parts Activities');
+  await page.click(menuItem('work.addRootItem'));
   await page.waitForSelector(testId('form-activity'));
   await drawerTitle('New Activity');
   await has(testId('form-section-tasks'), 'Tasks (available after save)');
   await page.click(testId('form-cancel'));
   await page.waitForSelector(DRAWER, { state: 'detached' });
+  await page.click('[role="tab"]:has-text("PN Level Schedule")');
+  await page.waitForSelector(MATRIX);
 
   step = 'F-SCH-26 F-SCH-30 F-SCH-31 the Suppliers window of the PN Level of the row, its Sourcing Line form';
   await cellMenu(0, TYPES[0], 'window.suppliers');

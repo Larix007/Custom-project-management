@@ -6,7 +6,7 @@
 import type { BarState } from '../planning/gantt';
 import type { Scale } from './axis';
 import type { LevelFlags } from './rows';
-import { hexToRgb } from './spans';
+import { hexToRgb, rgbText } from '../util/colors';
 
 export const GANTT_FEATURE = 'gantt';
 
@@ -89,6 +89,34 @@ export const DEFAULT_COLORS: GanttColors = {
   markers: { done: '#1e5631', late: '#d92d20', soon: '#f2c500', open: '#3fae5a', other: '#eceff2' },
   link: '#6b7785', critical: '#d92d20',
 };
+
+/** The surface the chart is drawn on in the dark theme (the `--surface` of the kit), and the light its marks go towards. */
+const DARK_SURFACE = '#18191d';
+const LIGHT = '#ffffff';
+
+/** `share` of `over` laid on `color`; a colour that does not read is kept. */
+function mixed(color: string, over: string, share: number): string {
+  const [a, b] = [hexToRgb(color), hexToRgb(over)];
+  if (!a || !b) return color;
+  const part = (from: number, to: number): number => Math.round(from + (to - from) * share);
+  return rgbText({ r: part(a.r, b.r), g: part(a.g, b.g), b: part(a.b, b.b) });
+}
+
+/**
+ * The colours of a pack on a dark screen: what is a surface (rows, lines, header) goes down to the dark background, what is drawn
+ * straight on it (texts, links, the line of today, the mark of what is done) goes up to be read; the states, the stages and the marks keep the colours that
+ * name them. The files exported and the printed page always take the colours of the pack.
+ */
+export function onDarkScreen(colors: GanttColors): GanttColors {
+  return {
+    ...colors,
+    header: mixed(colors.header, DARK_SURFACE, 0.35), rootRow: mixed(colors.rootRow, DARK_SURFACE, 0.82), lineRow: mixed(colors.lineRow, DARK_SURFACE, 0.9),
+    separator: mixed(colors.separator, DARK_SURFACE, 0.82), baseline: mixed(colors.baseline, LIGHT, 0.6), darkText: mixed(colors.darkText, LIGHT, 0.75),
+    link: mixed(colors.link, LIGHT, 0.4), today: mixed(colors.today, LIGHT, 0.45), critical: mixed(colors.critical, LIGHT, 0.35),
+    // The darkest of the marks would be lost on the row it stands on.
+    markers: { ...colors.markers, done: mixed(colors.markers.done, LIGHT, 0.3) },
+  };
+}
 
 export const DEFAULT_GANTT_OPTIONS: GanttOptions = {
   levelWords: { root: 'ROOT', line: 'LINE', item: 'ITEM', stages: 'STAGES', markers: 'MARKERS', subItems: 'SUBITEMS' },

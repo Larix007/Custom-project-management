@@ -5,8 +5,10 @@
 // gives nothing but may name what a valid row creates (R-IMP-04..R-IMP-16, R-IMP-22).
 import { clean, fillTemplate, normalizeCode } from '../util/text';
 import { classifyChange, decideFill, fallbackValue, recordLabel, sourceLocation } from './diff';
+import { isUnit, namedPieces, numberedRows } from './lines';
+import { createMatcher, spaceOf, type Resolved } from './matching';
 import type { ImportFieldSpec, ImportProfileSpec, ImportTargetSpec } from './profile';
-import { matchingPersons, personName, RowReader, type ImportWorld, type SourceInfo, type WorldRecord } from './reading';
+import { matchingPersons, personName, RowReader, type CellReading, type ImportWorld, type SourceInfo, type WorldRecord } from './reading';
 import { ImportResult, sayWith, type Say } from './report';
 import type { SourceRow } from './source';
 
@@ -20,6 +22,8 @@ export interface PlannedCreation {
   refs: Record<string, string>;
   /** What is written once the record exists, in the same gesture: a date that closes a step closes it after its creation (R-IMP-19). */
   then?: Record<string, unknown>;
+  /** What is written once every record of the import exists: the links between them (R-IMP-24). */
+  later?: Record<string, unknown>;
   /** The fields the file filled, as the report names them. */
   fills: string[];
   fillsAs?: string;
@@ -59,20 +63,14 @@ export interface ImportPlan {
   lines: PlannedLine[];
 }
 
-type Resolved =
-  | { kind: 'none' }
-  | { kind: 'existing'; unit: string; rec: WorldRecord; display: string; written: string }
-  | { kind: 'deleted'; unit: string; rec: WorldRecord; display: string; written: string }
-  | { kind: 'new'; unit: string; display: string; written: string; segments: KeySegment[] };
-
-interface KeySegment { field: string; value?: unknown; ref?: string }
 interface Candidate extends PlannedCreation { texts: Record<string, string>; needs: Set<string>; named: boolean }
 interface Reading { text: string; value: unknown; refused: boolean; present: boolean; unknownList?: boolean }
 
 const differs = (a: string, b: string): boolean => a.trim().toLowerCase() !== b.trim().toLowerCase();
 
-export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[], world: ImportWorld, source: SourceInfo, fallback?: Say): ImportPlan {
+export function buildPlan(profile: ImportProfileSpec, given: readonly SourceRow[], world: ImportWorld, source: SourceInfo, fallback?: Say): ImportPlan {
   const say = sayWith(profile.messages, fallback);
+  const rows = numberedRows(given, profile.numbering);
   const result = new ImportResult(say);
   const reader = new RowReader(profile.columns, source, result);
   const notes = new Map<number, string[]>();
@@ -84,13 +82,9 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
     note(row, head);
   };
   const targetOf = (key: string): ImportTargetSpec | undefined => profile.targets.find((target) => target.key === key);
-  /** The records of a target: its own, or those of the target it says it shares. */
-  const spaceOf = (target: ImportTargetSpec): string => target.sameAs ?? target.key;
   const year = { year: world.year };
   const columnLabel = (key: string | undefined): string => profile.columns.find((column) => column.key === key)?.label ?? key ?? '';
   const fieldLabel = (spec: ImportFieldSpec): string => fillTemplate(spec.label ?? columnLabel(spec.column), year);
-  const indexes = new Map<string, Map<string, WorldRecord>>();
-  const resolved = new Map<string, Resolved>();
   const candidates = new Map<string, Candidate>();
   const touched = new Map<string, { target: string; label: string }>();
   const blocked = new Set<string>();
@@ -99,81 +93,14 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
   const readings = new Map<string, Reading>();
   const onceNotes = new Set<string>();
 
-  const lookupId = (part: NonNullable<ImportTargetSpec['match'][number]['lookup']>): string | undefined =>
-    world.records(part.entity).find((rec) => !rec.deleted && normalizeCode(rec.values[part.field]) === normalizeCode(part.code) && (part.active === undefined || rec.values[part.active] !== false))?.id;
-
-  function indexOf(target: ImportTargetSpec): Map<string, WorldRecord> {
-    let index = indexes.get(spaceOf(target));
-    if (index) return index;
-    index = new Map();
-    for (const rec of world.records(target.entity)) {
-      const key = target.match.map((part) => (part.target !== undefined || part.lookup !== undefined
-        ? `#${clean(rec.values[part.field])}` : normalizeCode(world.text(target.entity, part.field, rec.values[part.field])))).join('|');
-      const known = index.get(key);
-      if (!known || (known.deleted && !rec.deleted)) index.set(key, rec);
-    }
-    indexes.set(spaceOf(target), index);
-    return index;
-  }
-
-  /** The record of a target a row names: one that exists, one to create, or none when its key is incomplete. */
-  function resolve(row: SourceRow, target: ImportTargetSpec): Resolved {
-    const memoKey = `${row.row}|${target.key}`;
-    const known = resolved.get(memoKey);
-    if (known) return known;
-    const keys: string[] = [];
-    const shown: string[] = [];
-    const segments: KeySegment[] = [];
-    let written = '';
-    let complete = true;
-    for (const part of target.match) {
-      if (part.column !== undefined) {
-        const text = reader.read(row, part.column).text;
-        if (text === '' && part.optional) { keys.push(''); segments.push({ field: part.field, value: null }); continue; }
-        if (text === '') { complete = false; break; }
-        // The key is read by the rule of its field: a list by its label, a reference by its code.
-        const read = world.read(target.entity, part.field, text);
-        keys.push(normalizeCode(read.ok ? world.text(target.entity, part.field, read.value) : text));
-        shown.push(profile.columns.find((column) => column.key === part.column)?.read === 'code' ? normalizeCode(text) : text);
-        if (written === '') written = text;
-        segments.push({ field: part.field, value: read.ok ? read.value : text });
-      } else if (part.target !== undefined) {
-        const other = targetOf(part.target);
-        const owner = other ? resolve(row, other) : { kind: 'none' as const };
-        if (owner.kind === 'none' || owner.kind === 'deleted' || blocked.has(owner.unit)) { complete = false; break; }
-        keys.push(owner.kind === 'existing' ? `#${owner.rec.id}` : `@${owner.unit}`);
-        if (!part.silent) shown.push(owner.display);
-        segments.push(owner.kind === 'existing' ? { field: part.field, value: owner.rec.id } : { field: part.field, ref: owner.unit });
-      } else if (part.lookup !== undefined) {
-        const id = lookupId(part.lookup);
-        if (id === undefined) {
-          if (!onceNotes.has(`${target.key}|${part.lookup.code}`)) {
-            onceNotes.add(`${target.key}|${part.lookup.code}`);
-            result.addWarning(say('LOOKUP_MISSING', { label: target.labelPlural ?? target.label, code: part.lookup.code, fields: target.fields.map(fieldLabel).join(', ') }));
-          }
-          complete = false;
-          break;
-        }
-        keys.push(`#${id}`);
-        segments.push({ field: part.field, value: id });
-      } else {
-        const value = part.period === 'year' ? world.year : part.value;
-        keys.push(normalizeCode(value));
-        segments.push({ field: part.field, value });
-      }
-    }
-    let answer: Resolved = { kind: 'none' };
-    if (complete) {
-      const key = keys.join('|');
-      const unit = `${spaceOf(target)}|${key}`;
-      const display = shown.join('|');
-      const rec = key.includes('@') ? undefined : indexOf(target).get(key);
-      if (rec) answer = rec.deleted ? { kind: 'deleted', unit, rec, display, written } : { kind: 'existing', unit, rec, display, written };
-      else answer = { kind: 'new', unit, display, written, segments };
-    }
-    resolved.set(memoKey, answer);
-    return answer;
-  }
+  const { resolve, named } = createMatcher({
+    profile, rows, world, reader, blocked,
+    lookupMissing: (target, part) => {
+      if (onceNotes.has(`${target.key}|${part.code}`)) return;
+      onceNotes.add(`${target.key}|${part.code}`);
+      result.addWarning(say('LOOKUP_MISSING', { label: target.labelPlural ?? target.label, code: part.code, fields: target.fields.map(fieldLabel).join(', ') }));
+    },
+  });
 
   /** The value a row gives to a field of a record, read once. */
   function readField(row: SourceRow, target: ImportTargetSpec, spec: ImportFieldSpec, display: string): Reading {
@@ -182,7 +109,9 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
     if (known) return known;
     const cell = reader.read(row, spec.column);
     let reading: Reading = { text: '', value: null, refused: cell.refused, present: cell.present };
-    if (cell.text !== '') {
+    if (spec.target !== undefined || spec.names !== undefined) {
+      reading = readNamed(row, target, spec, cell);
+    } else if (cell.text !== '') {
       const params = { column: columnLabel(spec.column), value: cell.text };
       if (spec.person) {
         const matches = matchingPersons(world, spec.person, cell.text);
@@ -208,6 +137,44 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
     }
     readings.set(memoKey, reading);
     return reading;
+  }
+
+  /** R-IMP-24: a cell that names records: the record another target of the row names, or other lines and records of the same target. */
+  function readNamed(row: SourceRow, target: ImportTargetSpec, spec: ImportFieldSpec, cell: CellReading): Reading {
+    const blank: Reading = { text: '', value: null, refused: cell.refused, present: cell.present };
+    const valueOf = (found: Resolved): unknown => (found.kind === 'existing' ? found.rec.id : found.kind === 'new' ? { unit: found.unit } : null);
+    const textOf = (found: Resolved, typed: string): string => (found.kind === 'existing' ? world.text(target.entity, spec.field, found.rec.id) : typed);
+    if (spec.target !== undefined) {
+      const owner = targetOf(spec.target);
+      const found: Resolved = owner ? resolve(row, owner) : { kind: 'none' };
+      if (cell.text === '' || found.kind === 'none') return blank;
+      if (found.kind === 'deleted' || (found.kind === 'new' && owner!.create === false)) return { ...blank, refused: true };
+      return { ...blank, text: textOf(found, cell.text), value: valueOf(found) };
+    }
+    const many = spec.names === 'many';
+    if (cell.text === '') {
+      const over = many || cell.present || row.above === undefined ? undefined : rows.find((other) => other.row === row.above);
+      const found = over && resolve(over, target);
+      if (!found || found.kind === 'none' || found.kind === 'deleted') return { ...blank, present: cell.present || (!many && row.above === null), refused: cell.refused || over !== undefined };
+      return { ...blank, text: textOf(found, found.written), value: valueOf(found), present: true };
+    }
+    const byCode = (piece: string): SourceRow | undefined => rows.find((other) => other.code !== undefined && other.code.toLowerCase() === piece.toLowerCase());
+    const found: Resolved[] = [];
+    const texts: string[] = [];
+    for (const piece of namedPieces(cell.text, many, (code) => byCode(code) !== undefined, (name) => named(row, target, name).length > 0)) {
+      const line = byCode(piece);
+      const hits = line ? [resolve(line, target)] : named(row, target, piece);
+      const hit = hits.length === 1 ? hits[0]! : undefined;
+      if (!hit || hit.kind === 'none' || hit.kind === 'deleted') {
+        const problem = say(hits.length > 1 ? 'NAMED_MANY' : 'NAMED_NONE', { value: piece, kind: target.label.toLowerCase(), count: hits.length });
+        reader.refuseEntry(row, spec.column!, problem);
+        note(row, `${columnLabel(spec.column)}: ${problem}`);
+        return { ...blank, refused: true };
+      }
+      found.push(hit);
+      texts.push(textOf(hit, line ? hit.written : piece));
+    }
+    return { ...blank, text: texts.join('; '), value: many ? found.map(valueOf) : valueOf(found[0]!) };
   }
 
   function currentText(target: ImportTargetSpec, spec: ImportFieldSpec, rec: WorldRecord): string {
@@ -247,7 +214,10 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
       }
       return;
     }
-    const kind = classifyChange(current, reading.text, { clearable: spec.clearable === true, columnPresent: reading.present, refused: reading.refused });
+    // The same records in another order are the same value.
+    const held = found.rec.values[spec.field];
+    const alike = spec.names === 'many' && Array.isArray(held) && Array.isArray(reading.value) && held.length === reading.value.length && reading.value.every((item) => held.includes(item));
+    const kind = classifyChange(current, alike ? current : reading.text, { clearable: spec.clearable === true, columnPresent: reading.present, refused: reading.refused });
     if (kind === 'none') return;
     seen.set(seenKey, reading.text);
     if (kind === 'same') return result.recordFill(fieldLabel(spec), 'same');
@@ -272,7 +242,9 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
     } else if (outcome === 'different') {
       warn(row, `F|${candidate.label}|${fieldLabel(spec)}`, say('NEW_HAS_EARLIER', { label: candidate.label, field: fieldLabel(spec), value: current }), say('NEW_HAS_EARLIER_LEAD'), reading.text);
     } else if (outcome === 'write') {
-      if (spec.sets) candidate.then = { ...candidate.then, [spec.field]: reading.value, [spec.sets.field]: spec.sets.value };
+      if (spec.names === 'many') candidate.later = { ...candidate.later, [spec.field]: reading.value };
+      else if (isUnit(reading.value)) candidate.refs[spec.field] = reading.value.unit;
+      else if (spec.sets) candidate.then = { ...candidate.then, [spec.field]: reading.value, [spec.sets.field]: spec.sets.value };
       else candidate.values[spec.field] = reading.value;
       candidate.texts[spec.field] = reading.text;
       candidate.fills.push(fieldLabel(spec));
@@ -318,6 +290,8 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
     return candidate;
   }
 
+  const unknownRecord = (target: ImportTargetSpec, found: Extract<Resolved, { kind: 'new' }>): string =>
+    say(found.many !== undefined ? 'MANY_RECORDS' : 'UNKNOWN_RECORD', { label: recordLabel(target.label, found.display), count: found.many });
   const isBlocking = (target: ImportTargetSpec): boolean => target.blocking ?? target.required === true;
   const deletedMessage = (target: ImportTargetSpec, found: Extract<Resolved, { kind: 'deleted' }>): string =>
     say(profile.messages?.[`DELETED_${spaceOf(target)}`] !== undefined ? `DELETED_${spaceOf(target)}` : 'DELETED', {
@@ -344,7 +318,7 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
       } else if (found.kind === 'deleted') {
         error(row, deletedMessage(target, found)); sound = false;
       } else if (found.kind === 'new') {
-        const made = creatable(row, target) ? candidateOf(row, target, found) : say('UNKNOWN_RECORD', { label: recordLabel(target.label, found.display) });
+        const made = creatable(row, target) ? candidateOf(row, target, found) : unknownRecord(target, found);
         if (typeof made === 'string') { error(row, made); sound = false; }
         if (made === null) sound = false;
       }
@@ -376,7 +350,7 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
         compareHeld(row, target, found);
       } else if (target.create === false) {
         blocked.add(found.unit);
-        error(row, say('UNKNOWN_RECORD', { label: recordLabel(target.label, found.display) }));
+        error(row, unknownRecord(target, found));
       }
     }
   }
@@ -406,8 +380,10 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
   }
 
   for (const column of profile.columns) {
-    const feeds = profile.targets.some((target) => target.fields.some((field) => field.column === column.key));
-    if (feeds && rows.length > 0 && !(column.key in rows[0]!.cells)) result.addMissingColumn(column.label);
+    // The numbers of the lines say under which line each one stands: the column that names it is not missed.
+    const numbered = rows.some((row) => row.code !== undefined);
+    const feeds = profile.targets.some((target) => target.fields.some((field) => field.column === column.key && !(numbered && field.names === 'one')));
+    if (feeds && rows.length > 0 && !rows.some((row) => column.key in row.cells)) result.addMissingColumn(column.label);
   }
   for (const candidate of candidates.values()) {
     const target = profile.targets.find((known) => spaceOf(known) === candidate.target);
@@ -417,11 +393,31 @@ export function buildPlan(profile: ImportProfileSpec, rows: readonly SourceRow[]
       if (first !== undefined) candidate.values[spec.field] = first;
     }
   }
+  /** A record is created after the one it stands under; a loop of the file is cut and said. */
+  function ownersFirst(list: Candidate[]): Candidate[] {
+    const out: Candidate[] = [];
+    const open = new Set<Candidate>();
+    const visit = (candidate: Candidate): void => {
+      if (out.includes(candidate)) return;
+      open.add(candidate);
+      for (const [field, unit] of Object.entries(candidate.refs)) {
+        const owner = list.find((other) => other.unit === unit);
+        if (!owner) continue;
+        if (!open.has(owner)) { visit(owner); continue; }
+        delete candidate.refs[field];
+        result.addWarning(`${candidate.location}: ${say('NAMED_LOOP', { label: candidate.label, other: owner.label })}`);
+      }
+      open.delete(candidate);
+      out.push(candidate);
+    };
+    list.forEach(visit);
+    return out;
+  }
   const order = (key: string): number => profile.targets.findIndex((target) => spaceOf(target) === key);
-  const creations = [...candidates.values()].filter((candidate) => candidate.named)
-    .sort((a, b) => order(a.target) - order(b.target))
+  const ordered = ownersFirst([...candidates.values()].filter((candidate) => candidate.named).sort((a, b) => order(a.target) - order(b.target)));
+  const creations = ordered
     .map((made): PlannedCreation => ({
-      unit: made.unit, target: made.target, entity: made.entity, label: made.label, values: made.values, refs: made.refs, then: made.then,
+      unit: made.unit, target: made.target, entity: made.entity, label: made.label, values: made.values, refs: made.refs, then: made.then, later: made.later,
       fills: made.fills, fillsAs: made.fillsAs, row: made.row, location: made.location,
     }));
   result.rowsRead = rows.length;

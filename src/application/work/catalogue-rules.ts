@@ -115,6 +115,10 @@ export function milestoneRule(services: WorkServices): StoreRule {
     onSoftDelete(deletion) {
       const ctx = contextOf(services, deletion.reader);
       if (!ctx?.options.milestones || deletion.entity !== ctx.options.item.entity) return;
+      // R-SCH-54: an item left on a level its type no longer has is not the one the milestone waits for: a change of level
+      // converts or deletes it, after its question named the milestones that cite the type.
+      const line = lineOf(ctx, deletion.rec);
+      if (line && typeLevel(ctx, typeOfItem(ctx, deletion.rec))?.key !== line.level.key) return;
       const milestone = requiringMilestone(ctx, deletion.rec);
       if (!milestone) return;
       return workRefusal('WORK_REQUIRED_BY_MILESTONE', {

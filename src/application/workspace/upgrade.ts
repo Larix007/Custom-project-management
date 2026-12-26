@@ -6,10 +6,17 @@
 import { META } from '../../domain/model/kernel';
 import type { Snapshot, Verdict } from '../../domain/model/records';
 import { compatibility, ENGINE_SCHEMA } from '../../domain/workspace/format';
+import type { I18n } from '../ports/services';
 import type { Store } from '../ports/store';
 
 /** Wording: the text of the pack or of the interface under `key`, else `fallback`. */
 export type Say = (key: string, fallback: string, params?: Record<string, unknown>) => string;
+
+/** The words of an open workspace: those of the pack, else the French ones of the engine (`refusal.open.*`), else what the opening said. */
+export const openingSay = (i18n: I18n): Say => (key, fallback, params) => {
+  const known = [key, `refusal.${key}`].find((candidate) => i18n.has(candidate));
+  return known === undefined ? fallback : i18n.t(known, params);
+};
 
 /** What opening this stored workspace entails, before it is opened. */
 export function upgradePlan(stored: Pick<Snapshot, 'schemaVersion' | 'minEngineSchema'> | null, engine: number = ENGINE_SCHEMA): { verdict: Verdict; backup: boolean } {
@@ -17,6 +24,14 @@ export function upgradePlan(stored: Pick<Snapshot, 'schemaVersion' | 'minEngineS
   const verdict = compatibility(stored.schemaVersion, stored.minEngineSchema, engine);
   // Only a conversion rewrites the stored workspace: only then is a copy set aside first.
   return { verdict, backup: verdict === 'MIGRATE' };
+}
+
+/**
+ * R-GAP-01: what to say of a stored workspace BEFORE it replaces the one that is open: written by an application too
+ * recent for this one, it will open read-only. `text` is the sentence for it; '' when it can be changed.
+ */
+export function replacementWarning(stored: Pick<Snapshot, 'schemaVersion' | 'minEngineSchema'>, text: (params: Record<string, unknown>) => string, engine: number = ENGINE_SCHEMA): string {
+  return upgradePlan(stored, engine).verdict === 'TOO_OLD' ? text({ stored: stored.schemaVersion, min: stored.minEngineSchema, engine }) : '';
 }
 
 export interface OpeningFacts {

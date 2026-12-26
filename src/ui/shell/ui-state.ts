@@ -22,6 +22,8 @@ export interface UiSnapshot {
   saveProblem?: string;
   /** The records selected in the list shown: what commands act upon. */
   selection: { entity: string; ids: string[] } | null;
+  /** The record of the row under the cursor when it is not itself the selection (a line of a schedule): the commands get it as `args.line`. */
+  line?: { entity: string; id: string } | null;
   theme: 'light' | 'dark';
 }
 

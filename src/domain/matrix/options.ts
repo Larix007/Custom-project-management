@@ -69,6 +69,8 @@ export interface MatrixSheet {
   statusList?: string;
   /** "all": every root record by default; "project": the lines of the project shown. */
   scope?: 'all' | 'project';
+  /** R-SMX-86: commands of `menu` the cells of this sheet never offer (Smx_MenuSpec: an entry of the project sheet only, or of the line sheet only). */
+  menuExcept?: string[];
 }
 
 export interface MatrixFamily {
@@ -141,6 +143,12 @@ export interface MatrixOptions {
   massMaxText?: number;
   /** Sub-item columns before the column of their type (R-SMX-11). */
   subItemsFirst: boolean;
+  /**
+   * R-SMX-09: which types have a column - 'met': those at least one item of the sheet has, whatever the project shown (the first
+   * item of another type comes by the batch creation or by its form); 'all' (the default): every active type of the level too, so
+   * that typing in an empty column creates its first item.
+   */
+  typeColumns: 'met' | 'all';
   /** R-SMX-57: pairs of dates of a record that stay in order (the first never after the second), checked at the end of a gesture. */
   orders: DateOrder[];
   /** R-SMX-86: ids of the commands of other features the menu of a cell offers ('-' separates groups): dependencies, plan from the selected date, baselines. */
@@ -202,12 +210,16 @@ export function readMatrixOptions(raw: unknown): MatrixOptions | undefined {
     mass: isObject(raw.mass) ? (raw.mass as MatrixOptions['mass']) : {},
     ...(typeof raw.massMaxText === 'number' && raw.massMaxText > 0 ? { massMaxText: raw.massMaxText } : {}),
     subItemsFirst: raw.subItemsFirst !== false,
+    typeColumns: raw.typeColumns === 'met' ? 'met' : 'all',
     orders: Array.isArray(raw.orders) ? (raw.orders as DateOrder[]) : [],
     menu: Array.isArray(raw.menu) ? raw.menu.filter((entry): entry is string => typeof entry === 'string' && entry !== '') : [],
     ...(isObject(raw.defaultsFrom) ? { defaultsFrom: raw.defaultsFrom as MatrixSettingKeys } : {}),
     ...(isObject(raw.batch) ? { batch: raw.batch as BatchOptions } : {}),
   };
 }
+
+/** R-SMX-86: the commands the cells of a sheet offer; a group left empty keeps no separator (the menu drops them). */
+export const sheetMenu = (options: MatrixOptions, sheet: MatrixSheet): string[] => options.menu.filter((id) => !(sheet.menuExcept ?? []).includes(id));
 
 export function sheetOf(options: MatrixOptions, id: unknown): MatrixSheet | undefined {
   return options.sheets.find((sheet) => sheet.id === id) ?? (id === undefined ? options.sheets[0] : undefined);

@@ -17,6 +17,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
       keys: ['PN'],
       defaults: ['PN', 'PNAME', 'P.MAM', 'P.BCM', 'P.ECAR', 'PIO'],
       statusField: 'status', statusList: 'PROJECT_STATUS',
+      // R-SMX-86 (Smx_MenuSpec: flag X:PROJECT): what concerns a PN Level is not offered on a project.
+      menuExcept: ['matrix.batch', 'window.suppliers', 'work.subset'],
     },
     {
       // R-SMX-02, R-SMX-07, C-SMX-03: the PN Levels; everything but Project Status (Current Step); keys = Project Number, Part Number.
@@ -27,6 +29,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
       defaults: ['PN', 'T.NNPO', 'T.DVPM', 'T.SPACE', 'PART', 'PDESC', 'T.ENGINE', 'T.PPAP'],
       requires: ['project', 'part'], uniqueBy: ['project', 'part'],
       statusField: 'status',
+      // R-SMX-86 (Smx_MenuSpec: Add Project Activity... has the flag X:PART).
+      menuExcept: ['work.addRootItem'],
     },
   ],
   columns: fixedColumns,
@@ -95,6 +99,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
     ],
   },
   subItemsFirst: true,
+  // R-SMX-09: one column per activity type met; a type without activity has none.
+  typeColumns: 'met',
   // R-SMX-57: a project never starts after its end.
   orders: [{ entity: 'project', start: 'startDate', end: 'endDate' }],
   // R-SMX-86 (Smx_MenuSpec): what the menu of a cell adds to the gestures of the cell itself - Dependencies...,
@@ -102,7 +108,8 @@ export const matrixFeature: Partial<MatrixOptions> = {
   menu: [
     'work.predecessors', '-',
     // F-SCH-08, F-SCH-16, F-SCH-30, F-SCH-40: a step of the project, the tasks of the activity of the cell, the suppliers and the type of the PN Level of the row.
-    'work.addRootItem', 'window.tasks', 'window.suppliers', 'work.subset', '-',
+    // R-SMX-86, F-SCH-35: Add Project Activity... on the projects, Add Parts Activities... on the PN Levels (`menuExcept` of each sheet).
+    'work.addRootItem', 'matrix.batch', 'window.tasks', 'window.suppliers', 'work.subset', '-',
     'planning.line.selected', 'planning.line.first', 'planning.line.last', '-',
     'planning.all.selected', 'planning.all.first', 'planning.all.last', '-',
     'planning.baseline.take', 'planning.baseline.list', '-',

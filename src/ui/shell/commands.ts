@@ -5,12 +5,15 @@ import { undoCommands } from '../../application/history/commands';
 import { lastUserGesture } from '../../application/history/panel';
 import type { Command } from '../../application/commands';
 import type { App } from './app-model';
+import { focusPane } from './panes';
 import { WRITE_NOTES } from './history-actions';
 import { viewHistoryOf } from './view-history';
 import { importOverWorkspace, removeRestorePoint, takeRestorePoint } from '../../application/workspace/restore-points';
+import { replacementWarning } from '../../application/workspace/upgrade';
 import { exportData } from '../../application/tables/contract';
 import { exportWorkspace, readWorkspaceFile, themeMemory } from '../../application/workspace/session';
 import { PREFS } from '../../domain/model/preferences';
+import { replacedStep, reversed, writeReplaced, type Replaced } from './replaced';
 import { pickWorkspaceFile, putBackFiles, saveWorkspaceFile } from './takeover';
 
 export function applyTheme(theme: 'light' | 'dark'): void {
@@ -20,7 +23,9 @@ export function applyTheme(theme: 'light' | 'dark'): void {
 export function shellCommands(app: App): Command[] {
   const { t, ws, notifier, env } = app;
   const store = ws.store;
-  const top = (stack: { label: string }[]): string | undefined => stack[stack.length - 1]?.label;
+  // Named in the language of the user, whatever the one the gesture was made in.
+  const named = (gesture: { label: string } | undefined): string | undefined => (gesture ? app.gestureName(gesture.label) : undefined);
+  const top = (stack: { label: string }[]): string | undefined => named(stack[stack.length - 1]);
 
   // The kernel's undo and redo, said in the language of the interface (R-APP-22).
   // Ctrl+Z undoes the last gesture of the user; the application's own entries are undone from the panel.
@@ -28,8 +33,19 @@ export function shellCommands(app: App): Command[] {
   // VIEW-STATE-GESTURES-NOT-IN-HISTORY: the arrangement of a table made after the last gesture of the data is undone first.
   const arrangements = viewHistoryOf(app);
   const arranged = (kind: string): string => t(`viewHistory.${kind}`);
+  // A workspace put in the place of another one (a restore point, an import) is taken back, and made again, in its turn.
+  const replacement = (direction: Replaced['direction']): Replaced | undefined => replacedStep(env.memory, store, direction);
+  const takeReplacement = async (step: Replaced): Promise<void> => {
+    const problem = await app.restore(step.point, reversed(step));
+    if (problem) {
+      writeReplaced(env.memory, null);
+      void notifier.inform(problem, { level: 'warning' });
+    } else notifier.note(t(`${step.direction}.done`, { label: t(`history.replaced.${step.kind}`) }), { group: WRITE_NOTES });
+  };
   const redoIt = (): void => {
     const step = arrangements.redoable();
+    const replaced = step ? undefined : replacement('redo');
+    if (replaced) return void takeReplacement(replaced);
     if (step && arrangements.redo()) return void notifier.note(t('redo.done', { label: arranged(step.kind) }), { group: WRITE_NOTES, action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
     const label = top(store.redoStack());
     const result = store.redo();
@@ -41,14 +57,17 @@ export function shellCommands(app: App): Command[] {
       ...undo,
       label: () => {
         const step = arrangements.undoable();
-        const label = step ? arranged(step.kind) : lastUserGesture(store.undoStack())?.label;
+        const replaced = replacement('undo');
+        const label = step ? arranged(step.kind) : replaced ? t(`history.replaced.${replaced.kind}`) : named(lastUserGesture(store.undoStack()));
         return label ? t('undo.label', { label }) : t('shell.undo');
       },
-      enabled: () => (arrangements.undoable() || lastUserGesture(store.undoStack()) ? true : t('undo.nothing')),
+      enabled: () => (arrangements.undoable() || replacement('undo') || lastUserGesture(store.undoStack()) ? true : t('undo.nothing')),
       run() {
         const step = arrangements.undoable();
+        const replaced = step ? undefined : replacement('undo');
+        if (replaced) return void takeReplacement(replaced);
         if (step && arrangements.undo()) return void notifier.note(t('undo.done', { label: arranged(step.kind) }), { group: WRITE_NOTES, action: { label: t('shell.redo'), run: () => void app.run('core.redo') } });
-        const label = lastUserGesture(store.undoStack())?.label;
+        const label = named(lastUserGesture(store.undoStack()));
         const result = store.undo();
         if (!result.ok) void notifier.inform(app.say(result.refusal), { level: 'warning' });
         else notifier.note(t('undo.done', { label: label ?? '' }), { group: WRITE_NOTES, action: { label: t('shell.redo'), run: () => void app.run('core.redo') } });
@@ -58,16 +77,17 @@ export function shellCommands(app: App): Command[] {
       ...redo,
       label: () => {
         const step = arrangements.redoable();
-        const label = step ? arranged(step.kind) : top(store.redoStack());
+        const replaced = replacement('redo');
+        const label = step ? arranged(step.kind) : replaced ? t(`history.replaced.${replaced.kind}`) : top(store.redoStack());
         return label ? t('redo.label', { label }) : t('shell.redo');
       },
-      enabled: () => (arrangements.redoable() || store.redoStack().length > 0 ? true : t('redo.nothing')),
+      enabled: () => (arrangements.redoable() || replacement('redo') || store.redoStack().length > 0 ? true : t('redo.nothing')),
       run: redoIt,
     },
     // The other key of redo; the menus and the palette offer one "Redo" only.
     {
       id: 'core.redoAlt', label: () => t('shell.redo'), writes: true, shortcut: 'Ctrl+Shift+Z', group: 'edit', hidden: true,
-      enabled: () => (arrangements.redoable() || store.redoStack().length > 0 ? true : t('redo.nothing')),
+      enabled: () => (arrangements.redoable() || replacement('redo') || store.redoStack().length > 0 ? true : t('redo.nothing')),
       run: redoIt,
     },
     {
@@ -96,7 +116,7 @@ export function shellCommands(app: App): Command[] {
 
   const projectDef = () => store.entityDef(app.projectEntity);
   const undoImport = async (pointId: string): Promise<void> => {
-    const problem = await app.restore(pointId);
+    const problem = await app.restore(pointId, { direction: 'redo', kind: 'import' });
     if (problem) void notifier.inform(problem, { level: 'warning' });
     else notifier.note(t('history.pointRestored'));
   };
@@ -107,6 +127,9 @@ export function shellCommands(app: App): Command[] {
       id: 'shell.palette', label: () => t('common.search'), writes: false, shortcut: 'Ctrl+K', group: 'shell', hidden: true,
       run: () => app.ui.set({ palette: !app.ui.get().palette }),
     },
+    // F-APP-39: from one part of the window to the next (navigation, bar, tabs, table, drawer), whatever holds the focus.
+    { id: 'shell.nextPane', label: () => t('shell.nextPane'), writes: false, shortcut: 'F6', group: 'shell', run: () => focusPane(1) },
+    { id: 'shell.previousPane', label: () => t('shell.previousPane'), writes: false, shortcut: 'Shift+F6', group: 'shell', run: () => focusPane(-1) },
     { id: 'nav.projects', label: () => t('shell.goTo', { page: t('nav.projects') }), writes: false, shortcut: 'Alt+1', group: 'navigate', run: () => app.navigate({ page: 'projects' }) },
     { id: 'nav.templates', label: () => t('shell.goTo', { page: t('nav.templates') }), writes: false, shortcut: 'Alt+2', group: 'navigate', run: () => app.navigate({ page: 'templates' }) },
     { id: 'nav.settings', label: () => t('shell.goTo', { page: t('nav.settings') }), writes: false, shortcut: 'Alt+3', group: 'navigate', run: () => app.navigate({ page: 'settings' }) },
@@ -150,14 +173,18 @@ export function shellCommands(app: App): Command[] {
           return;
         }
         const records = Object.values(read.value.tables).reduce((sum, rows) => sum + rows.length, 0);
+        // R-GAP-01: a file this application is too old to change is announced before it replaces anything.
+        const warning = replacementWarning(read.value, (params) => t('shell.importReadOnly', params));
+        const question = t('shell.importConfirm', { file: file.name, count: records, day: read.value.savedOn.slice(0, 10) });
         const yes = await notifier.confirm(
-          t('shell.importConfirm', { file: file.name, count: records, day: read.value.savedOn.slice(0, 10) }),
+          warning === '' ? question : `${warning}\n\n${question}`,
           { title: t('shell.import'), yes: t('shell.importYes'), no: t('kit.cancel') },
         );
         if (!yes) return;
         // The workspace replaced is set aside first: the import is undone by restoring it.
         const point = await importOverWorkspace(env, app.booted, read.value);
         await putBackFiles(app, file.files);
+        writeReplaced(env.memory, { direction: 'undo', kind: 'import', point: point.id });
         await app.reload();
         notifier.note(t('history.imported'), { duration: 15000, action: { label: t('shell.undo'), run: () => void undoImport(point.id) } });
       },

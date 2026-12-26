@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { setStageColor, setFamilyColor, setSheetDefaults, setTypeStage } from '../../../src/application/matrix/catalogue';
 import { applyMatrixClear, planMatrixClear } from '../../../src/application/matrix/clear';
 import { applyEntries } from '../../../src/application/matrix/edits';
+import { knownTypeColumns } from '../../../src/application/matrix/model';
 import { PLAIN_WORDS } from '../../../src/domain/matrix/options';
 import { labels } from '../../../src/packs/tracker/labels';
 import { matrixFixture, type MatrixFixture } from './support';
@@ -41,6 +42,21 @@ describe('matrix entries (Tracker pack)', () => {
     expect(fx.get('activity', made.id)).toMatchObject({ status: 'IN PROGRESS', forecastedCompletionDate: '2027-02-20' });
     fx.type('line', 'dates', [{ target: item(fx.x1.id, a), value: '' }]);
     expect(fx.get('activity', made.id).forecastedCompletionDate ?? null).toBeNull();
+  });
+
+  it('R-SMX-42 an edit left as it was changes nothing and enters no history; the default lead time typed again leaves the item on its default', async () => {
+    const fx = await matrixFixture();
+    const a = fx.model('line').allTypes[0]!.typeId;
+    fx.ws.store.tx({ label: 'default' }, (w) => w.update('activityType', a, { defaultLeadTime: 12 }));
+    const made = fx.activity({ transition: fx.x1.id, type: a, forecastedCompletionDate: '2027-03-10', comments: 'Call' });
+    fx.ws.store.tx({ label: 'follow the type' }, (w) => w.update('activity', made.id, { leadTime: null }));
+    const [before, entries] = [fx.get('activity', made.id), fx.ws.store.exportHistory().undo.length];
+    fx.type('line', 'deadline', [{ target: item(fx.x1.id, a), value: '2027-03-10' }]);
+    fx.type('line', 'comments', [{ target: item(fx.x1.id, a), value: 'Call' }]);
+    fx.type('line', 'lead', [{ target: item(fx.x1.id, a), value: '12' }]);
+    expect(fx.get('activity', made.id)).toEqual(before);
+    expect(fx.get('activity', made.id).leadTime ?? null).toBeNull();
+    expect(fx.ws.store.exportHistory().undo).toHaveLength(entries);
   });
 
   it('R-SMX-45 next deadline: the entry changes the date of the sub-item the cell showed; a status goes to the item', async () => {
@@ -98,6 +114,10 @@ describe('matrix entries (Tracker pack)', () => {
     expect(fx.type('line', 'dates', [{ target: sub(a, 'Check'), value: '2027-02-01' }])).toMatchObject({ written: 1, created: 1 });
     const model = fx.model('line', { subItems: true });
     expect(model.types.find((type) => type.typeId === a)!.subTitles).toEqual(['Check']);
+    // R-SMX-11: a title of the task template of the type has a column only once a task of the sheet carries it, as that task spells it.
+    fx.ws.store.tx({ label: 'template' }, (w) => { w.update('activityType', a, { taskTemplate: 'Never used|CHECK' }); w.update('activityType', b, { taskTemplate: 'Sign' }); });
+    expect(fx.model('line', { subItems: true }).allTypes.filter((type) => type.typeId === a || type.typeId === b).map((type) => type.subTitles)).toEqual([['Check'], []]);
+    expect(knownTypeColumns(model.ctx).find((type) => type.typeId === a)!.subTitles).toEqual(['Never used', 'Check']);
     expect(model.subCell(fx.x1.id, a, 'check').sub).toMatchObject({ title: 'Check', status: 'OPEN', forecastDate: '2027-02-01' });
     expect(fx.get('activity', made.id).status).toBe('IN PROGRESS');
     fx.type('line', 'dates', [{ target: sub(a, 'Check'), value: 'Completed' }]);

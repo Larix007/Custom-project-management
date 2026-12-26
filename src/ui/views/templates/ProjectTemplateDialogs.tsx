@@ -13,7 +13,9 @@ import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import type { App } from '../../shell/app-model';
 import { GuideDialog } from './GuideDialog';
+import { projectChoices } from './projects';
 import { templateUi } from './state';
+import { StepsDialog } from './StepsDialog';
 import { nounOf } from '../../../domain/records';
 
 export function TemplateOverlays(): JSX.Element | null {
@@ -22,6 +24,7 @@ export function TemplateOverlays(): JSX.Element | null {
   const state = templateUi.get();
   const close = (): void => templateUi.set({});
   if (state.guide) return <GuideDialog onClose={close} />;
+  if (state.steps) return <StepsDialog {...state.steps} onClose={close} />;
   if (state.save) return <SaveDialog projectId={state.save.projectId} onClose={close} />;
   return state.create ? <CreateDialog templateId={state.create.templateId} onClose={close} /> : null;
 }
@@ -36,16 +39,19 @@ function contentText(app: App, counts: Record<string, number>): string {
   return parts.length > 0 ? parts.join(', ') : app.t('templates.project.nothing');
 }
 
-function SaveDialog({ projectId, onClose }: { projectId: string; onClose(): void }): JSX.Element | null {
+function SaveDialog({ projectId: shown, onClose }: { projectId?: string; onClose(): void }): JSX.Element | null {
   const app = useApp();
   const { t, ws } = app;
   const options = projectTemplateOptions(ws);
-  const project = options ? ws.store.table(options.project.entity).get(projectId) : undefined;
-  const title = String(project?.[ws.store.entityDef(options?.project.entity ?? '')?.titleField ?? 'id'] ?? projectId);
-  const [name, setName] = useState(title);
+  const projects = projectChoices(app);
+  const [projectId, setProject] = useState(shown ?? (projects.length === 1 ? projects[0]!.value : ''));
+  const title = projects.find((choice) => choice.value === projectId)?.label ?? '';
+  // The template takes the name of the project until one is typed.
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? title;
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
-  if (!options || !project) return null;
+  if (!options) return null;
   const save = (): void => {
     const done = saveAsTemplate(ws, projectId, name, t('templates.project.gesture.save'), description);
     if (!done.ok) { setError(app.say(done.refusal)); return; }
@@ -54,10 +60,15 @@ function SaveDialog({ projectId, onClose }: { projectId: string; onClose(): void
   };
   return (
     <Dialog
-      title={t('templates.project.saveTitle', { project: title })} onClose={onClose} testId="template-save"
-      footer={<><Button onClick={onClose}>{t('kit.cancel')}</Button><Button variant="primary" onClick={save} data-testid="template-save-ok">{t('kit.ok')}</Button></>}
+      title={title === '' ? t('templates.project.save') : t('templates.project.saveTitle', { project: title })} onClose={onClose} testId="template-save"
+      footer={<><Button onClick={onClose}>{t('kit.cancel')}</Button><Button variant="primary" onClick={save} disabled={projectId === ''} data-testid="template-save-ok">{t('kit.ok')}</Button></>}
     >
       <p class="dialog__text">{t('templates.project.intro')}</p>
+      {shown ? null : (
+        <Field id="template-project" label={ws.store.entityDef(app.projectEntity)?.label ?? ''} required>
+          <Select id="template-project" label={ws.store.entityDef(app.projectEntity)?.label ?? ''} choices={projects} value={projectId || null} onChange={(value) => { setProject(value ?? ''); setError(''); }} />
+        </Field>
+      )}
       <Field id="template-name" label={t('templates.project.name')} required error={error || undefined}>
         <TextInput id="template-name" value={name} onInput={(next) => { setName(next); setError(''); }} required autoFocus invalid={error !== ''} />
       </Field>
@@ -74,7 +85,8 @@ function CreateDialog({ templateId, onClose }: { templateId?: string; onClose():
   useDataVersion();
   const options = projectTemplateOptions(ws);
   const templates = options ? ws.store.table(options.entity).all() : [];
-  const [chosen, setChosen] = useState<string | null>(templateId ?? templates[0]?.id ?? null);
+  // The template kept last comes first to mind.
+  const [chosen, setChosen] = useState<string | null>(templateId ?? templates[templates.length - 1]?.id ?? null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [start, setStart] = useState(ws.clock().slice(0, 10));
   const [error, setError] = useState('');

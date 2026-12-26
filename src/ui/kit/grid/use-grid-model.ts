@@ -8,12 +8,12 @@ import { defaultAggregate } from './aggregate';
 import { cellText } from './edits';
 import { applyFilters, isFilterActive, sortRows, type CellAccess } from './filter';
 import { combineFormats } from './format-rules';
-import { outlineRows } from './outline';
+import { flatColumn, outlineRows } from './outline';
 import { groupRows, type DisplayRow, type GroupRow, type Subtotal } from './grouping';
 import { columnOffsets, columnWidth, frozenOffsets, rightOffsets } from './layout';
 import type { Bounds } from './selection';
 import type { CellFormat, GridColumn, GridFeatures, GridProps } from './types';
-import { arrangeColumns, EMPTY_VIEW, ROW_HEIGHTS, sanitizeViewState, type ColumnSeed, type GridViewState } from './view-state';
+import { arrangeColumns, EMPTY_VIEW, ROW_HEIGHTS, sanitizeViewState, type ColumnSeed, type GridViewState, spelledOut } from './view-state';
 
 export const BAND_HEIGHT = 24;
 export const TITLE_HEIGHT = 32;
@@ -105,8 +105,9 @@ export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
     if (next === previous) return;
     latest.current = next;
     setOwn(next);
-    props.onViewStateChange?.(next);
-    if (key) memory?.write(key, kept(next), previous);
+    const spelled = spelledOut(seeds, previous);
+    props.onViewStateChange?.(next, spelled);
+    if (key) memory?.write(key, kept(next), previous, spelled);
   };
   // An arrangement kept by the grid is a gesture like another: undo and redo put it back through here.
   useEffect(() => (key ? memory?.attach?.(key, (raw) => {
@@ -126,7 +127,12 @@ export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
     const pick = (list: readonly ColumnSeed[]): GridColumn<R>[] => list.map((seed) => byId.get(seed.id)!);
     return { byId, left: pick(placed.left), center: pick(placed.center), right: pick(placed.right), hidden: pick(placed.hidden), widths: placed.widths };
   }, [declared, seeds, view.columns]);
-  const columns = useMemo(() => [...arranged.left, ...arranged.center, ...arranged.right], [arranged]);
+  const grouped = props.features?.group !== false && view.groupBy.some((id) => arranged.byId.has(id));
+  // Grouped by a column, the rows no longer follow their parents: a mark of child would name a parent that is not above.
+  const columns = useMemo(() => {
+    const placed = [...arranged.left, ...arranged.center, ...arranged.right];
+    return grouped ? placed.map(flatColumn) : placed;
+  }, [arranged, grouped]);
 
   // What the hosting view computes, then the rules the user wrote in the view.
   const format = useMemo(() => combineFormats(props.format, view.formats, cellText, props.today), [props.format, view.formats, props.today]);

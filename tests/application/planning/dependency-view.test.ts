@@ -23,11 +23,15 @@ describe('the dependencies of a work item', () => {
     expect(before.map((link) => [link.id, link.due, link.sourceKey])).toEqual([[first.id, '2027-03-01', 'work.links.source.type'], [second.id, '2027-04-15', 'work.links.source.type']]);
     // The latest predecessor is the one that drives the date: the second, the latest dated.
     expect(before.map((link) => link.notes)).toEqual([[], [DEP_NOTES.latest]]);
-    expect(view.links.filter((link) => link.side === 'after')).toEqual([]);
+    // No item waits for it. A type of the catalogue that follows its type and that no line holds is still a link
+    // (Sch_DependencyRows.AddAfter: "Not in this line"), without an item to go to.
+    const after = view.links.filter((link) => link.side === 'after');
+    expect(after.filter((link) => link.id !== undefined)).toEqual([]);
+    expect(after.every((link) => link.notes[0] === DEP_NOTES.notInLine)).toBe(true);
 
     // The first is waited for by the two others; its float is the room before the next one starts.
     const head = dependencyView(f.ws, first.id)!;
-    expect(head.links.filter((link) => link.side === 'after').map((link) => link.id).sort()).toEqual([second.id, third.id].sort());
+    expect(head.links.filter((link) => link.side === 'after').filter((link) => link.id !== undefined).map((link) => link.id).sort()).toEqual([second.id, third.id].sort());
     expect(head.float).toMatch(/^-?\d+ d$/);
     expect(head.links.filter((link) => link.side === 'before')).toEqual([]);
 
@@ -50,9 +54,9 @@ describe('the dependencies of a work item', () => {
     const lines = text.split('\n');
     expect(lines[0]).toMatch(new RegExp(`\\(${c!.id}\\): OPEN, due 2027-06-30`));
     expect(lines[1]).toBe('Before (2)');
-    expect(lines[2]).toContain('from its type, due 2027-03-01 - Cancelled: ignored');
-    expect(lines[4]).toBe('After (0)');
-    expect(lines[5]).toBe('  (none)');
+    // The date of a closed activity is the one it was closed on (Sch_DependencyRows.EndOf, Dom_GanttBar.TryEndDate), not its forecast.
+    expect(lines[2]).toContain('from its type, due 2027-01-15 - Cancelled: ignored');
+    expect(lines[4]).toBe(`After (${after.length})`);
     expect(dependencyView(f.ws, 'nothing')).toBeUndefined();
   });
 });

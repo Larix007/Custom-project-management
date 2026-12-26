@@ -58,8 +58,8 @@ export const referentialLabels: Record<string, string> = {
   // R-CFG-13 (Ref_Roles.AssignmentProblem): the Transition Key of an assignment starts with its Project Number.
   'refusal.WORK_ASSIGNMENT_OTHER_LINE': 'The PN Level {key} is not one of project {above}.',
   'refusal.WORK_ROLE_SCOPE.TRANSITION': "Role '{role}' cannot be held on a PN Level.",
-  'refusal.WORK_ROLE_SCOPE_IN_USE.PROJECT': "The Role Scope of '{role}' cannot become PROJECT: the role is assigned on {count} PN Level(s):\n{places}\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.{deleted}",
-  'refusal.WORK_ROLE_SCOPE_IN_USE.TRANSITION': "The Role Scope of '{role}' cannot become PN Level: the role is assigned on {count} project(s):\n{places}\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.{deleted}",
+  'refusal.WORK_ROLE_SCOPE_IN_USE.PROJECT': "The Role Scope of '{role}' cannot become PROJECT: the role is assigned on {count} PN Level(s):\n\n{places}\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.{deleted}",
+  'refusal.WORK_ROLE_SCOPE_IN_USE.TRANSITION': "The Role Scope of '{role}' cannot become PN Level: the role is assigned on {count} project(s):\n\n{places}\n\nDelete these assignments first (Setup > Role Assignments...), or keep the scope.{deleted}",
   // R-DAT-41 (Dat_Deleted.TaskTwinProblem): a task that cannot come back.
   // R-DAT-41, R-APP-54/55 (Dat_Deleted.ParentProblem, CascadePartProblem): a PN Level never comes back on a deleted part.
   'refusal.REFERENCE_DELETED.transition': 'Its part {parentTitle} is deleted: restore the part {parentTitle} first.',

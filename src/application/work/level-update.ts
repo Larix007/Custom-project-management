@@ -11,8 +11,9 @@ import { clean, isBlank } from '../../domain/util/text';
 import { levelByKey, typeLevel, typeName } from '../../domain/work/model';
 import type { UpdateHandler } from '../config/updates';
 import type { Writer } from '../ports/store';
-import { contextOf, type WorkServices } from './context';
-import { convertLevelIn, levelImpact } from './level-change';
+import { contextOf } from './context';
+import { convertLevelIn, levelImpact, type LevelServices } from './level-change';
+import { levelPlaces, levelSayOf } from './level-say';
 
 /** The name the procedure is plugged under: a pack update names it in a `custom` operation. */
 export const LEVEL_MOVE_HANDLER = 'work.levelMove';
@@ -20,8 +21,9 @@ export const LEVEL_MOVE_HANDLER = 'work.levelMove';
 const codesOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((code): code is string => typeof code === 'string' && code.trim() !== '') : []);
 
 /** The procedure of a workspace. `args.types`: the ids of the types; `args.level`: the key of the level they move to. */
-export const levelMoveHandler = (services: WorkServices): UpdateHandler => (w, args) => {
+export const levelMoveHandler = (services: LevelServices): UpdateHandler => (w, args) => {
   const labels: string[] = [];
+  const say = levelSayOf(services);
   const level = clean(args.level);
   for (const code of codesOf(args.types)) {
     const ctx = contextOf(services, w);
@@ -36,15 +38,15 @@ export const levelMoveHandler = (services: WorkServices): UpdateHandler => (w, a
     const impact = levelImpact(services, type.id, to.key);
     if (!impact.ok) continue;
     if (here?.key === to.key && impact.value.itemCount === 0) continue;
-    if (types.fields.active && type[types.fields.active] === false) { labels.push(`${name} left on the ${here?.label ?? ''} lines: the type is inactive`); continue; }
+    if (types.fields.active && type[types.fields.active] === false) { labels.push(say('work.level.update.inactive', { type: name })); continue; }
     const templates = ctx.options.templates;
     const reserved = templates?.items.fields.subset
       ? w.table(templates.items.entity).find(templates.items.fields.type, type.id).filter((rec) => !isDeleted(rec) && !isBlank(rec[templates.items.fields.subset!])).length : 0;
-    if (reserved > 0) { labels.push(`${name} left on the ${here?.label ?? ''} lines: ${reserved} template item(s) reserve it to a subset`); continue; }
+    if (reserved > 0) { labels.push(say('work.level.update.reserved', { type: name, count: reserved, where: here ? levelPlaces(ctx, say).where(here, true) : '' })); continue; }
     const done = convertLevelIn(services, w, type.id, to.key);
-    if (!done.ok) { labels.push(`WARNING: ${name} not moved: ${done.refusal.message}`); continue; }
-    labels.push(`${name} is now a ${to.label} step (${done.value.converted} item(s) converted, ${done.value.created} created)`);
-    for (const line of done.value.refused) labels.push(`WARNING: ${line}`);
+    if (!done.ok) { labels.push(say('work.level.update.warning', { text: `${name}: ${done.refusal.message}` })); continue; }
+    labels.push(say('work.level.update.done', { type: name, to: to.label, converted: done.value.converted, created: done.value.created }));
+    for (const line of done.value.refused) labels.push(say('work.level.update.warning', { text: line }));
   }
   labels.push(...reviseClosings(services, w, args));
   return labels;
@@ -58,7 +60,7 @@ interface Closing { id: string; from: string; to: string; fromRequired: string[]
  * nothing the team added -, while no item of the former closing type exists, and once the new type is an
  * active step of the level of the milestone. Else it keeps its closing type, and its state.
  */
-function reviseClosings(services: WorkServices, w: Writer, args: Record<string, unknown>): string[] {
+function reviseClosings(services: LevelServices, w: Writer, args: Record<string, unknown>): string[] {
   const ctx = contextOf(services, w);
   const milestones = ctx?.options.milestones;
   const types = ctx?.options.types;
@@ -77,7 +79,7 @@ function reviseClosings(services: WorkServices, w: Writer, args: Record<string, 
     const former = ctx.options.item.fields.type ? w.table(ctx.options.item.entity).find(ctx.options.item.fields.type, closing.from).length : 0;
     if (!active || former > 0) continue;
     w.update(milestones.entity, rec.id, { [milestones.fields.closingType]: closing.to, [milestones.fields.requiredTypes]: closing.toRequired });
-    labels.push(`Milestone ${clean(rec[milestones.fields.name])} now closes with ${typeName(ctx, type!)}`);
+    labels.push(levelSayOf(services)('work.level.update.closing', { name: clean(rec[milestones.fields.name]), type: typeName(ctx, type!) }));
   }
   return labels;
 }

@@ -34,13 +34,13 @@ export function parseSnapshot(text: string): Result<Snapshot> {
   const tables: Record<string, Rec[]> = {};
   for (const [entity, rows] of Object.entries(data.tables)) {
     if (!Array.isArray(rows)) {
-      return refused({ code: 'FILE_BAD_TABLE', message: `This workspace file is damaged: the table '${entity}' cannot be read.` });
+      return refused({ code: 'FILE_BAD_TABLE', message: `This workspace file is damaged: the table '${entity}' cannot be read.`, params: { entity } });
     }
     const recs: Rec[] = [];
     for (const row of rows) {
       if (!isRecord(row) || typeof row.id !== 'string' || row.id.length === 0) {
         return refused({
-          code: 'FILE_BAD_RECORD', message: `This workspace file is damaged: a record of '${entity}' has no id.`,
+          code: 'FILE_BAD_RECORD', message: `This workspace file is damaged: a record of '${entity}' has no id.`, params: { entity },
         });
       }
       recs.push({ ...row, id: row.id, _v: typeof row._v === 'number' ? row._v : 1 });

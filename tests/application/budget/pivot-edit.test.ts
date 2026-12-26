@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { deleteLine, lineEntries, saveEntry } from '../../../src/application/budget/entries';
 import { closeMonth } from '../../../src/application/budget/periods';
-import { cellEntries, deleteEntry, formRefusal, isMove, leaveQuestion, openedEntries, saveForm } from '../../../src/application/budget/pivot-cell';
+import { cellEntries, deleteEntry, formRefusal, heldQuestion, isMove, leaveQuestion, openedEntries, saveForm } from '../../../src/application/budget/pivot-cell';
 import { editReport, gestureLabel, planCellEdits, reasonPrompt, writeCellEdits, type CellInput, type EditAnswers, type EditPlan, type EditResult } from '../../../src/application/budget/pivot-edit';
 import { buildPivot, cellAmount, type PivotModel, type PivotRow } from '../../../src/application/budget/pivot-model';
 import { saveSpread } from '../../../src/application/budget/spread-tool';
@@ -321,6 +321,30 @@ describe('the entry form on a cell (frmBudgetEntry)', () => {
     expect(undoCount()).toBe(count + 1);
     f.ws.store.undo();
     expect(amounts()).toEqual(before);
+  });
+
+  it('R-BUD-16 the question of a month that already holds entries: every amount written alike, the words of the answers those of the buttons (Dom_BudgetCell.HeldQuestion)', () => {
+    const step = f.step(M(2026, 12), '5000', TOOLING);
+    const lost = 'the amount, PO Number, Source Reference and Comments of the existing entry are lost.';
+    const cancel = 'Cancel: write nothing and go back to the form.';
+    const one = heldQuestion(f.services, f.ctx(), f.project.id, { step })!;
+    expect(one.kind).toBe('choose');
+    expect(one.text).toBe(`Dec 2026 already holds an ACTUAL entry on this line: 120.50 (no PO Number).\n\nYes: add another entry of 5,000.00 (no PO Number); both are kept.\nNo: replace the existing entry with this one; ${lost}\n${cancel}`);
+    expect([f.ws.i18n.t('budget.held.add'), f.ws.i18n.t('budget.held.replace')]).toEqual(['Yes', 'No']);
+    // Two entries: added beside, or nothing.
+    saveEntry(f.services, f.step(M(2026, 12), 1000, TOOLING, { order: 'PO-2', target: 'new' }), gesture);
+    const many = heldQuestion(f.services, f.ctx(), f.project.id, { step: { ...step, order: 'PO-9' } })!;
+    expect(many).toMatchObject({ kind: 'beside' });
+    expect(many.text).toBe(`Dec 2026 already holds 2 ACTUAL entries on this line, 1,120.50 in total.\n\nOK: add another entry of 5,000.00 (PO Number PO-9); the others are kept.\n${cancel}\n\nTo change one of them, cancel, close the form, then double-click the cell and choose it.`);
+    // Nothing is asked for an entry changed where it is, a blank amount, a month that holds nothing.
+    const [original] = cellEntries(f.ctx(), f.project.id, { scenario: 'ACTUAL', dims: TOOLING, month: M(2026, 12) });
+    expect(heldQuestion(f.services, f.ctx(), f.project.id, { original, step })).toBeUndefined();
+    expect(heldQuestion(f.services, f.ctx(), f.project.id, { step: { ...step, amount: '' } })).toBeUndefined();
+    expect(heldQuestion(f.services, f.ctx(), f.project.id, { step: { ...step, month: M(2026, 11) } })).toBeUndefined();
+    // An entry that moves there goes beside what the cell holds: never a replacement.
+    const moved = heldQuestion(f.services, f.ctx(), f.project.id, { original: { ...original!, dims: { ...original!.dims, category: 'QUALITY' } }, step })!;
+    expect(moved.kind).toBe('beside');
+    expect(moved.text).toContain('OK: move this entry there, 5,000.00 (no PO Number); what the cell holds is kept beside it.');
   });
 
   it('F-BUD-16 R-BUD-20 Delete Line from a row of the view: every entry of the line in one gesture; a closed month asks its reason first', () => {

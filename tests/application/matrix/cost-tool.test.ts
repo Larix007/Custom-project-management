@@ -11,6 +11,7 @@ import { fillTemplate } from '../../../src/domain/util/text';
 import { labels } from '../../../src/packs/tracker/labels';
 import { matrixFixture } from './support';
 
+// The state is said as the cell shows it (Smx_Logic.ClosedFamily: "Completed", "Cancelled"), not as it is stored.
 describe('a locked cost cell offers its tool (F-SMX-24)', () => {
   it('F-SMX-24 manual spread: "Adjust the spread?" opens the spread with the amount typed as Total; closed: "Open the activity?"', async () => {
     const fx = await matrixFixture();
@@ -26,7 +27,7 @@ describe('a locked cost cell offers its tool (F-SMX-24)', () => {
       return `${said} ${fillTemplate(texts[refusal.params?.tool === 'spread' ? 'matrix.cost.adjustSpread' : 'matrix.cost.openItem']!, { item: 'activity' })}`;
     };
     expect(question(a, '600')).toBe('The spread of this activity is manual: its Forecasted Cost is the sum of its months. Adjust the spread?');
-    expect(question(b, '600')).toBe('This activity is COMPLETED: its Forecasted Cost is not changed here. Open the activity?');
+    expect(question(b, '600')).toBe('This activity is Completed: its Forecasted Cost is not changed here. Open the activity?');
     expect(refused(a, '600').params).toMatchObject({ tool: 'spread', item: manual.id });
     expect(refused(b, '600').params).toMatchObject({ tool: 'form', item: closed.id });
     // Yes: the Spread window holds the months of the activity; OK with the amount typed as its Total writes the cost, in one gesture.

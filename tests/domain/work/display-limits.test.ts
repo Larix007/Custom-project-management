@@ -3,18 +3,22 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_NAMED_LINES, namedLines } from '../../../src/domain/work/off-level';
 import { scopeRefusal } from '../../../src/domain/work/people';
+import { sayOf } from '../../../src/application/work/say';
+import { TEMPLATE_APPLY_TEXTS } from '../../../src/domain/work/template-texts';
 import { MAX_REPORT_LINES, reportText } from '../../../src/domain/work/templates';
+
+const say = sayOf({ config: { pack: () => ({ labels: {} }) } as never }, TEMPLATE_APPLY_TEXTS);
 
 describe('the limits of what a message shows', () => {
   it('C-SCH-44 the report of a Phase Template names 60 created lines, then "... and N more."', () => {
-    const base = { template: 'eSync', target: 'project P-1', created: 75, subItems: 0, waiting: 0, notes: [] };
+    const base = { template: 'eSync', target: 'project P-1', created: 75, subItems: 0, waiting: 0, notes: [], lineNoun: 'line' };
     const created = Array.from({ length: 75 }, (_, index) => `P-1 / ${1000 + index}: Kickoff`);
-    const lines = reportText({ ...base, createdLines: created }).split('\n');
+    const lines = reportText({ ...base, createdLines: created }, say).split('\n');
     const from = lines.indexOf('Created:');
     expect(MAX_REPORT_LINES).toBe(60);
     expect(lines.slice(from + 1, from + 62)).toEqual([...created.slice(0, 60).map((line) => `- ${line}`), '- ... and 15 more.']);
     // Sixty lines exactly are all named.
-    const exact = reportText({ ...base, createdLines: created.slice(0, 60) });
+    const exact = reportText({ ...base, createdLines: created.slice(0, 60) }, say);
     expect(exact).toContain(`- ${created[59]}`);
     expect(exact).not.toContain('more.');
   });

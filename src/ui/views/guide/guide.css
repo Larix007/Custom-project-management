@@ -38,6 +38,11 @@
   position: fixed; left: 14px; bottom: 64px; z-index: 5; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--accent);
   background: var(--surface); color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer;
 }
+/* In a narrow window the rail lies at the bottom: the chip sits at its left end, over nothing. */
+@media (max-width: 760px) {
+  .guide-chip { left: 6px; bottom: 6px; width: 40px; height: 40px; }
+  .shell:has(.guide-chip) .rail { padding-left: 52px; }
+}
 .guide-chip:hover { background: var(--accent-tint); }
 .guide-widget { display: flex; flex-direction: column; gap: 8px; }
 .guide-widget__steps { list-style: none; margin: 0; padding: 0; }

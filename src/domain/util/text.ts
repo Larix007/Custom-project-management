@@ -19,6 +19,9 @@ export function clean(v: unknown): string {
   return textOf(v).trim();
 }
 
+/** A text of several lines as it is kept: line ends made alike, trimmed at both ends. */
+export const cleanBlock = (v: unknown): string => textOf(v).replace(/\r\n?/g, '\n').trim();
+
 /** True for an absent value, a blank text or an empty array. */
 export function isBlank(v: unknown): boolean {
   if (v === null || v === undefined) return true;

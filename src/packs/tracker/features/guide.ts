@@ -2,7 +2,7 @@
 // Dom_GuideEce, Dom_GuideDates): its eleven pages in the order, with the
 // conditions and the exact sentences of the original, as DATA for the generic
 // guide engine — F-CFG-25..36, R-CFG-36, R-CFG-44, C-CFG-41..43. Data only.
-import type { GuideOptions, GuideStep, Metric } from '../../../domain/guide/model';
+import type { GuideOptions, GuideSentence, GuideStep, Metric } from '../../../domain/guide/model';
 
 /** C-CFG-41: the address of the WATS report. */
 export const WATS_REPORT_URL = 'https://webcon.pwc.ca/db/1/app/1050/report/392';
@@ -67,6 +67,13 @@ const LEVEL_TYPES_HELP = [
 ].join('\n');
 
 /** R-CFG-36: the pages, in the order of Dom_Guide.NextStep and BackStep. */
+/** Dom_GuideLevels.MissingForLevels: a PN Level needs a project and a part; what is missing, and where to go. */
+const LEVELS_MISSING: GuideSentence[] = [
+  { when: { all: [none('projects'), none('parts')] }, text: 'No project and no part yet: click < Back to add them.' },
+  { when: none('projects'), text: 'No project yet: click < Back twice to add one at Projects.' },
+  { when: none('parts'), text: 'No part yet: click < Back to add one at Parts.' },
+];
+
 const steps: GuideStep[] = [
   {
     id: 'welcome', name: 'Welcome', stage: 'start', title: "Let's set up your first project",
@@ -128,10 +135,12 @@ const steps: GuideStep[] = [
   },
   {
     id: 'levels', name: 'PN Levels', stage: 'levels', title: `Step 3 ${dash} PN Levels`,
-    text: 'A PN Level is a part in a project. Each part needs a project and a Substantiation Type.\n1. Choose a project below.   2. Left: give or change the type of its PN Levels.\n3. Right: add parts in no project to it.   Ctrl+click or Shift+click selects several rows.',
+    // The page has one list and two buttons where the workbook had two panes: its instructions say so (Dom_Guide.StepText, reworded).
+    text: 'A PN Level is a part in a project. Each part needs a project and a Substantiation Type.\n1. Select PN Levels in the list, then Set type... gives them their type.   2. Add gives a project the parts in no project yet.\nCtrl+click or Shift+click selects several rows.',
+    auto: 'lines',
     help: LEVEL_TYPES_HELP,
     required: ['Project', 'Part(s)'],
-    list: { entity: 'transition', columns: ['projectNumber', 'partNumber', 'substantiationType', 'status'], empty: 'No project yet: click < Back twice to add one at Projects.', noun: 'PN Level', nounPlural: 'PN Levels' },
+    list: { entity: 'transition', columns: ['projectNumber', 'partNumber', 'substantiationType', 'status'], empty: 'No PN Level yet: click Add to give a project its parts.', emptyWhen: LEVELS_MISSING, noun: 'PN Level', nounPlural: 'PN Levels' },
     actions: [
       { id: 'add', label: 'Add', command: 'guide.lines', writes: true, note: 'Adds the parts that are in no project yet to a project.' },
       // F-SCH-40: the Substantiation Type of the PN Levels selected, in one gesture.
@@ -236,6 +245,9 @@ export const guideLabels: Record<string, string> = {
   'guide.dates.leadNote': 'For the activities ticked, in this project only. Blank: back to the default of the type. The dates are not recalculated.',
   'guide.dates.leadSaved': 'Lead time written on {count} activity(ies). Dates are not recalculated.',
   'guide.dates.started': 'Start date written on {dated} activity(ies); {count} date(s) calculated.',
+  // Dom_GuideLevels.AutoCreatedText.
+  'guide.lines.auto_one': "1 PN Level created for {project}: remove it if it doesn't belong.",
+  'guide.lines.auto_other': "{count} PN Levels created for {project}: remove those that don't belong.",
   'guide.open': 'Getting Started...',
   'guide.nextTo': 'Next: {step} >',
   'guide.back': '< Back',

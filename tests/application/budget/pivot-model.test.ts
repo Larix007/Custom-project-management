@@ -301,7 +301,8 @@ describe('what a cell adds up and what opens from it (Bmx_CellList, Bmx_Edit.Han
     const model = pivot();
     const list = entryList(f.services, model);
     expect(list.context).toBe('2 entry(ies) - amounts in USD');
-    expect(list.columns).toEqual(['Scenario', 'Budget Type', 'Expense Category', 'PN Level', 'activity', 'Period', 'Amount']);
+    // Corrected: the lists of the original title the column "Activity" (Bud_EntryList.Configure, Bmx_CellList.Configure).
+    expect(list.columns).toEqual(['Scenario', 'Budget Type', 'Expense Category', 'PN Level', 'Activity', 'Period', 'Amount']);
     expect(list.lines.map((line) => [...line.values.slice(0, 3), line.month, line.amount])).toEqual([['ACTUAL', 'CAPITAL', 'TOOLING', '2026-11', 4000], ['ACTUAL', 'MANAGED', 'TOOLING', '2026-11', 12050]]);
     // Nothing opens from the list: a line shows its details, and why it is not changed here.
     expect(list.lines.every((line) => line.open === null && line.entry !== '')).toBe(true);

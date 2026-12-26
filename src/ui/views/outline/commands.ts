@@ -38,6 +38,18 @@ export function outlineCommands(app: App): Command[] {
   return [
     move(true), move(false),
     {
+      id: 'outline.addChild', label: () => t('outline.addChild'), writes: true, group: 'outline', shortcut: 'Alt+Shift+Insert',
+      enabled: (ctx) => {
+        const state = ready(ctx.args, false);
+        return state === true && keysOf(ctx.args).length !== 1 ? t('outline.selectOneRow') : state;
+      },
+      run(ctx) {
+        const selection = outlineUi.get().selection;
+        const key = keysOf(ctx.args)[0];
+        if (selection && key) outlineUi.set({ under: { projectId: selection.projectId, key } });
+      },
+    },
+    {
       id: 'outline.bulkEdit', label: () => t('outline.bulkEdit'), writes: true, group: 'outline',
       enabled: (ctx) => ready(ctx.args, false),
       run(ctx) {

@@ -14,56 +14,51 @@ Le fichier est en UTF-8, séparé par des virgules.
 
 ## État à la clôture du projet
 
-2 260 entrées : aucune `à faire`, 10 `partiel`.
+2 260 entrées : aucune `à faire`, 1 `partiel`.
 
 | Sous-système | à faire | partiel | fait | amélioré | remplacé | sans objet | total |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `MAN` Manuel utilisateur | 0 | 4 | 454 | 5 | 15 | 3 | 481 |
-| `DAT` Données et réglages | 0 | 0 | 206 | 4 | 22 | 8 | 240 |
-| `SMX` Schedule : matrice et vues | 0 | 0 | 165 | 33 | 21 | 2 | 221 |
+| `MAN` Manuel utilisateur | 0 | 0 | 458 | 5 | 15 | 3 | 481 |
+| `DAT` Données et réglages | 0 | 0 | 205 | 4 | 23 | 8 | 240 |
+| `SMX` Schedule : matrice et vues | 0 | 0 | 166 | 33 | 21 | 1 | 221 |
 | `SCH` Schedule : métier | 0 | 0 | 218 | 0 | 17 | 5 | 240 |
 | `PLN` Planification, Gantt, gates, agenda | 0 | 0 | 170 | 15 | 18 | 0 | 203 |
 | `BUD` Budget | 0 | 1 | 181 | 5 | 16 | 3 | 206 |
 | `VAR` Écarts, valeur acquise, devises | 0 | 0 | 136 | 2 | 9 | 0 | 147 |
-| `IMP` Imports, documents, ECE, eSync | 0 | 2 | 158 | 1 | 15 | 1 | 177 |
-| `CFG` Référentiels et assistant | 0 | 3 | 132 | 1 | 8 | 2 | 146 |
+| `IMP` Imports, documents, ECE, eSync | 0 | 0 | 160 | 1 | 15 | 1 | 177 |
+| `CFG` Référentiels et assistant | 0 | 0 | 135 | 1 | 8 | 2 | 146 |
 | `APP` Coquille, commandes, maintenance | 0 | 0 | 104 | 17 | 44 | 18 | 183 |
-| `GAP` Compléments de complétude | 0 | 0 | 12 | 0 | 2 | 2 | 16 |
-| **Total** | **0** | **10** | **1 936** | **83** | **187** | **44** | **2 260** |
+| `GAP` Compléments de complétude | 0 | 0 | 11 | 0 | 3 | 2 | 16 |
+| **Total** | **0** | **1** | **1 944** | **83** | **189** | **43** | **2 260** |
 
 | Nature | à faire | partiel | fait | amélioré | remplacé | sans objet | total |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `F` fonctionnalités | 0 | 5 | 412 | 19 | 43 | 4 | 483 |
-| `R` règles | 0 | 3 | 857 | 33 | 66 | 16 | 975 |
-| `C` configurations | 0 | 2 | 667 | 31 | 78 | 24 | 802 |
+| `F` fonctionnalités | 0 | 0 | 417 | 19 | 43 | 4 | 483 |
+| `R` règles | 0 | 0 | 858 | 33 | 68 | 16 | 975 |
+| `C` configurations | 0 | 1 | 669 | 31 | 78 | 23 | 802 |
 
 `npm run parity` réaffiche ce décompte à tout moment.
 
-### Les dix entrées partielles
+### L'entrée partielle
 
 | Entrée | Titre | Ce qui manque |
 |---|---|---|
-| `F-IMP-07` | ECE, « Step 2 - Activity mapping » | la fiche du catalogue préremplie n'est pas ouverte avant la création d'un type ; « Edit type... » n'est pas offert depuis l'assistant |
-| `R-IMP-94` | Import Tracker v1 : réglages et post-traitements | les migrations v1 ne sont pas rejouées une à une (la lecture applique les renommages du pack) ; les data updates s'appliquent à la réouverture |
-| `F-CFG-21` | Template Activities | la fenêtre Add Activities à sélection multiple et sa copie de travail (les items s'ajoutent un par un) |
-| `R-CFG-45` | Assistant : ECE | la ligne par fichier importé (lignes, coût, date) et le bouton Edit ECE... dans l'étape du guide |
-| `C-CFG-51` | Plafonds de texte | 12 lignes fournisseurs, 90 caractères du formulaire Lead time, 3 projets de Create for all, 2 fichiers ECE, 8 parts d'une fusion, non vérifiés un par un |
-| `C-BUD-58` | Textes de messages, titres, boutons du budget | quelques phrases non reprises mot pour mot (compte rendu de collage, note de répartition, Edit Annual Total, refus des bons de commande) ; la note de la matrice les énumère |
-| `F-MAN-113` | Import ECE Estimate (manuel) | suit `F-IMP-07` |
-| `F-MAN-125` | Template Activities (manuel) | suit `F-CFG-21` |
-| `F-MAN-18`, `R-MAN-13` | Guide : étape ECE (manuel) | suivent `R-CFG-45` |
+| `C-BUD-58` | Textes de messages, titres, boutons du budget | `tools/wording-audit.mjs` trouve encore 150 littéraux du budget sans équivalent mot pour mot sur 974 (compte rendu de collage, notes des filtres, bons de commande, fenêtre Spread, journal des événements) ; la note de la matrice les énumère |
+
+Le même audit, lancé sur les autres domaines (`--all`), liste des littéraux absents qui ne sont **pas triés** : schedule 628 sur 1 902, planning 120 sur 438, variance 26 sur 155, imports 246 sur 1 050, référentiels 117 sur 456, configuration 343 sur 892, coquille 632 sur 1 300. Une part est propre à Excel ou au journal du classeur ; la part restante n'est pas connue tant que le tri n'est pas fait.
 
 ### Ce que le décompte dit, et ce qu'il ne dit pas
 
 - Un `fait` a **toujours** au moins un test qui cite l'identifiant (colonne `test`). Ce test peut porter sur la
   règle, sur le cas d'usage, sur l'écran, ou — pour beaucoup d'entrées `C` — sur la donnée livrée par le pack.
 - La colonne `module` nomme les fichiers de `src/` dont un commentaire cite l'identifiant. Elle est vide pour
-  385 entrées `fait` hors manuel : celles dont seule une donnée de pack ou un comportement générique
+  378 entrées `fait` hors manuel : celles dont seule une donnée de pack ou un comportement générique
   réalise l'entrée, vérifiée par son test sans qu'aucune ligne de code ne lui soit propre.
 - Les 481 entrées `MAN` redisent des entrées des autres sous-systèmes : leur statut est **déduit** de celles-ci
   (voir plus bas), pas décidé à part.
-- `amélioré`, `remplacé` et `sans objet` (314 entrées) sont des décisions : chacune est expliquée dans
+- `amélioré`, `remplacé` et `sans objet` (315 entrées) sont des décisions : chacune est expliquée dans
   `remplacements.md` ou dans la note de la ligne.
+- Trois entrées ne vivent que par des fonctions sans écran (`F-PLN-09`, `F-PLN-48`, fonctions d'interrogation ; la règle de recouvrement de `R-PLN-47`) : leur note le dit.
 - La matrice suit des citations ; elle ne remplace pas une recette par un utilisateur du Tracker.
 
 ## Statuts

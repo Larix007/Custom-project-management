@@ -3,29 +3,25 @@
 // never touched. The texts are those of the wizard; the nouns come from the
 // pack (the Tracker: PN Level, Activity Type, activity).
 import type { Refusal } from '../model/records';
+import { batchSummary, mergeText, type BatchWords } from './batch-text';
 import { workRefusal } from './messages';
 
 export interface BatchNouns { line: [string, string]; type: [string, string]; item: [string, string] }
 export const BATCH_NOUNS: BatchNouns = { line: ['line', 'lines'], type: ['type', 'types'], item: ['item', 'items'] };
 
-const counted = (n: number, [singular, plural]: [string, string]): string => (n === 1 ? `1 ${singular}` : `${n} ${plural}`);
+/** The sentences of the engine for these nouns; a pack brings its own (`matrix.batch.sum.*`). */
+const wordsOf = ({ line, type, item }: BatchNouns): BatchWords => ({
+  line: line.join('|'), type: type.join('|'), item: item.join('|'),
+  noLine: `No ${line[0]} selected.`,
+  noTypeYet: `{lines} selected: choose ${type[1]} next.`,
+  noType: `{lines} selected, no ${type[0]} yet: add at least one from Available ${type[1]}.`,
+  total: '{lines} x {types} = {items}: {create} to create',
+  existsOne: ', 1 already exists (not changed)', exists: ', {count} already exist (not changed)', removed: ', {count} removed', refused: ', {count} refused',
+});
 
 /** F-SCH-36: the summary line of the wizard at each step. */
-export function summaryText(lines: number, types: number, existing: number, refused: number, step: number, removed = 0, nouns: BatchNouns = BATCH_NOUNS): string {
-  if (lines <= 0) return `No ${nouns.line[0]} selected.`;
-  if (types <= 0) {
-    return step < 2 ? `${counted(lines, nouns.line)} selected: choose ${nouns.type[1]} next.`
-      : `${counted(lines, nouns.line)} selected, no ${nouns.type[0]} yet: add at least one from Available ${nouns.type[1]}.`;
-  }
-  const total = lines * types;
-  const refusedShown = step < 3 ? 0 : refused;
-  const toCreate = Math.max(0, total - existing - refusedShown - removed);
-  let text = `${counted(lines, nouns.line)} x ${counted(types, nouns.type)} = ${counted(total, nouns.item)}: ${toCreate} to create`;
-  if (existing === 1) text += ', 1 already exists (not changed)';
-  else if (existing > 1) text += `, ${existing} already exist (not changed)`;
-  if (removed > 0) text += `, ${removed} removed`;
-  if (refusedShown > 0) text += `, ${refusedShown} refused`;
-  return text;
+export function summaryText(lines: number, types: number, exists: number, refused: number, step: number, removed = 0, nouns: BatchNouns = BATCH_NOUNS): string {
+  return batchSummary({ lines, types, exists, refused, removed, step }, wordsOf(nouns));
 }
 
 export type MergeStep = 'add' | 'rebuild' | 'keep' | 'removed';
@@ -50,12 +46,14 @@ export function mergeKeys(wanted: readonly string[], existing: ReadonlySet<strin
   return { plan, added, dropped, keptEdits };
 }
 
+/** R-SCH-128 (Sch_Batch.MergeDrafts, w.KeepRemovedKeys): a row removed in the review whose pair is no longer selected is forgotten - selected again, it is a new draft. */
+export const stillRemoved = (removed: ReadonlySet<string>, wanted: readonly string[]): Set<string> => new Set(wanted.filter((key) => removed.has(key)));
+
 /** R-SCH-128: what the merge says, only when edits were kept. */
 export function mergeMessage(added: number, dropped: number, keptEdits: number, nouns: BatchNouns = BATCH_NOUNS): string {
-  if (keptEdits <= 0) return '';
-  let text = added > 0 ? `${counted(added, nouns.item)} added` : '';
-  if (dropped > 0) text = text !== '' ? `${text}, ${dropped} removed` : `${counted(dropped, nouns.item)} removed`;
-  return text === '' ? 'Your edits were kept.' : `${text}; your edits were kept.`;
+  return mergeText(added, dropped, keptEdits, {
+    item: nouns.item.join('|'), kept: 'Your edits were kept.', changed: '{changes}; your edits were kept.', added: '{items} added', removed: '{items} removed', removedAlso: '{count} removed',
+  });
 }
 
 export type Verdict = 'new' | 'edited' | 'exists' | 'refused';

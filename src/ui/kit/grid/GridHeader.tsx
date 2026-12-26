@@ -3,6 +3,7 @@
 // dragged to move its column; only the columns in view are drawn.
 import type { JSX } from 'preact';
 import { Icon } from '../icons';
+import { inkOn } from '../ink';
 import { isFilterActive } from './filter';
 import { headerBands, type ColumnWindow, type HeaderBand } from './layout';
 import { alignOf } from './renderers';
@@ -58,8 +59,8 @@ export function GridHeader<R>(props: GridHeaderProps<R>): JSX.Element {
       return (
         <th
           key={`band-${from + band.start}`} colSpan={band.span} scope="colgroup" role="columnheader"
-          class={`grid__band${band.color ? ' grid__band--tinted' : ''}${sticky.cls.replace(' grid__cell--frozen-last', '')}${last ? ' grid__cell--frozen-last' : ''}`}
-          style={{ top: 0, height: `${BAND_HEIGHT}px`, left: sticky.left, right: sticky.right, background: band.color }}
+          class={`grid__band${sticky.cls.replace(' grid__cell--frozen-last', '')}${last ? ' grid__cell--frozen-last' : ''}`}
+          style={{ top: 0, height: `${BAND_HEIGHT}px`, left: sticky.left, right: sticky.right, background: band.color, color: band.color ? inkOn(band.color) : undefined }}
         >
           {band.label}
         </th>

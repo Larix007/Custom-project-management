@@ -1,0 +1,62 @@
+// The refusals of the engine in French (architecture § 4): the message a
+// refusal carries is its English text, so every code a user can meet has its
+// French words here or with the feature that raises it. The values are those
+// the refusal carries in `params`. With them, what the opening of a workspace
+// says of the version that wrote it (application/workspace/upgrade.ts).
+export const REFUSALS_FR: Record<string, string> = {
+  'refusal.open.tooOld': 'cet espace de travail a été écrit par une version plus récente de l’application : mettez l’application à jour pour le modifier',
+  'refusal.open.newer': 'Cet espace de travail a été écrit par une version plus récente de l’application : une partie de ses données peut ne pas s’afficher ici.',
+
+  'refusal.TAKEN_BY_DELETED': '{label} « {value} » est celui d’un élément ({item}) supprimé le {deletedOn} par {deletedBy} : restaurez-le avec « Restaurer les éléments supprimés ».',
+  'refusal.REF_MISSING': '{label} : cet élément ({item}) n’existe plus.',
+  'refusal.REF_DELETED': '{label} : cet élément ({item}) est supprimé.',
+  'refusal.ID_REQUIRED': 'Un élément ({item}) a besoin d’un code.',
+  'refusal.ID_REQUIRED.parent': 'Un élément ({item}) a besoin de : {field}.',
+  'refusal.DUPLICATE_ID': 'Un élément ({item}) d’identifiant « {id} » existe déjà.',
+  'refusal.DELETED': 'Cet élément ({item}) est supprimé : il ne peut pas être modifié.',
+  'refusal.REMOVAL_POLICY.soft': 'Un élément ({item}) n’est jamais effacé : il est supprimé et peut être restauré.',
+  'refusal.REMOVAL_POLICY.deactivate': 'Un élément ({item}) n’est jamais effacé : il est désactivé.',
+  'refusal.NOT_SOFT_DELETABLE': 'Un élément ({item}) ne se supprime pas de cette façon.',
+  'refusal.ENTITY_UNKNOWN': 'Type d’élément inconnu : « {entity} ».',
+  'refusal.UNKNOWN_ENTITY': 'Liste inconnue : {entity}.',
+
+  'refusal.LIST_VALUE_BLANK': 'Tapez la valeur à ajouter.',
+  'refusal.LIST_VALUE_BLANK.check': '{list} : une valeur ne peut pas être vide.',
+  'refusal.LIST_VALUE_INACTIVE': '« {existing} » est déjà dans la liste, inactive : sélectionnez-la et cliquez sur Activer pour la proposer de nouveau.',
+  'refusal.LIST_VALUE_EXISTS': '« {value} » est déjà dans la liste, sous la forme « {existing} ». La casse, les espaces et les traits d’union ne comptent pas.',
+  'refusal.LIST_LAST_ACTIVE': '« {value} » est la dernière valeur active de la liste : les formulaires n’auraient plus rien à proposer. Activez d’abord une autre valeur.',
+  'refusal.LIST_EMPTY': '{list} : une liste a besoin d’au moins une valeur.',
+  'refusal.LIST_VALUE_TWICE': '{list} : « {first} » et « {second} » sont la même valeur.',
+  'refusal.LIST_NONE_ACTIVE': '{list} : au moins une valeur doit rester active, sinon les formulaires n’auraient plus rien à proposer.',
+  'refusal.LIST_NOT_CUSTOM': '« {id} » n’est pas une liste créée dans cet espace de travail.',
+  'refusal.LIST_UNKNOWN': 'Liste inconnue : « {list} ».',
+  'refusal.LIST_LOCKED': '{label} : cette liste ne peut pas être modifiée.',
+  'refusal.VALUE_UNKNOWN': '« {value} » n’est pas une valeur de la liste.',
+
+  'refusal.FIELD_NO_LABEL': 'Un champ a besoin d’un nom.',
+  'refusal.FIELD_BAD_KIND': '« {kind} » n’est pas un genre de champ.',
+  'refusal.FIELD_NO_LIST': '{label} : choisissez la liste où ce champ prend ses valeurs.',
+  'refusal.FIELD_NO_ENTITY': '{label} : choisissez ce que ce champ désigne.',
+  'refusal.FIELD_DERIVED': '{label} : un champ ajouté ne peut pas être calculé.',
+  'refusal.FIELD_EXISTS': '{entity} a déjà un champ nommé « {label} ».',
+  'refusal.FIELD_NOT_CUSTOM': '« {field} » n’est pas un champ ajouté à : {entity}.',
+  'refusal.FIELD_HAS_DATA': '{label} contient une valeur sur {count} enregistrement(s) : son genre ne peut pas changer.',
+  'refusal.CONFIG_UNKNOWN_ENTITY': 'Type d’élément inconnu : « {entity} ».',
+  'refusal.LABEL_UNKNOWN': 'Rien ne porte l’identifiant « {id} ».',
+  'refusal.SETTING_NO_KEY': 'Un réglage a besoin d’une clé.',
+  'refusal.COMMAND_UNKNOWN': 'Commande inconnue : « {id} ».',
+  'refusal.WIDGET_UNKNOWN': 'Bloc inconnu : « {type} ».',
+
+  'refusal.AGENDA_LINE_GONE': 'Cette ligne n’existe plus.',
+  'refusal.NOT_A_NUMBER': '{field} doit être un nombre.',
+  'refusal.DEMO_ABSENT': 'Aucune donnée de démonstration n’est chargée.',
+  'refusal.RESTORE_POINT_GONE': 'Ce point de restauration n’existe plus.',
+  'refusal.DOC_NO_CATALOGUE': 'Cet espace de travail n’a pas de catalogue de types de documents.',
+  'refusal.DOC_BUNDLE_NO_WORKSPACE': 'L’archive ne contient aucun espace de travail.',
+  'refusal.BUNDLE_UNREADABLE': 'Ce fichier n’est pas une archive zip lisible ({problem}).',
+  'refusal.IMPORT_XLSX': 'Ce fichier n’est pas un classeur lisible.',
+  'refusal.FILE_NO_VERSION': 'Ce fichier d’espace de travail ne dit pas quelle version l’a écrit.',
+  'refusal.FILE_NO_DATA': 'Ce fichier d’espace de travail ne contient aucune donnée.',
+  'refusal.FILE_BAD_TABLE': 'Ce fichier d’espace de travail est abîmé : la table « {entity} » ne peut pas être lue.',
+  'refusal.FILE_BAD_RECORD': 'Ce fichier d’espace de travail est abîmé : un enregistrement de « {entity} » n’a pas d’identifiant.',
+};

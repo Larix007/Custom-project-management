@@ -136,11 +136,11 @@ export interface SkipGroup { code: string; count: number; reason: string }
 
 /**
  * R-BUD-77 (Bmx_Text.PasteReport): the families the report counts the cells
- * left out by, in the order it says them: the computed scenario, the snapshot,
+ * left out by, in the order it says them: the total of the computed scenario, its rows, the snapshot,
  * a column of several months, a row or a slot that takes nothing, outside the
  * entry area, a line under open orders, the rules of the ledger.
  */
-export const REPORT_ORDER: readonly string[] = ['computed', 'snapshot', 'severalMonths', 'locked', 'outside', 'underOrder', 'rules'];
+export const REPORT_ORDER: readonly string[] = ['total', 'computed', 'snapshot', 'severalMonths', 'locked', 'outside', 'underOrder', 'rules'];
 
 const REPORT_FAMILY: Record<string, string> = {
   computed: 'computed', computedRollup: 'computed', computedColumn: 'computed', computedNotDated: 'computed', computedNoItem: 'computed',

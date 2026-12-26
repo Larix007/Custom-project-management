@@ -1,6 +1,7 @@
 // Comparison and validation of stored values.
 import type { FieldDef } from '../model/schema';
 import { isIsoDate, isMonthKey } from '../util/dates';
+import { textOf } from '../util/text';
 
 /** True for an absent value, a blank text or an empty array (a stored "nothing"). */
 export function isEmptyValue(v: unknown): boolean {
@@ -91,9 +92,9 @@ export function kindProblem(field: FieldDef, value: unknown): string {
 
 /**
  * The same verdict as the parameters of a refusal: the English text (`problem`), and its key with
- * what it counts (`problemKey`, `limit`) so that an interface in another language words it itself.
+ * what it counts (`problemKey`, `limit`, the `value` refused) so that an interface in another language words it itself.
  */
-export function kindProblemParams(field: FieldDef, value: unknown): { problem: string; problemKey: string; limit?: number } | null {
+export function kindProblemParams(field: FieldDef, value: unknown): { problem: string; problemKey: string; value: string; limit?: number } | null {
   const problem = valueProblem(field, value);
-  return problem ? { problem: problemText(problem), problemKey: `problem.${problem.code}`, ...(problem.limit === undefined ? {} : { limit: problem.limit }) } : null;
+  return problem ? { problem: problemText(problem), problemKey: `problem.${problem.code}`, value: textOf(value), ...(problem.limit === undefined ? {} : { limit: problem.limit }) } : null;
 }

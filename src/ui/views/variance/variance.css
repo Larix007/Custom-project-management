@@ -23,7 +23,7 @@
   --viz-pv: #257de0; --viz-ev: #f47230; --viz-ac: #00b894; --viz-under: #257de0; --viz-over: #ec4647;
   position: relative; margin: 0; min-width: 0;
 }
-:root[data-theme="dark"] .variance-chart { --viz-pv: #338ced; --viz-ev: #e76624; --viz-ac: #00a888; --viz-under: #338ced; --viz-over: #eb6263; }
+@media screen { :root[data-theme="dark"] .variance-chart { --viz-pv: #338ced; --viz-ev: #e76624; --viz-ac: #00a888; --viz-under: #338ced; --viz-over: #eb6263; } }
 .variance-chart__plot { position: relative; }
 .variance-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .variance-chart svg:focus-visible, .variance-chart__bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

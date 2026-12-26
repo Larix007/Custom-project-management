@@ -3,6 +3,7 @@
 // Tracker (§1 the rules of the file, §4 what is not ingested, §5 loading
 // order, exclusion of deleted rows, recommended checks) and schema/tables.yaml.
 import { describe, expect, it } from 'vitest';
+import { setDefaultCurrency, setRate } from '../../src/application/budget/currencies';
 import { dataExtract, exportData } from '../../src/application/tables/contract';
 import { contractChecks, contractEntities, contractRows, loadOrder, loadRanks } from '../../src/domain/data/contract';
 import type { Rec } from '../../src/domain/model/records';
@@ -33,11 +34,12 @@ describe('external reading contract (Power BI / ETL)', () => {
     const fx = await trackerFixture();
     const extract = dataExtract(fx.ws, 'Team A');
     expect(extract).toMatchObject({ format: 'jalons-data', mode: 'snapshot', source: 'Team A', extractedOn: '2027-01-15T10:00:00.000Z', schemaVersion: 1 });
-    // The business tables of the contract: the 37 tables less the four technical ones and the value lists (configuration of the workspace here).
+    // The business tables of the contract: the 37 tables less three technical ones; tb_settings is there for one row (R-DAT-93).
+    // Corrected: the value lists were left out, while docs/integration-pipeline.md §3 and §5 load them first.
     const names = extract.tables.map((found) => found.name);
-    const expected = contract.tables.map((found) => found.name).filter((name) => !TECHNICAL.includes(name) && name !== 'tb_value_lists');
+    const expected = contract.tables.map((found) => found.name).filter((name) => !TECHNICAL.includes(name) || name === 'tb_settings');
     expect([...names].sort()).toEqual([...expected].sort());
-    expect(names).toHaveLength(32);
+    expect(names).toHaveLength(34);
     // Headers in the order of the contract, each with its type.
     for (const found of extract.tables) {
       const oracle = contract.tables.find((candidate) => candidate.name === found.name)!;
@@ -87,6 +89,22 @@ describe('external reading contract (Power BI / ETL)', () => {
     expect(STEPS.flat().filter((name) => name !== 'tb_value_lists').every((name) => byName.has(name))).toBe(true);
     const fx = await trackerFixture();
     expect(dataExtract(fx.ws, 'Team A').tables.map((found) => found.rank)).toEqual([...dataExtract(fx.ws, 'Team A').tables.map((found) => found.rank)].sort((x, y) => x - y));
+  });
+
+  it('R-DAT-89 R-DAT-93 the value lists a team edits come first, with their order and their inactive values, then the currency of the rates', async () => {
+    const fx = await trackerFixture();
+    expect(fx.ws.lists.setActive('SUBSTANTIATION_TYPE', 'QS', false).ok).toBe(true);
+    const extract = dataExtract(fx.ws, 'Team A');
+    expect(extract.tables.slice(0, 2).map((found) => [found.name, found.rank])).toEqual([['tb_value_lists', 1], ['tb_settings', 1]]);
+    const lists = table(fx, 'tb_value_lists');
+    expect(lists.headers).toEqual(['List', 'Value', 'Sort Order', 'Is Active']);
+    expect(new Set(lists.rows.map((row) => row[0]))).toEqual(new Set(['PROJECT_TYPE', 'SUBSTANTIATION_TYPE']));
+    expect(lists.rows.slice(0, 2)).toEqual([['PROJECT_TYPE', 'TRANSFER', 10, 'Yes'], ['PROJECT_TYPE', 'RESOURCING', 20, 'Yes']]);
+    expect(lists.rows.find((row) => row[1] === 'QS')).toEqual(['SUBSTANTIATION_TYPE', 'QS', 40, 'No']);
+    // Absent = USD, given all the same; the value chosen otherwise.
+    expect(table(fx, 'tb_settings')).toMatchObject({ headers: ['Key', 'Value'], rows: [['Tracker_DefaultCurrency', 'USD']] });
+    expect([setRate(fx.ws as never, 'CAD', '0.74').ok, setDefaultCurrency(fx.ws as never, 'CAD').ok]).toEqual([true, true]);
+    expect(table(fx, 'tb_settings').rows).toEqual([['Tracker_DefaultCurrency', 'CAD']]);
   });
 
   it('R-DAT-90 deleted rows are excluded, then the rows whose parent is excluded; the Schedule baselines are kept', async () => {
@@ -159,7 +177,9 @@ describe('external reading contract (Power BI / ETL)', () => {
   it('R-DAT-93 what is not to ingest is not in the extract: the technical tables, the views, the columns of the screen', async () => {
     const fx = await trackerFixture();
     const names = dataExtract(fx.ws, 'Team A').tables.map((found) => found.name);
-    for (const name of TECHNICAL) expect(names).not.toContain(name);
+    for (const name of TECHNICAL.filter((candidate) => candidate !== 'tb_settings')) expect(names).not.toContain(name);
+    // §1 and §4: of the settings, only the currency the rates are expressed in.
+    expect(table(fx, 'tb_settings').rows.map((row) => row[0])).toEqual(['Tracker_DefaultCurrency']);
     expect(contractEntities(pack.entities).some((def) => def.class === 'system')).toBe(false);
     // No view of the application is a table of the extract.
     for (const view of ['Project Schedule', 'PN Level Schedule', 'Budget', 'Agenda', 'Gantt Chart', 'Milestones', 'Budget Variance']) expect(names).not.toContain(view);

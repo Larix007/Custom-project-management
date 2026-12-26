@@ -1,7 +1,9 @@
 // The top bar: project switcher, the "search or run an action" field that
 // opens the palette, the save state, undo, redo and the history, and "Créer".
 import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import type { MenuItem } from '../../application/commands';
+import { createdAnywhere } from '../../application/records/quick-create';
 import { containerField, recordTitle } from '../../domain/records';
 import { Avatar } from '../kit/Avatar';
 import { IconButton } from '../kit/Button';
@@ -11,6 +13,7 @@ import { MenuButton } from '../kit/Menu';
 import { Select } from '../kit/Select';
 import { useApp, useDataVersion, useUi } from './app-context';
 import { surfaceOf } from './surface';
+import { viewHistoryOf } from './view-history';
 
 const CREATE_PREFIX = 'create:';
 const PROFILE_PREFIX = 'profile:';
@@ -19,6 +22,9 @@ export function TopBar(): JSX.Element {
   const app = useApp();
   const { ws, t } = app;
   useDataVersion();
+  // An arrangement of a table is undone by the same buttons: what they say follows it too.
+  const [, redraw] = useState(0);
+  useEffect(() => viewHistoryOf(app).subscribe(() => redraw((n) => n + 1)), [app]);
   const route = useUi((state) => state.route);
   const saveState = useUi((state) => state.saveState);
   const saveProblem = useUi((state) => state.saveProblem);
@@ -50,6 +56,9 @@ export function TopBar(): JSX.Element {
       }
       if (inProject.length > 0) items.push({ kind: 'separator' }, ...inProject);
     }
+    // What the pack lets create from anywhere (a person).
+    const anywhere = createdAnywhere(ws.store);
+    if (anywhere.length > 0) items.push({ kind: 'separator' }, ...anywhere.map((def): MenuItem => ({ kind: 'command', id: `${CREATE_PREFIX}${def.key}`, label: def.label, enabled: !readOnly.on, reason })));
     return items;
   };
   const create = (id: string): void => {

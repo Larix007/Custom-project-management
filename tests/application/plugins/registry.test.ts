@@ -60,7 +60,7 @@ describe('the plug-ins of an application', () => {
       'commands', 'deletionWarnings', 'demoSteps', 'derivations', 'fieldKinds', 'fieldLocks', 'formParts', 'importReaders', 'listParts', 'listSources', 'optionSchemas', 'overlays', 'pages', 'projectStrips',
       // Adapted with the closing lot: the question a feature asks before a record is written, whatever the screen (R-BUD-87),
       // and the lists a feature derives from its records for another screen (R-CFG-45).
-      'recordPanels', 'saveReports', 'updateHandlers', 'views', 'widgets', 'writeQuestions',
+      'recordPanels', 'saveReports', 'updateHandlers', 'views', 'widgets', 'writeQuestions', 'writeTakeovers',
     ]);
     plugins.views.register('grid', 'a grid');
     expect(createPlugins().views.has('grid')).toBe(false);

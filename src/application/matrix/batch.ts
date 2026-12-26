@@ -5,10 +5,11 @@
 // record of the line (the Tracker: the Budget Currency of the project).
 import { effective } from '../../domain/data/effective';
 import { matrixRefusal } from '../../domain/matrix/messages';
-import type { Refusal } from '../../domain/model/records';
+import { orderTypes } from '../../domain/matrix/columns';
+import type { Rec, Refusal } from '../../domain/model/records';
 import { parseNumber } from '../../domain/util/numbers';
 import { clean, isBlank } from '../../domain/util/text';
-import { lineLabel, lineOwnLabel, rootIdOf } from '../../domain/work/model';
+import { isTypeActive, lineLabel, lineOwnLabel, rootIdOf, typeLevel, typeName } from '../../domain/work/model';
 import { commonDatesProblem, type BatchCommon, type CommonDate } from '../work/batch';
 import type { MatrixContext } from './context';
 import { ownerRecord } from './derivations';
@@ -105,4 +106,54 @@ export function batchLines(ctx: MatrixContext): BatchLine[] {
 export function filterBatchLines(lines: readonly BatchLine[], rootId: string, search: string): BatchLine[] {
   const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '');
   return lines.filter((line) => (rootId === '' || line.rootId === rootId) && words.every((word) => line.text.includes(word)));
+}
+
+/** F-SCH-36: a type the batch offers at step 2, with what it gives a new item. */
+export interface BatchType {
+  id: string;
+  name: string;
+  /** '' when the type belongs to no stage. */
+  stageId: string;
+  stageName: string;
+  /** The status and the lead time a new item takes from the type. */
+  status: string;
+  lead: string;
+}
+
+/**
+ * F-SCH-36 (Sch_BatchLists.OfferedTypeRows): the ACTIVE types of the level of the sheet, in the order of the catalogue - whether or
+ * not the sheet has a column for them: the batch is how the first item of a type comes in.
+ */
+export function batchTypes(ctx: MatrixContext): BatchType[] {
+  const { work, level } = ctx;
+  const types = work.options.types;
+  if (!types) return [];
+  const stages = work.options.stages;
+  const read = (rec: Rec, field: string | undefined): string => (field ? clean(rec[field]) : '');
+  return orderTypes(work.reader.table(types.entity).all().filter((type) => typeLevel(work, type)?.key === level.key && isTypeActive(work, type)).map((type) => {
+    const stage = stages ? work.reader.table(stages.entity).get(read(type, types.fields.stage)) : undefined;
+    return {
+      id: type.id, name: typeName(work, type), stageId: stage?.id ?? '', stageName: stage && stages ? clean(stage[stages.fields.name]) || stage.id : '',
+      status: read(type, types.fields.defaultStatus), lead: read(type, types.fields.defaultLeadTime), sort: types.fields.sort ? parseNumber(type[types.fields.sort]) : null,
+      stage: stage ? { id: stage.id } : undefined,
+    };
+  })).map(({ sort: _sort, stage: _stage, ...type }) => type);
+}
+
+/** The value of the Stage filter that keeps the types of no stage. */
+export const NO_STAGE = '-';
+
+/** F-SCH-36 (Sch_BatchLists.StageChoices): the stages the Stage filter offers - those of the types offered, in the order of the catalogue; `none` when some type has none (it comes last). */
+export function batchStages(ctx: MatrixContext, types: readonly BatchType[]): { stages: { id: string; name: string }[]; none: boolean } {
+  const stages = ctx.work.options.stages;
+  const met = new Map(types.filter((type) => type.stageId !== '').map((type) => [type.stageId, type.stageName]));
+  const ordered = stages ? ctx.work.reader.table(stages.entity).all().map((rec) => rec.id).filter((id) => met.has(id)) : [];
+  return { stages: ordered.map((id) => ({ id, name: met.get(id)! })), none: types.some((type) => type.stageId === '') };
+}
+
+/** F-SCH-36 (Frm_BatchWizard: the Stage filter and Search of step 2): '' = every stage; the words are looked for in the name, the stage and the default status. */
+export function filterBatchTypes(types: readonly BatchType[], stage: string, search: string): BatchType[] {
+  const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '');
+  return types.filter((type) => (stage === '' || type.stageId === (stage === NO_STAGE ? '' : stage))
+    && words.every((word) => `${type.name} ${type.stageName} ${type.status}`.toLowerCase().includes(word)));
 }

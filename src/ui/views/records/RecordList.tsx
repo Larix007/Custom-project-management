@@ -9,7 +9,7 @@ import type { MenuItem } from '../../../application/commands';
 import type { Rec } from '../../../domain/model/records';
 import type { ViewColumn } from '../../../domain/model/schema';
 import { today } from '../../../domain/util/dates';
-import { counterText, filterByText, isActiveRecord, listPolicy, nextSortValue, displayOrder, selfParentField, sortFieldOf, treeRows, usageCounts, nounOf } from '../../../domain/records';
+import { counterText, filterByText, isActiveRecord, listPolicy, nextSortValue, displayOrder, selfParentField, sortFieldOf, treeRows, typedTitle, usageCounts, nounOf } from '../../../domain/records';
 import { createRecord } from '../../../application/records/actions';
 import { writeCells } from '../../../application/records/cell-edits';
 import { csvOptionsFor } from '../../../application/tables/csv';
@@ -20,7 +20,7 @@ import type { IconName } from '../../kit/icons';
 import { SearchInput } from '../../kit/inputs';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { GRID_MENU_IDS } from '../../shell/grid-commands';
-import { cellAsks, writeAskedCells } from './asked-writes';
+import { cellAsks, takenCells, writeAskedCells } from './asked-writes';
 import { recordColumns, rowTexts, type Row } from './columns';
 import { entityComputedColumns } from './window-columns';
 import { gridTarget, useGridViews } from './GridViews';
@@ -50,6 +50,9 @@ const ICONS: Record<string, IconName> = {
   'record.add': 'plus', 'record.addChild': 'subItem', 'record.edit': 'edit', 'record.delete': 'trash',
   'record.activate': 'activate', 'record.deactivate': 'deactivate', 'record.moveUp': 'arrowUp', 'record.moveDown': 'arrowDown',
 };
+
+/** Sub-items stay under their parent when the list is sorted or filtered. */
+const TREE = { depth: (row: Row): number => row.depth };
 
 export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testId, only, order, extraColumns, tools }: RecordListProps): JSX.Element | null {
   const app = useApp();
@@ -118,19 +121,21 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
   const itemsFor = (ids: string[]): MenuItem[] => app.menu(toolbarIds, { args: { ...args, ids } });
   const toolbar = itemsFor(selected);
 
-  /** Create in place: the title typed becomes a record, last of its list. */
+  /** Create in place: the title typed becomes a record, last of its list. What cannot be named by typing (an entry of the budget) opens its form. */
+  const typed = typedTitle(def, hiddenFields);
+  const openForm = (values: Record<string, unknown> = preset): void => app.openCreate(entity, values, hiddenFields);
   const addInPlace = (text: string): string | void => {
     const values: Record<string, unknown> = { ...preset, [titleField]: text };
     // What only a form can ask (another required field) is asked in the drawer, with the title already there.
     const missing = def.fields.some((field) => field.required && field.default === undefined && field.key !== titleField && !(field.key in preset));
-    if (missing) {
-      app.openCreate(entity, values, hiddenFields);
-      return;
-    }
+    if (missing) return openForm(values);
     // A catalogue that places its new records itself (R-CFG-19) is given no order here.
     if (model.sortField && def.options?.autoPlace === undefined) values[model.sortField] = nextSortValue(model.rows.map((row) => row.rec), model.sortField);
     const created = createRecord(ws.store, entity, values, app.gesture('create', def));
-    if (!created.ok) return app.say(created.refusal);
+    if (created.ok) return;
+    // A rule asks for another field (a category, a month): only the form can take it.
+    if (created.refusal.field !== undefined && created.refusal.field !== titleField) return openForm(values);
+    return app.say(created.refusal);
   };
 
   /**
@@ -139,7 +144,10 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
    */
   const edit = (batch: EditBatch<Row>): EditAnswer => {
     const gesture = app.gesture(batch.kind === 'toggle' ? 'edit' : batch.kind, def);
-    const cells = batch.edits.map((cell) => ({ id: cell.rowId, field: cell.columnId, value: cell.value }));
+    // R-CFG-23: a record a feature saves itself (the level of a type, with what becomes of its items) leaves the gesture: its question opens.
+    const { saves, rest: cells } = takenCells(app, entity, batch.edits.map((cell) => ({ id: cell.rowId, field: cell.columnId, value: cell.value })));
+    if (saves.length > 0) void (async () => { for (const save of saves) await save(); })();
+    if (cells.length === 0) return { refusals: [], asked: true };
     // R-BUD-87: what a feature asks before a record is written is asked here as the form asks it, for a cell typed
     // as for a block pasted; the cells are written once answered (a No leaves its record as it was).
     const asks = cellAsks(app, entity, cells);
@@ -151,7 +159,7 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
         if (refused.length > 0) void app.notifier.inform(refused.join('\n'), { title: gesture.label, level: 'warning' });
         else if (asked.value.written > 1) app.notifier.note(t('records.cellsWritten', { count: asked.value.written }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
       });
-      return;
+      return { refusals: [], asked: true };
     }
     const result = writeCells(ws.store, entity, cells, gesture);
     if (!result.ok) {
@@ -190,7 +198,7 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]}
           viewState={embedded ? undefined : gridViews.state} onViewStateChange={embedded ? undefined : gridViews.onChange}
           activeRowId={drawer?.mode === 'record' && drawer.entity === entity ? drawer.id : undefined}
-          onEdit={edit}
+          onEdit={edit} outline={model.parentField ? TREE : undefined}
           format={(row) => (isActiveRecord(def, row.rec) ? undefined : { tone: 'muted', label: t('kit.inactive') })}
           // What "today" means in the conditional formats the user writes in the view.
           today={today(app.env.clock)}
@@ -207,8 +215,8 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
           rowClass={(row) => (isActiveRecord(def, row.rec) ? undefined : 'grid__row--off')}
           emptyText={t('records.empty', { items: nounOf(def.labelPlural) })}
           addRow={{
-            placeholder: t('records.addPlaceholder', { item: nounOf(def.label) }),
-            onAdd: addInPlace,
+            placeholder: t(typed ? 'records.addPlaceholder' : 'records.addOpen', { item: nounOf(def.label) }),
+            onAdd: addInPlace, onOpen: typed ? undefined : () => run('record.add', []),
             disabled: readOnly.on ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined,
           }}
           rowActions={(row) => (

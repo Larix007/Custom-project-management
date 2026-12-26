@@ -40,6 +40,8 @@
 }
 :root[data-density="compact"] { --control-height: 26px; --row-height: 28px; --font-size: 12.5px; }
 :root[data-density="comfortable"] { --control-height: 34px; --row-height: 42px; }
+/* On screen only: a page printed is black on white whatever the theme. */
+@media screen {
 :root[data-theme="dark"] {
   --ink: #ecedef;
   --text-2: #c3c7ce;
@@ -67,3 +69,7 @@
   --scrim: rgba(0, 0, 0, 0.55);
   color-scheme: dark;
 }
+}
+
+/* In a narrow window the rail lies at the bottom: nothing is held clear of it on the left. */
+@media (max-width: 760px) { :root { --rail-width: 0px; } }

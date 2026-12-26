@@ -7,11 +7,6 @@ export const templateGuideFeature: GuideOptions = { proposedName: 'eSync' };
 
 export const templateLabels: Record<string, string> = {
   'templates.guide.duplicate.select': 'Select one Phase Template in the list first.',
-  'templates.guide.noun.template': 'Phase Template',
-  'templates.guide.noun.item': 'activity',
-  'templates.guide.noun.items': 'activities',
-  'templates.guide.noun.subItem': 'task(s)',
-  'templates.guide.noun.line': 'PN Level',
   'templates.guide.items.one': '1 activity',
   'templates.guide.items.many': '{count} activities',
   'templates.guide.subItems.one': '1 task',

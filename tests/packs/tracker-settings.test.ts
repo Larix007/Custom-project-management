@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { loadGanttSettings } from '../../src/application/gantt/settings';
 import { initialMatrixState } from '../../src/application/matrix/context';
 import { pivotDefaults } from '../../src/application/budget/pivot-model';
-import { displayCurrency } from '../../src/application/budget/currencies';
+import { exportConfiguration, importConfiguration } from '../../src/application/config/config-file';
+import { displayCurrency, setDefaultCurrency } from '../../src/application/budget/currencies';
 import { periodStatus } from '../../src/application/budget/periods';
 import { varianceContext } from '../../src/application/variance/context';
 import { limitsOf, readFilters } from '../../src/application/variance/filters';
@@ -26,6 +27,15 @@ const setting = (name: string): SettingDef => {
 };
 const original = (name: string): unknown => (setting(name).options?.['tracker'] as { default: unknown }).default;
 const pivot = (): PivotOptions => pack.views.find((view) => view.id === 'budget')!.options as unknown as PivotOptions;
+
+describe('Tracker settings: the headings of their groups', () => {
+  it('names every group of the settings page: no key is shown as a heading, in either language', () => {
+    const groups = [...new Set(pack.settings.map((setting) => setting.group).filter((group) => group !== undefined))];
+    expect(groups.length).toBeGreaterThan(5);
+    expect(groups.filter((group) => pack.labels?.[`settings.group.${group}`] === undefined)).toEqual([]);
+    expect(pack.labels?.['settings.group.gantt']).toBe('Gantt Chart');
+  });
+});
 
 describe('Tracker settings: every key is typed, scoped and edited in the application', () => {
   it('F-DAT-12, R-DAT-32 a setting is a typed key-value pair written at once: read with its default, a value equal to the default is not stored', async () => {
@@ -222,6 +232,53 @@ describe('Tracker settings: currencies, Budget and Variance', () => {
     expect(displayCurrency(fx.services, fx.project.id)).toMatchObject({ project: 'USD', shown: 'CAD', converted: true });
   });
 
+  it('C-DAT-settings, R-DAT-32 an enumerated setting takes one of its values only: a value of its list (in the spellings the list tolerates), a record it names', async () => {
+    const fx = await budgetFixture();
+    const { settings } = fx.ws;
+    const listed = pack.settings.filter((def) => def.kind === 'list' || def.kind === 'multilist');
+    expect(listed.length).toBeGreaterThan(5);
+    const named = pack.settings.filter((def) => typeof def.options?.entity === 'string');
+    expect(named.map((def) => def.key).sort()).toEqual([
+      'Tracker_BudgetActivityTypes', 'Tracker_DefaultCurrency', 'Tracker_ProjectScheduleHiddenStages', 'Tracker_ProjectScheduleView', 'Tracker_ScheduleHiddenStages', 'Tracker_ScheduleView',
+    ]);
+    for (const def of [...listed, ...named]) {
+      const before = settings.get(def.key);
+      const refused = settings.set(def.key, def.kind === 'multilist' ? ['BANANA'] : 'BANANA');
+      expect(refused.ok, def.key).toBe(false);
+      expect(settings.get(def.key), def.key).toEqual(before);
+    }
+    expect(settings.set('Tracker_BudgetView', 'FORECAST_ACTUAL').ok).toBe(true);
+    expect(settings.set('Tracker_GanttLevels', ['PROJECT', 'BANANA']).ok).toBe(false);
+    expect(settings.set('Tracker_ScheduleHiddenStages', ' s01 ;S02').ok).toBe(true);
+    expect(settings.get('Tracker_ScheduleHiddenStages')).toBe('S01;S02');
+  });
+
+  it('C-DAT-28, R-DAT-57 (Set_Currencies.MakeDefault) the default currency changes by Set as Default only: typed anywhere, a currency without its rebased rate is refused and nothing moves', async () => {
+    const fx = await budgetFixture();
+    const { settings, store } = fx.ws;
+    expect(setting('DefaultCurrency').options).toMatchObject({ entity: 'currency', command: 'budget.currencies' });
+    // Unknown, or known without a rate, or with a rate that was not recomputed: refused with where it is changed.
+    expect(settings.set('Tracker_DefaultCurrency', 'CAD')).toMatchObject({ ok: false, refusal: { code: 'BUD_CUR_DEFAULT_BY_COMMAND' } });
+    store.tx({ label: 'rate' }, (w) => w.update('currency', 'CAD', { rate: '0.74' }));
+    const refused = settings.set('Tracker_DefaultCurrency', 'CAD');
+    expect(refused.ok ? '' : refused.refusal.message).toContain('Set as Default');
+    expect(settings.get('Tracker_DefaultCurrency')).toBe('USD');
+    // The command rebases the rates and writes the setting, in one gesture.
+    const before = store.undoStack().length;
+    expect(setDefaultCurrency(fx.services, 'CAD').ok).toBe(true);
+    expect(settings.get('Tracker_DefaultCurrency')).toBe('CAD');
+    expect(store.table('currency').get('CAD')!.rate).toBe('1');
+    expect(store.undoStack().length).toBe(before + 1);
+    // A configuration file that names another default currency leaves it, and says why.
+    const file = { store, config: fx.ws.config, lists: fx.ws.lists, settings, clock: fx.ws.clock };
+    const text = exportConfiguration(file, 'x').text.replace('"Tracker_DefaultCurrency":"CAD"', '"Tracker_DefaultCurrency":"USD"').replace('"Tracker_DefaultCurrency": "CAD"', '"Tracker_DefaultCurrency": "USD"');
+    const loaded = importConfiguration(file, text);
+    expect(loaded.ok && loaded.value.refusedSettings.map((left) => left.label)).toEqual(['Default currency']);
+    // "Restore the default" is a change of default currency like another.
+    expect(settings.reset('Tracker_DefaultCurrency').ok).toBe(false);
+    expect(settings.get('Tracker_DefaultCurrency')).toBe('CAD');
+  });
+
   it('C-DAT-30 BudgetProject: the project number the Budget and the Variance were left on; none by default', () => {
     expect(setting('BudgetProject')).toMatchObject({ kind: 'text', default: '', scope: 'user', forgetOnReset: true });
     expect((pack.features['variance'] as { filters: { projectSetting: string } }).filters.projectSetting).toBe('Tracker_BudgetProject');
@@ -295,6 +352,8 @@ describe('Tracker settings: currencies, Budget and Variance', () => {
     expect(setting('ActualsClosedThrough')).toMatchObject({ kind: 'month', scope: 'workspace', group: 'budget' });
     expect('default' in setting('ActualsClosedThrough')).toBe(false);
     expect(periodStatus(fx.services)).toMatchObject({ current: '2026-12', closedThrough: '2026-10', toClose: '2026-11', toReopen: null });
+    // The help of the field says what the application computes (settings.yaml, V-269).
+    expect(setting('ActualsClosedThrough').help).toMatch(/empty = closed through the month before last/);
     fx.ws.settings.set('Tracker_ActualsClosedThrough', '2026-11');
     expect(periodStatus(fx.services)).toMatchObject({ closedThrough: '2026-11', toClose: null, toReopen: '2026-11' });
     // A stored month older than the floor does not reopen anything.

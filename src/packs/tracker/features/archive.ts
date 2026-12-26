@@ -112,7 +112,7 @@ export const archiveFeature: ArchiveFeature = {
   // with an end keeps it through its Lead Time (end - start), a Lead Time already typed that disagrees is kept.
   spans: [{
     below: 19, entity: 'activity', field: 'leadTime', start: 'startDate', end: 'forecastedCompletionDate',
-    fallback: { via: 'type', field: 'defaultLeadTime' }, closed: { field: 'status', role: 'closed' }, max: 36500,
+    fallback: { via: 'type', field: 'defaultLeadTime' }, closed: { field: 'status', role: 'closed' },
   }],
   // R-IMP-80, R-DAT-84: the names eleven types carried before the revised eSync list.
   aliases: { activityType: Object.fromEntries(typeRenames.map((rename) => [rename.from, rename.to])) },
@@ -147,7 +147,7 @@ export const archiveLabels: Record<string, string> = {
   'archive.note.unknownColumns': 'Columns of the archive this tracker does not have, ignored:',
   'archive.note.missing': '{entities} the archive names that this tracker does not hold: {list}. The rows come back without that link (they keep nothing of it: add it to the reference lists, then link it).',
   // Set_ArchiveImport.PlanImport ("Parts the PN Levels name that this tracker does not hold: ..."): the import goes on; here the parts are created with it.
-  'archive.note.brought': 'Parts the PN Levels name that this tracker does not hold: {list}. They are created with this import (Part Number only: complete them in Setup > Referentials > Parts); Undo takes them back with the project.',
+  'archive.note.brought': 'Parts the PN Levels name that this tracker does not hold: {list}. They come back as new parts with their Part Number only (complete them in Setup > Referentials > Parts); Undo takes them back with the project.',
   // Kept for a pack option that does not let a part be created.
   'refusal.ARCHIVE_MISSING_TARGETS': 'PN Levels of this archive name parts this tracker does not hold: {list}. Create the part(s) {list} first (Setup > Referentials > Parts, New or Paste a list...), then import again.',
   'refusal.ARCHIVE_NEWER_SCHEMA': 'This archive comes from a newer tracker (schema {file}) than this add-in knows (schema {app}): update the add-in, then import it again.',

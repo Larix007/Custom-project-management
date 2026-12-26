@@ -2,14 +2,16 @@
 // (saying which later ones depend on it), undo up to an entry, redo one, and
 // the note that offers "Undo" after every write.
 import type { ChangeSet, GestureInfo, UndoResult } from '../../domain/model/records';
+import { recordTitle } from '../../domain/records';
 import { boundedLines } from '../kit/notify-rules';
 import type { App } from './app-model';
-import { exactTime, noteToAdopt, systemEntriesTaken, toastsWrite } from './history-model';
+import { exactTime, noteToAdopt, shownValue, systemEntriesTaken, toastsWrite, type ValueContext } from './history-model';
+import { writeDetail } from './write-note';
 
 const BLOCKERS_SHOWN = 6;
 
 function gestureLines(app: App, gestures: readonly GestureInfo[]): string {
-  const lines = gestures.map((gesture) => `• ${gesture.label}${gesture.at ? ` (${[gesture.by, exactTime(gesture.at)].filter(Boolean).join(', ')})` : ''}`);
+  const lines = gestures.map((gesture) => `• ${app.gestureName(gesture.label)}${gesture.at ? ` (${[gesture.by, exactTime(gesture.at)].filter(Boolean).join(', ')})` : ''}`);
   return boundedLines(lines, BLOCKERS_SHOWN, (count) => app.t('history.andMore', { count })).join('\n');
 }
 
@@ -30,7 +32,7 @@ function told(app: App, result: UndoResult, direction: 'undo' | 'redo', back?: (
   const count = result.gestures?.length ?? 1;
   if (count === 0) return true;
   const text = count > 1 ? t(direction === 'undo' ? 'history.undoneMany' : 'history.redoneMany', { count })
-    : t(direction === 'undo' ? 'undo.done' : 'redo.done', { label: result.gesture.label });
+    : t(direction === 'undo' ? 'undo.done' : 'redo.done', { label: app.gestureName(result.gesture.label) });
   notifier.note(text, { group: WRITE_NOTES, ...(back ? { action: { label: t(direction === 'undo' ? 'shell.redo' : 'shell.undo'), run: back } } : {}) });
   return true;
 }
@@ -60,7 +62,7 @@ async function stepOnly(app: App, id: string, direction: 'undo' | 'redo'): Promi
   const blocked = direction === 'undo' ? 'UNDO_BLOCKED' : 'REDO_BLOCKED';
   if (!result.ok && result.refusal.code === blocked && result.blockers && result.blockers.length > 0) {
     const yes = await notifier.confirm(
-      t(direction === 'undo' ? 'history.blockedUndo' : 'history.blockedRedo', { label: result.gesture?.label ?? '', list: gestureLines(app, result.blockers) }),
+      t(direction === 'undo' ? 'history.blockedUndo' : 'history.blockedRedo', { label: app.gestureName(result.gesture?.label ?? ''), list: gestureLines(app, result.blockers) }),
       { title: t('history.blockedTitle'), yes: t(direction === 'undo' ? 'history.blockedYesUndo' : 'history.blockedYesRedo'), no: t('kit.cancel') },
     );
     if (!yes) return false;
@@ -86,6 +88,30 @@ export async function undoUpTo(app: App, id: string, inclusive: boolean): Promis
   return told(app, app.ws.store.undoTo(id, { inclusive }), 'undo');
 }
 
+/** How the history words a value: by the lists, the references and the preferences of the user in use. */
+export function valueContext(app: App): ValueContext {
+  const { t, ws } = app;
+  const formats = app.formats();
+  return {
+    lists: ws.lists, kinds: (kind) => app.plugins.fieldKinds.get(kind), yes: t('common.yes'), no: t('common.no'),
+    // Dates and numbers as the user in use reads them.
+    group: formats.group, decimal: formats.decimal, date: formats.date,
+    refLabel: (field, id) => app.refLabel(field, id), empty: t('history.emptyValue'),
+  };
+}
+
+/** The name of a write and what it changed: "Modification : Tâche - Plan de tests · Prédécesseurs : ...". */
+function writeText(app: App, change: ChangeSet): string {
+  const { ws, t } = app;
+  const values = valueContext(app);
+  const detail = writeDetail(change, {
+    entityDef: (entity) => ws.store.entityDef(entity), value: (field, value) => shownValue(field, value, { ...values, empty: '' }),
+    title: (def, rec) => recordTitle(def, rec, ws.store), records: (count) => t('history.records', { count }),
+    fieldValue: (field, value) => t('history.fieldValue', { field, value }),
+  });
+  return detail === '' ? change.gesture.label : `${change.gesture.label} — ${detail}`;
+}
+
 /**
  * After every write of the user, one line with "Undo" (architecture § 8 bis A).
  * The screen that made the gesture may already say it in its own words: its
@@ -98,13 +124,14 @@ export function followWrites(app: App): () => void {
     const id = change.historyId!;
     const before = notifier.notes().reduce((max, note) => Math.max(max, note.id), 0);
     const action = { label: t('shell.undo'), run: () => void undoEntry(app, id) };
+    const text = writeText(app, change);
     // Once the gesture is over: the notes it raised itself are known.
     setTimeout(() => {
       // Undone in the meantime (a refused gesture rolled back, a quick Ctrl+Z): nothing to offer.
       if (!ws.store.undoStack().some((gesture) => gesture.id === id)) return;
       const adopt = noteToAdopt(notifier.notes(), before);
       if (adopt === 'none') return;
-      notifier.note(adopt ? adopt.text : change.gesture.label, { level: adopt?.level, action, group: WRITE_NOTES });
+      notifier.note(adopt ? adopt.text : text, { level: adopt?.level, action, group: WRITE_NOTES });
     }, 0);
   });
 }

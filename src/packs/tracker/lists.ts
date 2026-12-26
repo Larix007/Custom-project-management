@@ -203,7 +203,9 @@ const GANTT_CRITICAL_PATH = closed('GANTT_CRITICAL_PATH', 'Critical Path', [v('S
   emptyIsFirst: true,
 });
 const BUDGET_VIEW = closed('BUDGET_VIEW', 'Budget View', [
-  v('BASELINE'), v('FORECAST', ['default']), v('ACTUAL'), v('FORECAST + ACTUAL'), v('ALL'),
+  v('BASELINE'), v('FORECAST', ['default']), v('ACTUAL'),
+  // Dom_BudgetTree.IsForecastActualView: case, spaces, "+", "_" and "&" aside.
+  v('FORECAST + ACTUAL', [], { aliases: ['FORECAST+ACTUAL', 'FORECAST_ACTUAL', 'FORECAST ACTUAL', 'FORECASTACTUAL', 'FORECAST & ACTUAL', 'FORECAST&ACTUAL'] }), v('ALL'),
 ]);
 const BUDGET_TYPE_FILTER = closed('BUDGET_TYPE_FILTER', 'Budget Type Filter', [
   v('ALL', ['default']), v('MANAGED'), v('CAPITAL'),

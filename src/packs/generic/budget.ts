@@ -73,15 +73,15 @@ export const BUDGET_ENTRY: EntityDef = {
   fields: [
     { key: 'project', label: 'Projet', kind: 'ref', ref: 'project', required: true },
     { key: 'scenario', label: 'Scénario', kind: 'list', list: 'BUDGET_SCENARIO', required: true, default: 'ACTUAL' },
-    { key: 'category', label: 'Catégorie', kind: 'list', list: 'BUDGET_CATEGORY' },
+    { key: 'category', label: 'Catégorie', kind: 'list', list: 'BUDGET_CATEGORY', required: true },
     { key: 'task', label: 'Tâche', kind: 'ref', ref: 'workItem' },
-    { key: 'month', label: 'Mois', kind: 'month' },
+    { key: 'month', label: 'Mois', kind: 'month', required: true },
     { key: 'amount', label: 'Montant', kind: 'money', required: true, default: 0 },
     { key: 'comments', label: 'Commentaire', kind: 'text' },
-    // An adjustment keeps where its total was typed and that total.
-    { key: 'source', label: 'Origine', kind: 'list', list: 'BUDGET_SOURCE' },
-    { key: 'scope', label: 'Portée de l’ajustement', kind: 'text' },
-    { key: 'target', label: 'Total tapé', kind: 'money' },
+    // Written by the engine, never typed: where an amount comes from; an adjustment keeps where its total was typed and that total.
+    { key: 'source', label: 'Origine', kind: 'list', list: 'BUDGET_SOURCE', options: { hidden: true } },
+    { key: 'scope', label: 'Portée de l’ajustement', kind: 'text', options: { hidden: true } },
+    { key: 'target', label: 'Total tapé', kind: 'money', options: { hidden: true } },
     // Filled for an amount of the plan only: the version it belongs to.
     { key: 'version', label: 'Version du plan', kind: 'ref', ref: 'budgetVersion' },
   ],
@@ -121,7 +121,7 @@ export const BUDGET_FEATURE: BudgetOptions = {
     sourceRoles: { entered: 'entered', derived: 'derived' },
   },
   scenarios: { list: 'BUDGET_SCENARIO', roles: { computed: 'forecast', actual: 'actual', snapshot: 'baseline' } },
-  periods: { closedThroughSetting: 'budgetClosedThrough', openMonthsMax: 2, offerFromDay: 20 },
+  periods: { closedThroughSetting: 'budgetClosedThrough', openMonthsMax: 2, offerFromDay: 20, offerNeedsActuals: true },
   // The forecast is computed from the planned cost of the tasks, spread evenly from their start to their due date.
   forecast: { fields: { cost: 'cost', dimensions: { category: 'budgetCategory' } } },
   tree: { levels: ['category', 'item'], detailedMonths: 12, lastRole: 'reserved' },

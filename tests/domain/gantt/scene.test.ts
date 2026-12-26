@@ -2,9 +2,10 @@
 // virtualised), the axis, the export as one SVG document, and the cost of
 // 5,000 bars (architecture § 8 bis A: smooth, measured).
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_COLORS } from '../../../src/domain/gantt/options';
+import { DEFAULT_COLORS, onDarkScreen } from '../../../src/domain/gantt/options';
 import { buildRows, type GanttRow, type ItemSource } from '../../../src/domain/gantt/rows';
 import { axisScene, barBox, bodyScene, dayAtX, linkPath, xOfDay, type SceneInput, type Shape } from '../../../src/domain/gantt/scene';
+import { hexToRgb } from '../../../src/domain/util/colors';
 import { exportSvg } from '../../../src/domain/gantt/svg';
 
 const LEVELS = { root: true, line: true, item: true, stages: false, markers: true, subItems: false };
@@ -48,7 +49,7 @@ describe('shapes of the window', () => {
     item('M', 2, { kind: 'milestone', start: 1030, end: 1030 }), item('N', 3, { kind: 'none', start: 0, end: 0 }),
   ]);
 
-  it('F-PLN-27, F-PLN-29, F-PLN-30 draws a bar per dated row in the colour of its state, a diamond for a milestone, nothing without a date', () => {
+  it('F-PLN-27, F-PLN-29, F-PLN-30, R-PLN-47 draws a bar per dated row in the colour of its state, a diamond for a milestone, nothing without a date', () => {
     const shapes = scene(rows);
     expect(of(shapes, 'i:A', 'bar')).toHaveLength(1);
     expect(of(shapes, 'i:B', 'bar')[0]).toMatchObject({ kind: 'rect', fill: DEFAULT_COLORS.states.overdue.fill });
@@ -136,6 +137,17 @@ describe('axis and export', () => {
     for (const text of ['Scope: P1', 'Red overdue', 'Baseline: v1', 'Design', '<path ']) expect(chart.svg).toContain(text);
     // Nothing is fetched: no link to anything outside the document.
     expect(chart.svg.replace('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:|href=/);
+  });
+});
+
+describe('the chart on a dark screen', () => {
+  const light = (color: string): number => { const { r, g, b } = hexToRgb(color)!; return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+  it('F-PLN-23 C-PLN-38 rows, separators and header go down to the background, what is written on it goes up; states, stages and exports keep the colours of the pack', () => {
+    const dark = onDarkScreen(DEFAULT_COLORS);
+    for (const key of ['rootRow', 'lineRow', 'separator', 'header'] as const) expect(light(dark[key]), key).toBeLessThan(0.3);
+    for (const key of ['darkText', 'baseline', 'link', 'today', 'critical'] as const) expect(light(dark[key]), key).toBeGreaterThan(0.4);
+    expect(dark.states).toEqual(DEFAULT_COLORS.states);
+    expect(DEFAULT_COLORS.rootRow).toBe('#e2e8f0');
   });
 });
 

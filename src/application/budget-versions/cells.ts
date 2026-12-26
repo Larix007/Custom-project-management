@@ -4,7 +4,7 @@
 // display. The grid asks this extension before it locks them.
 import { clean } from '../../domain/util/text';
 import type { CellExtension } from '../budget/extensions';
-import type { PivotModel, PivotRow } from '../budget/pivot-model';
+import { rowPlace, type PivotModel, type PivotRow } from '../budget/pivot-model';
 import { versionContext } from './context';
 import { baselineCellText, draftState, typeDraft } from './draft';
 
@@ -30,7 +30,7 @@ export function draftExtension(host: VersionHost): CellExtension {
     },
     typed(services, model, inputs, others) {
       const outcome = typeDraft(services, model.projectId, inputs.map((input) => ({
-        dims: input.row.dims ?? undefined, month: model.columns[input.index]?.start ?? null, typed: input.value === null ? '' : { cents: input.value }, label: input.row.label,
+        dims: input.row.dims ?? undefined, month: model.columns[input.index]?.start ?? null, typed: input.value === null ? '' : { cents: input.value }, label: rowPlace(model, input.row),
       })), { others });
       return outcome.kind === 'refused' ? inputs.map((input) => ({ rowId: input.row.id, column: input.index, reason: outcome.message })) : [];
     },

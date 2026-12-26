@@ -24,6 +24,17 @@ export interface ImportColumnSpec {
   map?: Record<string, string>;
   /** The sentence of a value that cannot be read; `{value}` and `{column}` are filled. */
   refusal?: string;
+  /** A file without this column is about ONE record of this entity: the wizard asks which, the open project first (R-IMP-24: the table of a project exported from inside it). */
+  single?: string;
+}
+
+/** The column that numbers the lines of a file ("1.2.1"): it says which line each one stands under. R-IMP-24 */
+export interface ImportNumbering {
+  column: string;
+  /** Columns a line that has lines under it computes from them: not read on such a line. */
+  summed?: string[];
+  /** A line whose title is the group (`column`) of the lines under it names that group and is no record of its own. */
+  group?: { title: string; column: string };
 }
 
 /** How a record is looked up by something other than its key: the name of a person in either order. */
@@ -38,6 +49,8 @@ export interface ImportKeyPart {
   field: string;
   /** The value of a column, compared as a code (case and spaces ignored). */
   column?: string;
+  /** Other fields that name the record when no key matches: a project by its name, as the tables show it. R-IMP-24 */
+  also?: string[];
   /** A blank of the column is a value of the key (a category left empty), not an incomplete key. */
   optional?: boolean;
   /** The record of another target of the same row (a reference). */
@@ -62,6 +75,10 @@ export interface ListReconciliation {
 export interface ImportFieldSpec {
   field: string;
   column?: string;
+  /** The value is the record another target of the same row names (the phase of a task). */
+  target?: string;
+  /** The cell names one or several records of the SAME target: other lines of the file by their number or their name, or records of the workspace (a parent task, the predecessors). R-IMP-24 */
+  names?: 'one' | 'many';
   /** How the report names the field; the label of the column by default. */
   label?: string;
   /** A blank of the file may empty the field (when "clear" is chosen). C-IMP-05 */
@@ -115,6 +132,8 @@ export interface ImportTargetSpec {
   create?: boolean;
   /** `false`: an existing record is never changed. */
   update?: boolean;
+  /** Rows of the same key are as many records (two invoices of one month): the nth row is the nth record of the key. R-IMP-24 */
+  repeats?: boolean;
   /** One record per key: once the import wrote one, the other records of the same key leave; one that already says what the file says is kept as it is (R-IMP-16). */
   sole?: boolean;
   /** A row whose key is incomplete is refused (`true`), or simply does not name this record. */
@@ -154,6 +173,7 @@ export interface ImportProfileSpec {
   /** How many leading rows are searched for the headers (50 by default). */
   headerScanRows?: number;
   matrix?: MatrixShape;
+  numbering?: ImportNumbering;
   columns: ImportColumnSpec[];
   targets: ImportTargetSpec[];
   /** What is checked when the wizard opens, and the choices it offers; a choice absent here is not offered and counts as its default. */
@@ -211,6 +231,7 @@ export function profileProblem(
     }
     for (const field of target.fields) {
       if (!fields.includes(field.field)) return { code: 'PROFILE_FIELD', params: { field: field.field, entity: target.entity } };
+      if (field.target !== undefined && !targets.has(field.target)) return { code: 'PROFILE_ORDER', params: { target: field.target } };
       if (field.column !== undefined && !columns.has(field.column)) return { code: 'PROFILE_COLUMN', params: { column: field.column } };
     }
     targets.add(target.key);

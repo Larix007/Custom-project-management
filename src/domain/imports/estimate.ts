@@ -3,6 +3,7 @@
 // label, word and tolerance comes from the layout a pack declares: nothing
 // here knows a particular file. Port of the Tracker's Dom_EceRules
 // (R-IMP-27..32, R-IMP-44, C-IMP-14..22).
+import { parseNumber } from '../util/numbers';
 import { normalizeCode } from '../util/text';
 import { cellText, isEmptyCell, normalizeLabel, type SourceCell } from './cells';
 
@@ -40,12 +41,11 @@ const has = (labels: readonly string[], label: string): boolean => labels.some((
 const pick = (labels: Readonly<Record<string, string>>, label: string): string => Object.entries(labels).find(([known]) => normalizeLabel(known) === label)?.[1] ?? '';
 const sameText = (a: unknown, b: string): boolean => cellText(a as SourceCell).toLowerCase() === b.toLowerCase();
 
-/** A number, or a number typed as text. */
-export function parseNumber(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string' || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(value.trim())) return null;
-  return Number(value.trim());
-}
+/**
+ * A number, or a number typed as text, read by the parser of the whole application (Dom_EceRules.ClassifyDataCell
+ * calls Dom_Text.TryParseNumber: "100,5" and "1,000.50" are numbers, "1,250" is ambiguous and stays a text).
+ */
+export { parseNumber };
 
 /** R-IMP-27: the kind of a column follows its category, not its position. */
 export function columnKind(category: string, layout: EstimateLayout): ColumnKind {

@@ -127,6 +127,10 @@ function toState(resolved: readonly ResolvedColumn[]): ColumnState[] {
   }));
 }
 
+/** The same look with every column written out: what a gesture on one column is compared with (which one it changed, and how). */
+export const spelledOut = (columns: readonly ColumnSeed[], state: GridViewState): GridViewState =>
+  ({ ...state, columns: toState(resolveColumns(columns, state)) });
+
 function editColumn(columns: readonly ColumnSeed[], state: GridViewState, id: string, change: (column: ResolvedColumn) => ResolvedColumn): GridViewState {
   const resolved = resolveColumns(columns, state);
   if (!resolved.some((column) => column.id === id)) return state;

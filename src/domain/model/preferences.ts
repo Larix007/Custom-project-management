@@ -200,10 +200,10 @@ export function settingChoices(def: Pick<SettingDef, 'options'> | undefined): Se
   return choices.length > 0 ? choices : undefined;
 }
 
-/** A setting that holds SEVERAL of its choices in one text keeps them joined by this (`options.separator`: "ROOT|ITEM"). */
+/** A setting that holds SEVERAL of its choices, or names several records (`options.entity`), in one text keeps them joined by this (`options.separator`: "ROOT|ITEM"). */
 export function settingSeparator(def: Pick<SettingDef, 'options'> | undefined): string | undefined {
   const separator = def?.options?.separator;
-  return typeof separator === 'string' && separator !== '' && settingChoices(def) ? separator : undefined;
+  return typeof separator === 'string' && separator !== '' && (settingChoices(def) || typeof def?.options?.entity === 'string') ? separator : undefined;
 }
 
 /** The choices a stored value of such a setting names, in the order it holds them. */

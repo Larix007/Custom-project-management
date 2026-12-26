@@ -11,7 +11,7 @@ import { createRecord, updateRecord } from '../../../application/records/actions
 import { createEach } from '../../../application/records/create-each';
 import type { FormState } from '../../kit/form';
 import type { App } from '../../shell/app-model';
-import { writeAsks } from './asked-writes';
+import { writeAsks, writeTakeover } from './asked-writes';
 import { siblingsOf } from './commands';
 import { partProblem, partQuestions, partSave, partValues, type RecordWindow } from './window';
 import { drawerTabs, windowTab, type WantedTab } from './window-state';
@@ -99,6 +99,13 @@ export async function saveCreation(app: App, def: EntityDef, win: RecordWindow, 
 export async function saveEdit(app: App, def: EntityDef, win: RecordWindow, record: Rec, request: SaveRequest): Promise<DraftProblem[] | undefined> {
   const { ws, notifier, t } = app;
   const values = { ...request.values, ...partValues(app, win, request.input) };
+  // R-CFG-23: a feature may save this record itself, once it asked more than a Yes; a Cancel leaves the form as typed.
+  const taken = writeTakeover(app, def.key, { id: record.id, before: record, values }, true);
+  if (taken) {
+    if (!await agreed(app, win, request) || !await taken()) return [];
+    app.ui.set({ drawer: null });
+    return undefined;
+  }
   // An unchanged form writes nothing (R-APP-31).
   if (Object.keys(values).length === 0) {
     app.ui.set({ drawer: null });

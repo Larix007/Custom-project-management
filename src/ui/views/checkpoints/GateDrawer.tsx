@@ -69,11 +69,11 @@ function Criteria({ view, options, locked }: { view: GateView; options: Approval
   const [text, setText] = useState('');
   const spec = options.criteria;
   if (!spec) return null;
-  const gesture = { label: t('gates.gesture.criterion') };
+  const gesture = (what: 'Add' | 'Met' | 'Open' | 'Remove') => ({ label: t(`gates.gesture.criterion${what}`, { gate: view.name }) });
   const say = (result: { ok: boolean; refusal?: { code: string; message: string } }): void => { if (!result.ok && result.refusal) warn(app, result.refusal); };
   const add = (): void => {
     if (text.trim() === '') return;
-    say(createRecord(ws.store, spec.entity, { [spec.fields.gate]: view.gate.id, [spec.fields.label]: text.trim() }, gesture) as never);
+    say(createRecord(ws.store, spec.entity, { [spec.fields.gate]: view.gate.id, [spec.fields.label]: text.trim() }, gesture('Add')) as never);
     setText('');
   };
   const { met, criteria } = view.progress;
@@ -87,11 +87,11 @@ function Criteria({ view, options, locked }: { view: GateView; options: Approval
             <label class="gate__check">
               <input
                 type="checkbox" checked={criterion[spec.fields.met] === true} disabled={locked}
-                onChange={(event) => say(updateRecord(ws.store, spec.entity, criterion.id, { [spec.fields.met]: event.currentTarget.checked }, { gesture }) as never)}
+                onChange={(event) => say(updateRecord(ws.store, spec.entity, criterion.id, { [spec.fields.met]: event.currentTarget.checked }, { gesture: gesture(event.currentTarget.checked ? 'Met' : 'Open') }) as never)}
               />
               <span>{String(criterion[spec.fields.label] ?? '')}</span>
             </label>
-            {locked ? null : <IconButton icon="trash" label={t('gates.criteria.remove')} onClick={() => say(deleteRecords(ws.store, spec.entity, [criterion.id], gesture) as never)} />}
+            {locked ? null : <IconButton icon="trash" label={t('gates.criteria.remove')} onClick={() => say(deleteRecords(ws.store, spec.entity, [criterion.id], gesture('Remove')) as never)} />}
           </li>
         ))}
       </ul>
@@ -117,7 +117,7 @@ function Approvers({ view, options, locked }: { view: GateView; options: Approva
     return String((rec && def?.titleField ? rec[def.titleField] : undefined) ?? id ?? '');
   };
   const answers = ws.lists.values(spec.list).filter((value) => value.active !== false).map((value) => ({ value: value.value, label: ws.lists.label(spec.list, value.value), color: value.color }));
-  const gesture = { label: t('gates.gesture.approver') };
+  const gesture = { label: t('gates.gesture.approver', { gate: view.name }) };
   const today = ws.clock().slice(0, 10);
   return (
     <section class="gate__section" data-testid="gate-approvers">

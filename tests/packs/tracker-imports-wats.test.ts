@@ -202,7 +202,7 @@ describe('From WATS: the import written through the store', () => {
     expect(holders().map((rec) => rec.employee).sort()).toEqual([e1, e2].sort());
   });
 
-  it('R-IMP-20 says a Gate A Start Date the step did not take: open with a forecasted end, its Start Date stays that date minus its Lead Time (V-256)', () => {
+  it('R-IMP-20, R-SCH-31 says a Gate A Start Date the step did not take: open with a forecasted end, its Start Date stays that date minus its Lead Time (V-256)', () => {
     const step = f.activity({ project: one('project', 'number', 'P-1').id, type: 'LAUNCH_GATE_A', forecastedCompletionDate: '2026-06-30' });
     const derived = f.get('activity', step.id).startDate;
     const outcome = run([row('P-1', 'One', 'A-1', 'Bracket', '', '', '', '', { 'Gate A Created Date': '2026-01-10' })], { replace: true });
@@ -226,7 +226,7 @@ describe('From WATS: the import written through the store', () => {
     expect(refused.result.warningLines()).toEqual(["Report.xlsx / Sheet1 / row 2: Volume (Yearly) refused: only a whole number with no separator is read the same way on every machine. Not written. Values: '1,200'."]);
   });
 
-  it('R-IMP-18 creates the project steps Gate A and IPT with their dates (R-IMP-20: the start date is stored on a step the import closes); R-IMP-19 a completion date closes the step and its tasks, a closed status is kept (C-IMP-06, C-IMP-13)', () => {
+  it('R-IMP-18 creates the project steps Gate A and IPT with their dates (R-IMP-20, R-SCH-31: the start date is stored on a step the import closes); R-IMP-19 a completion date closes the step and its tasks, a closed status is kept (C-IMP-06, C-IMP-13)', () => {
     f.ws.store.tx({ label: 'fixture' }, (w) => w.update('activityType', 'LAUNCH_GATE_A', { taskTemplate: 'Form 11568\nExport review' }));
     run([FULL()]);
     const project = one('project', 'number', 'P-9');

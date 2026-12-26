@@ -42,6 +42,11 @@ describe('work item dates: derived start (R-SCH-24, R-SCH-07, R-DAT-86)', () => 
     expect(endFromStart('2027-01-01', '', '')).toEqual({ end: '2027-01-01', zeroLead: true, problem: '' });
   });
 
+  it('R-SCH-25 an end past the last day of the calendar is refused, a year of five digits is no date', () => {
+    expect(endFromStart('9999-12-01', 30, null)).toMatchObject({ end: '9999-12-31', problem: '' });
+    expect(endFromStart('9999-12-02', 30, null)).toMatchObject({ end: null, problem: P.endOutOfRange });
+  });
+
   it('counts a field as given only when typed and changed', () => {
     expect(isGiven(false, '2027-01-05', '2027-01-01', true)).toBe(false);
     expect(isGiven(true, '2027-01-01', '2027-01-01', true)).toBe(false);

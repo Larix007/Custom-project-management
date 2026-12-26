@@ -4,8 +4,8 @@
 // its source record), the entries a typed cell holds (the form edits one at
 // a time), and the entry form itself: an entry changed in place, moved to
 // another line or month, or deleted — through the plan of the ledger.
-import { formPeriodRefusal, leavesScope, oneMonthRefusal, type FormWrite } from '../../domain/budget/actuals';
-import { businessKey, structureKey, type LedgerEntry } from '../../domain/budget/entries';
+import { amountText, entryText, formPeriodRefusal, leavesScope, oneMonthRefusal, type FormWrite } from '../../domain/budget/actuals';
+import { businessKey, structureKey, totalOf, type LedgerEntry } from '../../domain/budget/entries';
 import { openAction, type OpenAction } from '../../domain/budget/pivot-cells';
 import { cellContributions, withIdleItems } from '../../domain/budget/pivot-list';
 import { isMonthKey } from '../../domain/util/dates';
@@ -17,7 +17,7 @@ import { monthText, periodContext, type BudgetContext, type BudgetServices } fro
 import { applyPlan, typedAmount, type EntryAnswers, type EntryStep, type PlanOptions, type PlanOutcome } from './entries';
 import { kindOfItem, projectForecast } from './forecast';
 import { dimensionEntity, dimensionLabel, natureOf, projectEntries, type StoredEntry } from './ledger';
-import { pivotCell, type PivotModel, type PivotRow } from './pivot-model';
+import { pivotCell, rowPlace, type PivotModel, type PivotRow } from './pivot-model';
 
 export interface CellLine {
   /** What opens from the line: the record of the work item, else the entry of the ledger. */
@@ -87,7 +87,7 @@ export function cellList(services: BudgetServices, model: PivotModel, row: Pivot
   };
   return {
     computed: row.nature === 'computed',
-    context: [scenario, row.label, header, i18n.t('budget.pivot.list.amountsIn', { currency: model.currency })].filter((part) => part !== '').join(' - '),
+    context: [scenario, rowPlace(model, row), header, i18n.t('budget.pivot.list.amountsIn', { currency: model.currency })].filter((part) => part !== '').join(' - '),
     columns: [...dimensions.map((dimension) => dimension.label), i18n.t('budget.entry.month'), i18n.t('budget.entry.amount'), ...(row.nature === 'computed' ? [i18n.t('budget.pivot.list.spread')] : [])],
     lines: lines.map((line) => {
       const held = 'held' in line ? line.held : all.find((entry) => entry.item === line.item)?.held;
@@ -173,6 +173,35 @@ export function leaveQuestion(services: BudgetServices, ctx: BudgetContext, save
     label: dimensionLabel(ctx, from, save.original.dims[from.key] ?? ''),
     level: i18n.has(key) ? i18n.t(key, { value }) : i18n.t('budget.leave.level', { level: to?.label ?? left.to, value }),
   });
+}
+
+/** What the form asks before an amount lands on a month that already holds entries. */
+export interface HeldQuestion {
+  /** `choose`: add another entry, or replace the one held. `beside`: the amount goes beside what the cell holds, or nothing is written. */
+  kind: 'choose' | 'beside';
+  text: string;
+  held: StoredEntry[];
+}
+
+/**
+ * R-BUD-16 (Dom_BudgetCell.HeldQuestion): the question of a month that already holds entries of the scenario typed one month at a
+ * time; undefined when it holds none, for an amount left blank and for an entry changed where it is. Every amount reads the same
+ * way ("5,000.00 (no PO Number)"), the one typed included.
+ */
+export function heldQuestion(services: BudgetServices, ctx: BudgetContext, projectId: string, save: FormSave): HeldQuestion | undefined {
+  const { original, step } = save;
+  const { i18n } = services;
+  const moving = isMove(ctx, save);
+  const amount = typedAmount(step.amount).amount;
+  if (natureOf(ctx, ctx.lists.resolve(ctx.options.scenarios.list, step.scenario) ?? step.scenario) !== 'actual' || amount === null || !step.month || (original && !moving)) return undefined;
+  const held = cellEntries(ctx, projectId, { scenario: step.scenario, dims: step.dims, month: step.month }).filter((entry) => entry.id !== original?.id);
+  if (held.length === 0) return undefined;
+  const words = { order: i18n.t('budget.order.word'), noOrder: i18n.t('budget.order.none') };
+  const key = moving ? (held.length === 1 ? 'budget.held.movingOne' : 'budget.held.movingMany') : held.length === 1 ? 'budget.held.one' : 'budget.held.many';
+  return {
+    kind: !moving && held.length === 1 ? 'choose' : 'beside', held,
+    text: i18n.t(key, { month: monthText(services, step.month), count: held.length, total: amountText(totalOf(held)), new: entryText(amount, step.order, words), entry: entryText(held[0]!.amount, held[0]!.order, words) }),
+  };
 }
 
 /**

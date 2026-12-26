@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { showEveryType } from './smoke-kit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const file = resolve(root, 'dist/jalons.html');
@@ -88,6 +89,7 @@ try {
   await page.fill('#form-part-description', 'Bracket');
   await page.click(testId('form-submit'));
   await page.waitForSelector(`${testId('grid-part')} tbody tr[data-row-id] >> text=0332417130`);
+  await showEveryType(page);
   await page.evaluate((hash) => { location.hash = hash; }, projectHash);
   await page.waitForSelector(MATRIX);
   await page.click(testId('matrix-add-line'));
@@ -155,6 +157,9 @@ try {
   await page.waitForSelector(testId('form-projectEvent'));
   const begun = await page.inputValue('#form-projectEvent-description');
   if (begun !== `Variance of ${monthName}: `) throw new Error(`the comment begins with "${begun}"`);
+  // V-134, R-SCH-74: the first words left alone describe nothing.
+  await page.press('#form-projectEvent-description', 'Control+Enter');
+  await shows(testId('form-errors'), 'Describe the event.');
   await page.fill('#form-projectEvent-description', `Variance of ${monthName}: tooling invoiced early`);
   await page.click(testId('form-submit'));
   await page.waitForSelector(testId('form-projectEvent'), { state: 'detached' });

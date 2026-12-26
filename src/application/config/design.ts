@@ -156,8 +156,8 @@ export function moveViewBy(deps: DesignDeps, id: string, delta: number): Result<
  */
 export function setTransitions(deps: DesignDeps & { lists: ListService }, listId: string, from: string, allowed: readonly string[] | undefined): Result<void> {
   const def = deps.lists.def(listId);
-  if (!def) return refused({ code: 'LIST_UNKNOWN', message: `Unknown list '${listId}'.` });
-  if (def.locked) return refused({ code: 'LIST_LOCKED', message: `${def.label}: this list cannot be changed.` });
+  if (!def) return refused({ code: 'LIST_UNKNOWN', message: `Unknown list '${listId}'.`, params: { list: listId } });
+  if (def.locked) return refused({ code: 'LIST_LOCKED', message: `${def.label}: this list cannot be changed.`, params: { label: def.label } });
   const options = withTransitions(def.options, from, allowed);
   const problem = transitionsProblem(def, deps.lists.values(def.id), transitionsOf({ options }));
   if (problem) return refused(problem);

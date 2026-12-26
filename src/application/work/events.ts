@@ -1,10 +1,10 @@
 // The journal of a project: events that explain a variance; they count in no
 // total (R-SCH-74..77). The rule checks an event on every write path; the
 // queries give its list in chronological order and its one-line texts.
-import type { Rec } from '../../domain/model/records';
+import type { Rec, Refusal } from '../../domain/model/records';
 import type { StoreRule } from '../../domain/model/rules';
 import { isDeleted } from '../../domain/data/deleted';
-import { clean, isBlank } from '../../domain/util/text';
+import { clean, cleanBlock, isBlank } from '../../domain/util/text';
 import { EVENT_CHOICE_WORDS, eventFilterMonthChoices, eventMonthChoices, type EventChoiceWords } from '../../domain/work/event-choices';
 import { workRefusal } from '../../domain/work/messages';
 import { lineOwnLabel, linesUnder } from '../../domain/work/model';
@@ -22,7 +22,11 @@ export function eventLine(description: unknown, max = EVENT_LINE_LENGTH): string
 /** R-SCH-77: what the monthly cell says: "1 event" / "N events"; '' when none. */
 export const eventCount = (count: number): string => (count <= 0 ? '' : count === 1 ? '1 event' : `${count} events`);
 
-/** R-SCH-74: an event has a date and a description of its own, within the length the pack gives. */
+/**
+ * R-SCH-74 (Dom_ProjectEvent.NewRecord, EventProblem): an event has a date and a description of its own, within the
+ * length the pack gives, kept trimmed with one kind of line end; a value the engine reserves is no category.
+ * The refusals carry the field they speak of (`variant`), for a pack that words each of them.
+ */
 export function eventRule(services: WorkServices): StoreRule {
   return {
     name: 'work.events',
@@ -30,18 +34,23 @@ export function eventRule(services: WorkServices): StoreRule {
       const ctx = contextOf(services, write.reader);
       const options = ctx?.options.events;
       if (!ctx || !options || write.entity !== options.entity) return;
-      const label = (key: string): string => write.def.fields.find((field) => field.key === key)?.label ?? key;
-      if (isBlank(write.after[options.fields.date])) return workRefusal('WORK_EVENT_REQUIRED', { field: label(options.fields.date) }, { field: options.fields.date });
-      const description = String(write.after[options.fields.description] ?? '');
-      if (clean(description) === '') return workRefusal('WORK_EVENT_REQUIRED', { field: label(options.fields.description) }, { field: options.fields.description });
-      if (description.length > options.maxDescription) {
-        return workRefusal('WORK_EVENT_TOO_LONG', { field: label(options.fields.description), length: description.length, max: options.maxDescription }, { field: options.fields.description });
-      }
+      const { fields } = options;
+      const defOf = (key: string) => write.def.fields.find((field) => field.key === key);
+      const refuse = (code: 'WORK_EVENT_REQUIRED' | 'WORK_EVENT_TOO_LONG' | 'WORK_EVENT_CATEGORY', field: string, params: Record<string, unknown> = {}): Refusal =>
+        workRefusal(code, { field: defOf(field)?.label ?? field, ...params, variant: `${write.entity}.${field}` }, { field });
+      if (isBlank(write.after[fields.date])) return refuse('WORK_EVENT_REQUIRED', fields.date);
+      const description = cleanBlock(write.after[fields.description]);
+      if (description === '') return refuse('WORK_EVENT_REQUIRED', fields.description);
+      if (description.length > options.maxDescription) return refuse('WORK_EVENT_TOO_LONG', fields.description, { length: description.length, max: options.maxDescription });
+      if (description !== write.after[fields.description]) write.set(fields.description, description);
       // A category is stored in upper case (R-SCH-76); the month is a month value of the kernel (yyyy-mm).
-      const category = options.fields.category ? write.after[options.fields.category] : undefined;
-      if (options.fields.category && typeof category === 'string' && category !== category.toUpperCase() && ctx.reader.entityDef(options.entity)?.fields.find((field) => field.key === options.fields.category)?.kind !== 'ref') {
-        write.set(options.fields.category, category.trim().toUpperCase());
-      }
+      const categoryField = fields.category;
+      const category = categoryField ? write.after[categoryField] : undefined;
+      if (!categoryField || typeof category !== 'string') return;
+      const list = defOf(categoryField)?.list;
+      const typed = category !== write.before?.[categoryField] && !write.gesture.asStored && !write.gesture.system;
+      if (typed && list && ctx.lists.hasRole(list, category, 'reserved')) return refuse('WORK_EVENT_CATEGORY', categoryField, { value: category.trim() });
+      if (category !== category.toUpperCase() && defOf(categoryField)?.kind !== 'ref') write.set(categoryField, category.trim().toUpperCase());
     },
   };
 }

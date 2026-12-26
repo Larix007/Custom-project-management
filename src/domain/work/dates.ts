@@ -61,9 +61,9 @@ export function leadFromStart(start: IsoDate, end: IsoDate): { days: number; pro
 export function endFromStart(start: IsoDate, lead: unknown, defaultLead: unknown): { end: IsoDate | null; zeroLead: boolean; problem: DateProblem } {
   const days = effectiveLead(lead, defaultLead);
   const zeroLead = days === null;
-  const end = addDays(start, days ?? 0);
-  if (end > LAST_DAY) return { end: null, zeroLead, problem: DATE_PROBLEM.endOutOfRange };
-  return { end, zeroLead, problem: '' };
+  // Counted in days: a date after the last one has a year of five digits, which as text would sort before it.
+  if ((days ?? 0) > diffDays(start, LAST_DAY)) return { end: null, zeroLead, problem: DATE_PROBLEM.endOutOfRange };
+  return { end: addDays(start, days ?? 0), zeroLead, problem: '' };
 }
 
 export function sameDate(a: unknown, b: unknown): boolean {

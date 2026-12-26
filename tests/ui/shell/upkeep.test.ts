@@ -3,7 +3,7 @@
 // of a failure.
 import { describe, expect, it } from 'vitest';
 import { listRoute } from '../../../src/ui/shell/surface';
-import { changeLine, failureReport } from '../../../src/ui/shell/upkeep';
+import { changeLine, failureReport, updateNotices } from '../../../src/ui/shell/upkeep';
 
 describe('command surface: where a list control leads', () => {
   it('F-APP-06 F-APP-38 the projects on their page, a reference list in the referentials, any other table in the records of the settings', () => {
@@ -13,6 +13,15 @@ describe('command surface: where a list control leads', () => {
     expect(listRoute('activity', facts)).toEqual({ page: 'settings', section: 'records', entity: 'activity' });
     // Without the referentials feature, a reference list is still reached.
     expect(listRoute('stage', { ...facts, reference: true, referentials: false })).toEqual({ page: 'settings', section: 'records', entity: 'stage' });
+  });
+});
+
+describe('R-APP-61 the updates of the delivered data are said at the opening', () => {
+  it('one note of what was done and the warnings apart; nothing in a workspace just created', () => {
+    const updates = { summary: 'Tracker data updated: 1 activity type(s) renamed as in the eSync list.', warnings: ['WARNING: P-100 holds two lines.'] };
+    expect(updateNotices(updates, false)).toEqual({ note: updates.summary, warnings: updates.warnings });
+    expect(updateNotices(updates, true).note).toBeUndefined();
+    expect(updateNotices({ summary: '', warnings: [] }, false)).toEqual({ warnings: [] });
   });
 });
 

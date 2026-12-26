@@ -29,9 +29,9 @@ export function gridStateMemory(app: App): GridStateMemory {
         return undefined;
       }
     },
-    write(key, next, previous) {
+    write(key, next, previous, spelled) {
       keep(key, next);
-      history.record(targetOf(key), { viewId: KEPT_VIEW, state: asState(previous) }, { viewId: KEPT_VIEW, state: asState(next) });
+      history.record(targetOf(key), { viewId: KEPT_VIEW, state: asState(previous) }, { viewId: KEPT_VIEW, state: asState(next) }, asState(spelled ?? previous));
     },
     attach: (key, show) => history.attach(targetOf(key), (shown) => {
       keep(key, shown.state);

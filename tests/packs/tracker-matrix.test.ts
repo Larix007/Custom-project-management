@@ -3,7 +3,7 @@
 // read here on the delivered pack and driven through the generic engine.
 import { describe, expect, it } from 'vitest';
 import { applyEntries } from '../../src/application/matrix/edits';
-import { massFields, massHeadText, massResultText } from '../../src/application/matrix/mass';
+import { massFields, massHeadText, massNothingText, massResultText } from '../../src/application/matrix/mass';
 import { matrixRefusal } from '../../src/domain/matrix/messages';
 import { MATRIX_TEXTS } from '../../src/application/matrix/texts';
 import { batchSummary, batchToCreate } from '../../src/domain/matrix/batch';
@@ -190,6 +190,18 @@ describe('Schedule of the Tracker pack: batch creation', () => {
     const fr = createI18n({ locale: 'fr', extra: MATRIX_TEXTS });
     expect(massHeadText(fr.t.bind(fr), 'item', { records: 1, empty: 2, hiddenRows: 0 })).toBe('1 élément sélectionné, 2 cellules sans élément (0 ligne masquée ignorée)');
     expect(massResultText(fr.t.bind(fr), 'item', { records: 2, writes: 1, created: 1 })).toBe('2 éléments mis à jour (1 valeur écrite, 1 créé).');
+  });
+
+  it('R-SMX-73 a Mass Update that writes nothing says why: the values held, the cells left empty, the records left as is (Smx_MassPlan.NoChangeText)', () => {
+    const i18n = createI18n({ locale: 'en', extra: MATRIX_TEXTS, labels });
+    const say = (unchanged: number, skipped: number, tooLong: number): string => massNothingText(i18n.t.bind(i18n), {
+      counts: { unchanged, skipped }, refusals: Array.from({ length: tooLong }, (_, at) => ({ record: at + 1, label: `A-${at + 1}`, code: 'TOO_LONG' as const, reason: 'Comments' })),
+    }, 32767);
+    expect(say(2, 0, 0)).toBe('Nothing to change: the selected items already hold these values.');
+    expect(say(0, 1, 0)).toBe('Nothing to change: the selected items already hold these values. 1 cell without an activity left empty.');
+    expect(say(0, 3, 1)).toBe('Nothing to change. 3 cells without an activity left empty.\n\nLeft as is:\nA-1: Comments would exceed 32767 characters (the limit of a cell): left as is');
+    expect(say(0, 0, 12).split('\n')).toHaveLength(14);
+    expect(say(0, 0, 12)).toContain('... and 2 more');
   });
 
   it('R-SMX-74 the details of a Mass Update read as in the original, singular and plural (Tst_Mass: "2 activities closed, and 3 open tasks closed with them")', () => {

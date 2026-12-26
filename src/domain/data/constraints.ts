@@ -53,7 +53,8 @@ export function twinsOf(host: ConstraintHost, info: EntityInfo, rule: UniqueRule
 
 function duplicateRefusal(info: EntityInfo, rule: UniqueRule, rec: Rec, twin: Rec): Refusal {
   const label = labelsOf(info, rule.fields);
-  const value = valuesOf(rec, rule.fields);
+  // A pack that words the refusal names the value as it is kept (R-CFG-28: Trim$).
+  const value = rule.message ? valuesOf(rec, rule.fields).trim() : valuesOf(rec, rule.fields);
   // `variant`, `stored`: a pack words the refusal of one key of one entity, with the spelling the twin holds (R-CFG-03, R-CFG-12).
   const params = { label, value, item: itemName(info.def), twin: twin.id, rule: rule.name, variant: `${info.def.key}.${rule.fields.join('+')}`, stored: valuesOf(twin, rule.fields) };
   const message = rule.message

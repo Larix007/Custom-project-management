@@ -5,12 +5,16 @@
 // gesture and its report, copied or exported.
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { commitImport, exportReport, prepareImport, previewImport, reportText, type ImportOutcome, type PreparedImport } from '../../../application/imports/engine';
+import { commitImport, exportReport, mappingToRemember, prepareImport, previewImport, reportText, type ImportOutcome, type PreparedImport } from '../../../application/imports/engine';
 import { importProfiles, rememberedMapping, rememberMapping } from '../../../application/imports/profiles';
+import { fileText } from '../../../application/imports/world';
 import { formatOf, readSource } from '../../../application/imports/readers';
 import { choiceCounts, initialChoices, type ColumnMapping, type ImportChoices, type ImportFormat, type ImportProfileSpec, type LineStatus, type PlannedLine, type SourceSheet } from '../../../domain/imports';
+import { recordTitle } from '../../../domain/records';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { Field } from '../../kit/Field';
+import { Select } from '../../kit/Select';
 import { choiceColumn, DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { servicesOf } from './state';
@@ -35,6 +39,8 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
   const [source, setSource] = useState<Source | null>(null);
   const [sheetName, setSheetName] = useState<string | undefined>(undefined);
   const [mapping, setMapping] = useState<ColumnMapping | undefined>(undefined);
+  /** R-IMP-24: the record every line is about when the file does not carry its column; the open project until another is chosen. */
+  const [shared, setShared] = useState<Record<string, string>>({});
   const [choices, setChoices] = useState<ImportChoices | null>(null);
   const [year, setYear] = useState<number>(Number(app.ws.clock().slice(0, 4)));
   const [pasted, setPasted] = useState('');
@@ -42,10 +48,14 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const user = app.ws.user();
 
+  const singles = (profile?.columns ?? []).filter((column) => column.single !== undefined);
+  const sharedId = (column: ProfileColumn): string => shared[column.key] ?? (column.single === app.projectEntity ? app.currentProject() ?? '' : '');
+  const sharedTexts = Object.fromEntries(singles.map((column) => [column.key, sharedId(column) === '' ? '' : fileText(app.ws.store, column.single!, sharedId(column))]));
+
   const prepared: PreparedImport | null = useMemo(() => {
     if (!profile || !source) return null;
-    return prepareImport(profile, source.sheets, source.fileName, { remembered: rememberedMapping(app.env.memory, user, profile.id), mapping, sheet: sheetName });
-  }, [profile, source, mapping, sheetName]);
+    return prepareImport(profile, source.sheets, source.fileName, { remembered: rememberedMapping(app.env.memory, user, profile.id), mapping, sheet: sheetName, shared: sharedTexts });
+  }, [profile, source, mapping, sheetName, JSON.stringify(sharedTexts)]);
   const active = choices ?? (profile ? initialChoices(profile) : null);
   const plan = useMemo(() => (step === 'preview' && prepared && active ? previewImport(services, prepared, active, year) : null), [step, prepared, choices, year]);
   const usesYear = profile?.targets.some((target) => target.match.some((part) => part.period === 'year')) === true;
@@ -67,7 +77,7 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
     if (!prepared || !active || !profile) return;
     const done = commitImport(services, prepared, active, year);
     if (!done.ok) { app.notifier.note(app.say(done.refusal), { level: 'warning' }); return; }
-    rememberMapping(app.env.memory, user, profile.id, prepared.mapping);
+    rememberMapping(app.env.memory, user, profile.id, mappingToRemember(prepared));
     setOutcome(done.value);
     setStep('report');
     app.notifier.note(app.t('imports.done', { created: done.value.created, changed: done.value.changed }));
@@ -156,6 +166,15 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
       {step === 'mapping' && profile && prepared && (
         <div>
           {prepared.missing.length > 0 && <p class="imports__warning" data-testid="import-missing">{app.t('imports.mapping.missing', { columns: prepared.missing.map((column) => column.label).join(', ') })}</p>}
+          {singles.filter((column) => (prepared.mapping[column.key] ?? '') === '').map((column) => (
+            <Field key={column.key} id={`import-shared-${column.key}`} label={app.t('imports.mapping.shared', { column: column.label })} help={app.t('imports.mapping.sharedHelp')}>
+              <Select
+                id={`import-shared-${column.key}`} label={app.t('imports.mapping.shared', { column: column.label })} value={sharedId(column) || null}
+                choices={app.ws.store.table(column.single!).all().map((rec) => ({ value: rec.id, label: recordTitle(app.ws.store.entityDef(column.single!)!, rec, app.ws.store) }))}
+                onChange={(value) => setShared({ ...shared, [column.key]: value ?? '' })}
+              />
+            </Field>
+          ))}
           {/* F-IMP-02: the mapping is a table like another (principle B): a header chosen in a list, typed, pasted or filled down. */}
           <DataGrid<ProfileColumn>
             testId="import-mapping" label={app.t('imports.step.mapping')} columns={mappingColumns} rows={profile.columns} rowId={(column) => column.key} selectable={false}

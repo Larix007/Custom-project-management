@@ -18,7 +18,7 @@ import type { Cents } from '../../domain/util/money';
 import { rootIdOf } from '../../domain/work/model';
 import { refusalText } from '../i18n/i18n';
 import type { Writer } from '../ports/store';
-import { budgetContext, type BudgetContext, type BudgetServices } from './context';
+import { budgetContext, monthNames, type BudgetContext, type BudgetServices } from './context';
 import { itemCurrency, kindOfItem, leadOfItem, manualLines, projectCurrency } from './forecast';
 
 const cents = (value: unknown): Cents | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -135,7 +135,7 @@ export function saveSpread(services: BudgetServices, itemId: string, input: Spre
   const forecast = ctx?.options.forecast;
   if (!ctx || !view || !forecast?.spread) return worded(services, budgetRefusal('BUD_FC_GONE'));
   if (view.blocked) return worded(services, budgetRefusal('BUD_FC_NEGATIVE'));
-  const read = linesOfEntries(input.entries, input.percent);
+  const read = linesOfEntries(input.entries, input.percent, monthNames(services));
   if (read.refusal) return worded(services, read.refusal);
   const typedTotal = typedEntry(input.total ?? '', false);
   if (!typedTotal.blank && 'refusal' in typedTotal) return worded(services, typedTotal.refusal);
@@ -201,13 +201,13 @@ export function cellAnswer(services: BudgetServices, cell: ForecastCell): CellAn
 }
 
 /** The write of one month inside a transaction: the lines, then the cost that follows them (R-BUD-44). */
-export function writeMonth(ctx: BudgetContext, w: Writer, itemId: string, month: MonthKey, typed: unknown): Refusal | null {
+export function writeMonth(ctx: BudgetContext, w: Writer, itemId: string, month: MonthKey, typed: unknown, names?: readonly string[]): Refusal | null {
   const forecast = ctx.options.forecast!;
   const entity = ctx.work!.options.item.entity;
   const item = w.table(entity).get(itemId);
   if (!item) return budgetRefusal('BUD_FC_GONE');
   const before: ManualLine[] = manualLines({ ...ctx, reader: w }, itemId).map(({ month: m, value, percent }) => ({ month: m, value, percent }));
-  const written = monthWrite(before, month, typed);
+  const written = monthWrite(before, month, typed, names);
   if ('refusal' in written) return written.refusal;
   writeLines({ ...ctx, reader: w }, w, item, written.lines);
   const cost = newForecastCost(cents(item[forecast.fields.cost]), before, written.lines);
@@ -238,7 +238,7 @@ export function writeForecastMonths(services: BudgetServices, edits: readonly Mo
   const result = services.store.tryTx({ label, command: 'budget.forecastMonth' }, (w) => {
     const live = budgetContext(services, w)!;
     for (const edit of edits) {
-      const refusal = writeMonth(live, w, edit.item, edit.month, edit.amount);
+      const refusal = writeMonth(live, w, edit.item, edit.month, edit.amount, monthNames(services));
       if (refusal) w.refuse(refusal.code, refusalText(services.i18n, refusal), { params: refusal.params });
     }
   });

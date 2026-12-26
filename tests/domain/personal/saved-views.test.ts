@@ -39,8 +39,9 @@ describe('saved views: the rules carried from the Tracker (R-SMX-76..80, R-SMX-8
     expect(viewNameProblem('Budget review', [])).toBeNull();
   });
 
-  it('accepts the sign a sheet refused in a name — C-SMX-19 improved', () => {
+  it('refuses the characters the pack names, none without a pack — R-SMX-77, C-SMX-19 (Dom_Views.NameProblem)', () => {
     expect(viewNameProblem('Late | mine', [])).toBeNull();
+    expect(viewNameProblem('Late | mine', [], { signs: ['|'] })).toMatchObject({ code: 'VIEW_NAME_SIGN', message: "A view name cannot hold the character '|'." });
   });
 
   it('never lets the delivered view, nor the view of another user, be changed — R-SMX-76', () => {

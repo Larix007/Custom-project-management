@@ -40,18 +40,3 @@ export function printSheet(report: Report, signs: Signs): HTMLElement {
   }
   return sheet;
 }
-
-/** C-VAR-55: prints the report alone on the page. */
-export function printReport(report: Report, signs: Signs): void {
-  document.querySelectorAll('.variance-print').forEach((old) => old.remove());
-  const sheet = printSheet(report, signs);
-  document.body.append(sheet);
-  document.documentElement.classList.add('variance-printing');
-  const done = (): void => {
-    document.documentElement.classList.remove('variance-printing');
-    sheet.remove();
-    window.removeEventListener('afterprint', done);
-  };
-  window.addEventListener('afterprint', done);
-  window.print();
-}

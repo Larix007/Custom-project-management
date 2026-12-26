@@ -38,4 +38,11 @@ describe('the report of a gesture', () => {
     ]);
     expect(reportLines(buildReport({ kind: 'clear', sent: 0, unchanged: 4, local: [], answered: [] }), t)).toEqual([]);
   });
+
+  it('R-BUD-77 a gesture the view asks about first is not announced as written, and a view may word what was done in its own report', () => {
+    expect(reportLines(buildReport({ kind: 'paste', sent: 2, unchanged: 0, local: [], answered: [], asked: true }), t)).toEqual([]);
+    const said = buildReport({ kind: 'paste', sent: 2, unchanged: 0, local: [refusal('Not a number.')], answered: [refusal('One at a time.'), refusal('One at a time.')], said: '0 cell(s) updated.\nCells skipped:\n- 2 on the total.' });
+    expect(isWorthShowing(said)).toBe(true);
+    expect(reportLines(said, t)).toEqual(['0 cell(s) updated.', 'Cells skipped:', '- 2 on the total.', 'Not a number.']);
+  });
 });

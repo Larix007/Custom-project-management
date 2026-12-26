@@ -90,8 +90,13 @@ export interface CellRefusal {
   reason: string;
 }
 
-/** The answer of the hosting view: the cells it refused; every other cell of the batch was written. */
-export type EditAnswer = void | { refusals: readonly CellRefusal[] };
+/**
+ * The answer of the hosting view: the cells it refused; every other cell of the batch was written.
+ * `asked`: a window is open (a question, a reason) and nothing is written yet: the grid says nothing, the view tells what it did.
+ * `report`: how the view words what the gesture did, in place of the lines of the grid ("0 cell(s) updated.\nCells skipped:…").
+ * `written`: how many cells were really written, when it is not "the others" (a gesture that is all or nothing, a cell left as it was).
+ */
+export type EditAnswer = void | { refusals: readonly CellRefusal[]; asked?: boolean; report?: string; written?: number };
 
 /** The conditional format of a cell. */
 export interface CellFormat {
@@ -113,8 +118,12 @@ export interface GridView {
 
 export interface AddRowSpec {
   placeholder: string;
+  /** The rows have no name to type (an entry of a ledger): the line is a button that opens their form. */
+  onOpen?(): void;
   /** Creates a row from the text typed; returns the refusal to show, or nothing when it is created. */
   onAdd(text: string): string | void;
+  /** Where the rows typed go when a place was asked (under a row): the line takes the focus when it changes, Escape on an empty line gives it up. */
+  place?: { key: string; onLeave(): void };
   /** Reason why nothing can be added here (read-only): the row is shown greyed. */
   disabled?: string;
 }
@@ -213,7 +222,8 @@ export interface GridProps<R> {
    * With `onViewStateChange` the caller owns it (saved views); without it the grid keeps its own.
    */
   viewState?: GridViewState;
-  onViewStateChange?(state: GridViewState): void;
+  /** `spelled`: what the state replaced, every column written out - it tells a width changed from a column frozen. */
+  onViewStateChange?(state: GridViewState, spelled?: GridViewState): void;
   /**
    * A grid that keeps its own state remembers it under this key, for the user in use (kit context `gridStates`):
    * columns, sort, grouping and density are found again the next time; an embedded grid forgets its filters.

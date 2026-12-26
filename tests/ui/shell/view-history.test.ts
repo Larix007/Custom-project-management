@@ -2,6 +2,7 @@
 // hidden or frozen, grouping, a view applied - is undone by Ctrl+Z and redone by Ctrl+Y, in the order of the gestures.
 import { describe, expect, it } from 'vitest';
 import { EMPTY_VIEW, type GridViewState } from '../../../src/ui/kit/grid';
+import { setColumnPin, setColumnWidth, spelledOut } from '../../../src/ui/kit/grid/view-state';
 import { createViewHistory, EMPTY_VIEW_HISTORY, recorded, viewChangeKind, type ViewShown, type ViewStep } from '../../../src/ui/shell/view-history';
 
 const shown = (change: Partial<GridViewState> = {}, viewId = 'delivered'): ViewShown => ({ viewId, state: { ...EMPTY_VIEW, ...change } });
@@ -33,10 +34,34 @@ describe('what an arrangement is (VIEW-STATE-GESTURES-NOT-IN-HISTORY)', () => {
     expect(viewChangeKind(shown(), shown({ columns: [{ id: 'name', hidden: true }] }))).toBe('columns');
     expect(viewChangeKind(shown(), shown({ columns: [{ id: 'name', width: 300 }] }))).toBe('columns');
     expect(viewChangeKind(shown(), shown({ sort: SORTED.state.sort }, 'mine'))).toBe('view');
+    // A column dropped among the frozen ones takes their pin, or one of the frozen ones changes place: it was moved, not frozen.
+    const frozen = shown({ columns: [{ id: 'name', pin: 'left' }, { id: 'due', pin: 'left' }, { id: 'notes' }] });
+    expect(viewChangeKind(frozen, shown({ columns: [{ id: 'due', pin: 'left' }, { id: 'name', pin: 'left' }, { id: 'notes' }] }))).toBe('columns');
+    expect(viewChangeKind(frozen, shown({ columns: [{ id: 'notes', pin: 'left' }, { id: 'name', pin: 'left' }, { id: 'due', pin: 'left' }] }))).toBe('columns');
+    expect(viewChangeKind(frozen, shown({ columns: [{ id: 'name', pin: 'left' }, { id: 'due' }, { id: 'notes' }] }))).toBe('freeze');
     expect(viewChangeKind(shown(), shown({ extra: { mode: 'weeks' } }))).toBe('display');
     // Nothing the user sees changed (a view saved under a name keeps what is shown): no gesture.
     expect(viewChangeKind(shown(), shown())).toBeNull();
     expect(viewChangeKind(SORTED, { ...SORTED, viewId: 'saved-as' })).toBeNull();
+  });
+
+  it('names a width changed "columns" and a column frozen "freeze" on a table never arranged, and tells the buttons — F-APP-22', () => {
+    // The first gesture on a column writes every column out: compared with the same columns written out, not with an empty state.
+    const seeds = [{ id: 'name', width: 200, pin: 'left' as const }, { id: 'due', width: 90 }];
+    const store = data();
+    const history = createViewHistory(store);
+    let told = 0;
+    history.subscribe(() => { told += 1; });
+    history.attach('grid:task', () => undefined);
+    const record = (next: GridViewState): void => history.record('grid:task', shown(), { viewId: 'delivered', state: next }, spelledOut(seeds, EMPTY_VIEW));
+    record(setColumnWidth(seeds, EMPTY_VIEW, 'due', 140));
+    expect(history.undoable()?.kind).toBe('columns');
+    expect(history.undoable()?.before).toEqual(shown());
+    record(setColumnPin(seeds, EMPTY_VIEW, 'due', 'left'));
+    expect(history.undoable()?.kind).toBe('freeze');
+    expect(told).toBe(2);
+    history.undo();
+    expect(told).toBe(3);
   });
 
   it('counts as one gesture what is typed in a row in the same filter, and nothing once it is typed back', () => {

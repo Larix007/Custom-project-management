@@ -31,12 +31,13 @@
 .gate-chip--red .gate-chip__mark { color: var(--red); }
 .gate-chip--accent { border-color: var(--accent); background: var(--accent-tint); }
 .gate-chip--accent .gate-chip__mark { color: var(--accent-dark); }
-.gate-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.gate-strip { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
 .gate-strip__label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .gates-board { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .gates-board__actions { display: flex; justify-content: flex-end; gap: 8px; }
-.gates-board__columns { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
-.gates-board__column { flex: 0 0 260px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+/* The phases wrap onto more lines rather than leave the page: the last one, and "add a phase", stay in sight. */
+.gates-board__columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); align-items: start; gap: 12px; padding-bottom: 8px; }
+.gates-board__column { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
 .gates-board__head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-weight: 600; }
 .gates-board__step { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
 .gates-board__step:hover .gates-board__name { text-decoration: underline; }

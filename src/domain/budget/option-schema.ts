@@ -8,6 +8,7 @@ export const BUDGET_OPTION_SCHEMA: FeatureOptions = {
   specs: {
     'periods.openMonthsMax': { type: 'number', integer: true, min: 0, max: 24, label: both('Months open to actuals', 'Mois ouverts aux réels'), help: both('How many months after the closed month may still receive actual amounts.', 'Combien de mois après le mois clôturé peuvent encore recevoir des montants réels.') },
     'periods.offerFromDay': { type: 'number', integer: true, min: 1, max: 31, label: both('Day the closing is offered from', 'Jour à partir duquel la clôture est proposée'), help: both('Day of the month from which closing the previous month is offered.', 'Jour du mois à partir duquel la clôture du mois précédent est proposée.') },
+    'periods.offerNeedsActuals': { type: 'bool', label: both('Offer to close only a month with actuals', 'Ne proposer de clore qu’un mois qui a des réels') },
     'tree.levels': { type: 'items', minItems: 1, maxItems: 8, unique: true, label: both('Levels of the tree', 'Niveaux de l’arbre'), help: both('Outermost first: the line, the item, or a dimension of the ledger.', 'Du plus large au plus fin : la ligne, l’élément ou une dimension du grand livre.') },
     'tree.levels.*': { type: 'text', required: true, maxLength: 40, label: both('Level', 'Niveau') },
     'tree.maxColumns': { type: 'number', integer: true, min: 12, max: 240, label: both('Most month columns', 'Colonnes de mois au plus'), help: both('Beyond it, the oldest months are grouped by year.', 'Au-delà, les mois les plus anciens sont regroupés par année.') },

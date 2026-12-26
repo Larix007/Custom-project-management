@@ -8,7 +8,7 @@ import {
 } from '../../domain/config/config-file';
 import { applyOverrides } from '../../domain/config/effective-pack';
 import { SETTING_ENTITY } from '../../domain/model/kernel';
-import { ok, refused, type Result } from '../../domain/model/records';
+import { ok, refused, type Refusal, type Result } from '../../domain/model/records';
 import type { ListDef, ListValueDef } from '../../domain/model/schema';
 import { plainGestureNames, type ConfigService, type GestureNamer, type SettingsService } from '../ports/services';
 import type { Store } from '../ports/store';
@@ -30,6 +30,8 @@ export interface ConfigImportReport {
   /** Lists whose values were replaced. */
   lists: number;
   settings: number;
+  /** Settings of the file this workspace refuses, each with its reason: left as they were (a default currency it has no rate for). */
+  refusedSettings: { label: string; refusal: Refusal }[];
 }
 
 /** The configuration of the workspace as a file. */
@@ -78,7 +80,7 @@ export function importConfiguration(deps: ConfigFileDeps, text: string): Result<
     return refused({ code: 'CONFIG_FILE_UNREADABLE', message: 'This configuration file is incomplete.' });
   }
   const name = deps.name ?? plainGestureNames;
-  const report: ConfigImportReport = { unknownLists: [], lists: 0, settings: 0 };
+  const report: ConfigImportReport = { unknownLists: [], lists: 0, settings: 0, refusedSettings: [] };
   let failure: Result<never> | null = null;
   deps.store.group({ label: name('gesture.config.import', 'Import Configuration') }, () => {
     const applied = deps.config.updateOverrides((draft) => {
@@ -101,7 +103,9 @@ export function importConfiguration(deps: ConfigFileDeps, text: string): Result<
     }
     for (const [key, value] of Object.entries(file.settings)) {
       if (deps.settings.def(key)?.scope === 'user') continue;
-      if (deps.settings.set(key, value).ok) report.settings += 1;
+      const written = deps.settings.set(key, value);
+      if (written.ok) report.settings += 1;
+      else report.refusedSettings.push({ label: deps.settings.def(key)?.label ?? key, refusal: written.refusal });
     }
   });
   return failure ?? ok(report);

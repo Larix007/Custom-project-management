@@ -29,9 +29,15 @@ export function heldNoteOf(t: (key: string) => string, entity: string | undefine
   return worded === key ? t('kit.heldNote') : worded;
 }
 
+/** What tells a choice from another beside its label: the code the record is known by, when the label does not hold it already - never a technical identifier. */
+function keyNote({ id, label, keys = [] }: RefOption): string | undefined {
+  const said = keys.filter((key) => !label.toLowerCase().includes(key.toLowerCase()));
+  return said.find((key) => key !== id) ?? said.find((key) => /^[A-Z][A-Z0-9_.-]*$/.test(key));
+}
+
 /** The records a reference may hold, plus the one held when it is no longer among them. */
 export function refChoices(options: readonly RefOption[], held: unknown, heldLabel: (id: string) => string, heldNote?: string): Choice[] {
-  const choices: Choice[] = options.map((option) => ({ value: option.id, label: option.label, note: option.keys?.[0] }));
+  const choices: Choice[] = options.map((option) => ({ value: option.id, label: option.label, note: keyNote(option) }));
   const known = new Set(choices.map((choice) => choice.value));
   for (const item of Array.isArray(held) ? held : [held]) {
     if (typeof item !== 'string' || item.length === 0 || known.has(item)) continue;

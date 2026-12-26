@@ -3,7 +3,7 @@
 import type { JSX } from 'preact';
 import { Button } from '../../kit/Button';
 import { EmptyState } from '../../kit/EmptyState';
-import { Tabs } from '../../kit/Tabs';
+import { tabPanel, Tabs } from '../../kit/Tabs';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import type { Route } from '../../shell/routing';
 import { RecordList } from '../records/RecordList';
@@ -22,7 +22,7 @@ export function TemplatesPage({ route }: { route: Extract<Route, { page: 'templa
           <p class="page__lead">{t('templates.lead')}</p>
         </div>
         <div class="page__actions">
-          {app.menu(['templates.guide', 'project.fromTemplate']).map((item) => (item.kind === 'command' ? (
+          {app.menu(['work.applyTemplate', 'templates.guide', 'templates.addSteps', 'project.fromTemplate']).map((item) => (item.kind === 'command' ? (
             <Button key={item.id} size="sm" disabled={item.enabled ? false : item.reason ?? true} onClick={() => void app.run(item.id)} data-testid={`action-${item.id}`}>{item.label}</Button>
           ) : null))}
         </div>
@@ -31,11 +31,11 @@ export function TemplatesPage({ route }: { route: Extract<Route, { page: 'templa
         <>
           {entities.length > 1 ? (
             <Tabs
-              tabs={entities.map((candidate) => ({ id: candidate.key, label: candidate.labelPlural }))} active={def.key} label={t('nav.templates')}
+              tabs={entities.map((candidate) => ({ id: candidate.key, label: candidate.labelPlural }))} active={def.key} label={t('nav.templates')} panel="templates-panel"
               class="page__tabs" onChange={(entity) => app.navigate({ page: 'templates', entity })}
             />
           ) : <h2 class="page__subtitle">{def.labelPlural}</h2>}
-          <div class="page__body"><RecordList key={def.key} entity={def.key} /></div>
+          <div class="page__body" {...(entities.length > 1 ? tabPanel('templates-panel', def.key) : {})}><RecordList key={def.key} entity={def.key} /></div>
         </>
       )}
     </div>

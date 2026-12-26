@@ -7,7 +7,8 @@ import { bandLabel, ticksOf, type Scale } from './axis';
 import { bySeverity, type Marker } from './markers';
 import type { GanttColors } from './options';
 import type { GanttRow } from './rows';
-import { segmentsOf, textColorOn } from './spans';
+import { textColorOn } from '../util/colors';
+import { segmentsOf } from './spans';
 
 export type Part = 'bar' | 'start' | 'end' | 'link' | 'marker' | 'row';
 

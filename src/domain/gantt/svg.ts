@@ -6,7 +6,7 @@ import type { Scale } from './axis';
 import type { GanttColors } from './options';
 import type { GanttRow } from './rows';
 import { axisScene, bodyScene, type SceneInput, type Shape } from './scene';
-import { textColorOn } from './spans';
+import { textColorOn } from '../util/colors';
 
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (value: number): string => String(Math.round(value * 100) / 100);

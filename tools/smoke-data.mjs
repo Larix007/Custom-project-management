@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { showEveryType } from './smoke-kit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const file = resolve(root, 'dist/jalons.html');
@@ -82,6 +83,7 @@ try {
   if (!asked.includes('Filter the PN Levels…')) throw new Error(`the filter of the PN Levels asks: ${asked.join(' | ')}`);
   await go('#/settings/records/part', testId('grid-part'));
   if (!(await page.$$eval('input[placeholder]', (inputs) => inputs.map((input) => input.placeholder))).includes('Filter the parts…')) throw new Error('the filter of the parts is not worded as a common noun');
+  await showEveryType(page);
   await go(projectHash, MATRIX);
   await page.click(testId('matrix-add-line'));
   await page.waitForSelector(testId('form-transition'));
@@ -120,7 +122,7 @@ try {
   await page.waitForSelector(testId('batch-step-3'));
   await shows(testId('batch-summary'), '1 to create');
   // F-SCH-37, R-SCH-130: the review is the shared grid, with the dates as the creation will write them.
-  await shows(`${testId('batch-review')} [role="columnheader"]:has-text("Deadline")`, 'Deadline');
+  await page.waitForSelector(`${testId('batch-review')} [role="columnheader"]:has-text("Deadline")`);
   await shows(testId('batch-review'), '2027-09-30');
   await page.click(testId('batch-edit'));
   await page.fill(testId('batch-edit-comments'), 'Edited in Review');
@@ -132,13 +134,24 @@ try {
   await shows(cell(0, 't:DEV_NRE'), '2027-09-30');
   await mode('Forecasted Cost');
 
+  step = 'Add Parts Activities from the palette ticks the PN Level of the row, a fixed column being selected (F-SCH-35, Sch_Ribbon.AddPartsActivities)';
+  await page.click(`${GRID} tbody td[data-r="0"][data-column^="f:"]`);
+  await page.keyboard.press('Control+K');
+  await page.waitForSelector(testId('palette'));
+  await page.keyboard.type('Add Parts Activities');
+  await page.click('[data-palette-id="command:matrix.batch"]');
+  await page.waitForSelector(testId('batch-step-1'));
+  if ((await page.locator(`${testId('batch-lines')} input:checked`).count()) !== 1) throw new Error('the wizard run from the palette ticks the PN Level of the row under the cursor');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(testId('matrix-batch'), { state: 'detached' });
+
   step = 'the Dependencies window of the cell: its line with due date and float, the links of the activity, Choose a line (read-only)';
   await page.click(cell(0, TYPE), { button: 'right' });
   await page.click('[role="menuitem"][data-command="work.predecessors"]');
   await page.waitForSelector(testId('deps'));
   const dependencies = (await page.innerText(testId('deps'))).replace(/\s+/g, ' ');
   for (const wanted of ['2027-06-30', 'Activity', 'Float', 'Critical', 'Go to linked activity', 'Show in Schedule']) if (!dependencies.includes(wanted)) throw new Error(`"${wanted}" is missing in the Dependencies window: ${dependencies}`);
-  await page.waitForSelector(`${testId('deps-links')}, ${testId('deps-none')}`);
+  await page.waitForFunction(() => /\([A-Z0-9_]+\): [A-Z ]+, due 2027-06-30/.test(document.querySelector('[data-testid="deps-heading"]')?.textContent ?? ''));
   await page.click(testId('deps-lines-back'));
   await page.waitForSelector(testId('deps-lines'));
   await page.click(testId('deps-close'));

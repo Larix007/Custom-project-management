@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { saveEntry } from '../../../src/application/budget/entries';
 import { projectForecast } from '../../../src/application/budget/forecast';
 import { budgetGrid } from '../../../src/application/budget/grid';
-import { closeMonth, periodStatus } from '../../../src/application/budget/periods';
+import { closeMonth, monthOffered, periodStatus } from '../../../src/application/budget/periods';
+import { GENERIC_PACK } from '../../../src/packs/generic';
 import { genericBudget, M } from './support';
 
 describe('the budget of the generic pack (F-DAT-14, R-BUD-01)', () => {
@@ -40,5 +41,14 @@ describe('the budget of the generic pack (F-DAT-14, R-BUD-01)', () => {
     expect(ws.settings.get('budgetClosedThrough')).toBeTruthy();
     ws.store.undo();
     expect(periodStatus(services)!.toClose).toBe(M(2026, 11));
+  });
+
+  it('R-BUD-24 the closing is offered for a month that holds actuals only: never before the first entry of a new project', async () => {
+    const { ws, services } = await genericBudget(GENERIC_PACK, '2026-12-26T10:00:00.000Z');
+    const project = ws.store.tx({ label: 'fixture' }, (w) => w.insert('project', { name: 'Atlas', code: 'ATLAS' }).id);
+    expect(monthOffered(services)).toBeNull();
+    const step = { project, scenario: 'ACTUAL', dims: { category: 'SERVICES' }, month: M(2026, 11), amount: '10' };
+    expect(saveEntry(services, step, { label: 'Entry' }).kind).toBe('written');
+    expect(monthOffered(services)).toBe(M(2026, 11));
   });
 });

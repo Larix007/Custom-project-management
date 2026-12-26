@@ -81,7 +81,9 @@ Configuration > Entités : un nom, un pluriel, le nom du champ titre et, au beso
 2. Dire où elle se voit :
    - **dans un projet** : une vue `{ id: 'risks', label: 'Risques', kind: 'grid', scope: 'project', entity: 'risk', order: 12, columns: [...] }` dans `views` ;
    - **en référentiel** : `class: 'reference'` suffit pour qu'elle figure dans Réglages et dans Référentiels (les groupes de cette page se règlent dans `features.referentials.groups`) ;
-   - **avec les modèles** : `options: { area: 'templates' }`.
+   - **avec les modèles** : `options: { area: 'templates' }` ;
+   - **créable de partout** : `options: { createAnywhere: true }` l'ajoute au menu Créer et à la palette, et une liste de choix qui la propose permet de créer la fiche dont on vient de taper le nom ;
+   - **créée par un geste à elle** (un modèle fait à partir d'un projet) : `options: { addCommand: '<commande>' }` remplace la ligne d'ajout de sa liste par ce geste.
    La liste, le tiroir d'édition, la recherche de la palette, la corbeille, l'export et l'historique viennent du moteur générique (`src/ui/views/records`).
 3. Données livrées : `seeds: { risk: [...] }` (écrites une fois, dans une table vide).
 4. Fenêtre de saisie particulière (titres selon le mode, cadres, champs verrouillés, sections) : `features.forms` (`src/domain/config/form-windows.ts`). Sans cela, le formulaire est celui que l'entité décrit.
@@ -202,8 +204,10 @@ Ajouter un `ImportProfileSpec` à `features.imports.profiles` (`src/packs/<pack>
 
 - `columns` : ce qui est lu dans la source (CSV, TSV, tableau collé, JSON, classeur XLSX) ; la ligne d'en-têtes est cherchée dans les premières lignes.
 - `targets` : dans l'ordre, les enregistrements trouvés (`match`) ou créés, et les champs écrits. Une cible peut en citer une autre (`target: 'project'`).
+- Relire un tableau exporté d'ici (R-IMP-24) : `also: ['name']` dans `match` (le projet reconnu à son nom), `single: 'project'` sur une colonne (absente du fichier, l'assistant demande une fois pour toutes les lignes ; le projet ouvert d'abord), `numbering` (le code WBS dit sous quelle ligne chacune se range), et dans `fields` : `target` (la fiche qu'une autre cible de la ligne désigne, par exemple la phase), `names: 'one' | 'many'` (d'autres lignes du fichier ou fiches du même projet : tâche parente, prédécesseurs) ; `repeats: true` quand plusieurs lignes de même clé sont plusieurs fiches.
 - `offered` / `choices` : ce que l'assistant propose (créer, compléter les vides, remplacer, vider).
 - `messages`, `choiceNames`, `gesture`, `summary` : les mots du pack pour le compte rendu et l'historique.
+- Le **journal** du compte rendu n'est pas à écrire : le moteur (`src/domain/imports/finish.ts`) nomme chaque valeur refusée avec sa ligne et sa raison, l'écran le copie ou l'exporte dans un fichier.
 
 L'assistant montre le **plan** (créations, modifications, lignes refusées et leur raison) avant d'écrire ; l'écriture passe par les mêmes validations et les mêmes règles de store que la saisie, en un geste annulable.
 
@@ -252,9 +256,10 @@ Un pack est écrit dans une langue (`locale`) ; pour qu'il se lise dans l'autre,
 3. `features` active les fonctionnalités : une clé absente = une fonctionnalité absente (ses commandes ne sont offertes nulle part). Les options de chacune sont décrites dans `src/domain/<x>/options.ts` : `work`, `planning`, `gantt`, `matrix`, `outline`, `overview`, `dashboard`, `checkpoints`, `agenda`, `budget`, `variance`, `documents`, `archive`, `imports`, `referentials`, `guide`, `help`, `forms`, `shell`.
 4. Dans `src/main.tsx`, ajouter le pack à la liste `packs` : l'écran de premier lancement le propose.
 5. Les phrases exactes d'un outil repris (messages, titres, refus) sont des données du pack : `labels` pour les clés de texte, `messages` d'une fonctionnalité pour les codes de refus. `node tools/wording-audit.mjs --area <domaine>` (ou `--all`, `--modules "<globs>"`) extrait les littéraux des modules VBA du Tracker et liste ceux que les textes de l'application ne portent pas ; ce qui n'a pas d'équivalent voulu se range, avec sa raison, dans `tools/wording-accepted.json`.
-6. Tests, dans `tests/packs/<nom>/` : cohérence du schéma (chaque `ref`, `list`, vue, commande de surface nomme quelque chose qui existe), ouverture d'un espace neuf, chargement de la démonstration. S'inspirer de `tests/packs/generic/`.
-7. Faire évoluer un pack livré : nouvelle entité ou nouveau champ = le schéma suit à l'ouverture ; nouvelle donnée livrée ou correction = une entrée de plus dans `updates`, numérotée sans trou, jamais modifiée après livraison.
-8. Reprendre les fichiers d'une version antérieure de l'outil : `features.archive.workbook.repairs` liste, dans l'ordre, les réparations rejouées sur les lignes LUES du fichier avant la résolution des liens (`src/domain/archive/repairs.ts` : `fill` une colonne vide, `lostZeros` un numéro dont le fichier a perdu les zéros de tête et les clés qui le citent, `sideLines` / `sideColumns` des colonnes à plat devenues des lignes) ; chacune dit ce qu'elle a fait dans le compte rendu de la reprise (`labels` : `workbook.repair.<id>`), et ne dit rien sur un fichier courant.
+6. L'aide du pack (`features.help`) : une rubrique par vue et par page, dans les deux langues, même structure ; les noms en gras sont ceux que l'interface montre dans la langue de la rubrique. Après un changement de l'aide du Tracker : `node tools/guide.mjs`.
+7. Tests, dans `tests/packs/<nom>/` : cohérence du schéma (chaque `ref`, `list`, vue, commande de surface nomme quelque chose qui existe), ouverture d'un espace neuf, chargement de la démonstration. S'inspirer de `tests/packs/generic/`.
+8. Faire évoluer un pack livré : nouvelle entité ou nouveau champ = le schéma suit à l'ouverture ; nouvelle donnée livrée ou correction = une entrée de plus dans `updates`, numérotée sans trou, jamais modifiée après livraison.
+9. Reprendre les fichiers d'une version antérieure de l'outil : `features.archive.workbook.repairs` liste, dans l'ordre, les réparations rejouées sur les lignes LUES du fichier avant la résolution des liens (`src/domain/archive/repairs.ts` : `fill` une colonne vide, `lostZeros` un numéro dont le fichier a perdu les zéros de tête et les clés qui le citent, `sideLines` / `sideColumns` des colonnes à plat devenues des lignes) ; chacune dit ce qu'elle a fait dans le compte rendu de la reprise (`labels` : `workbook.repair.<id>`), et ne dit rien sur un fichier courant.
 
 ---
 
@@ -313,6 +318,6 @@ Quand un changement réalise une entrée de l'inventaire du Tracker :
 1. citer son identifiant dans le commentaire de la règle (`// R-SCH-12`) et dans le titre du test (`it('R-SCH-12 …')`) ;
 2. `node tools/parity.mjs mark` puis `node tools/manual-crosswalk.mjs` ;
 3. si le comportement diffère volontairement de celui d'Excel, le décrire dans `docs/parite/remplacements.md` et fixer le statut : `node tools/parity.mjs set remplacé R-SCH-12 --note "…"` ;
-4. `npm run parity`.
+4. `node tools/parity.mjs check` (= `npm run parity`).
 
 Détails dans `docs/parite/README.md`.

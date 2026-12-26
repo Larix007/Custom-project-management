@@ -44,7 +44,7 @@ describe('opening and detaching the file of a document: one message per state of
     const doc = f.insert('externalRef', { type: 'QN', number: 'QN-1', transition: f.x1 });
     const target = { entity: 'externalRef', id: doc.id };
     const said = async (run: Promise<{ ok: boolean; refusal?: { message: string } }> | { ok: boolean; refusal?: { message: string } }): Promise<string> => { const done = await run; return done.ok ? '' : done.refusal!.message; };
-    const path = (value: string): void => { f.ws.store.tx({ label: 'Path' }, (w) => w.update('externalRef', doc.id, { documentPath: value })); };
+    const path = (value: string): void => { f.ws.store.tx({ label: 'Path', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: value })); };
     expect(await said(openFile(f.ws, f.library, { entity: 'externalRef', id: 'gone' }))).toBe('This document no longer exists.');
     expect(await said(openFile(f.ws, f.library, target))).toBe('No file is attached to this document.\nUse Document... to attach one.');
     expect(await said(detachFile(f.ws, target))).toBe('No file is attached to this document.');
@@ -59,10 +59,10 @@ describe('opening and detaching the file of a document: one message per state of
     const f = await docFixture();
     const doc = f.insert('externalRef', { type: 'QN', number: 'QN-1', transition: f.x1 });
     const target = { entity: 'externalRef', id: doc.id };
-    f.ws.store.tx({ label: 'Path' }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\QN\\run.exe' }));
+    f.ws.store.tx({ label: 'Path', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: 'P100\\QN\\run.exe' }));
     const program = await openFile(f.ws, f.library, target);
     expect(program.ok ? '' : program.refusal.message).toBe('The tool does not open program files:\nP100\\QN\\run.exe\n\nOpen it from File Explorer only if you trust it.');
-    f.ws.store.tx({ label: 'Path' }, (w) => w.update('externalRef', doc.id, { documentPath: null }));
+    f.ws.store.tx({ label: 'Path', asStored: true }, (w) => w.update('externalRef', doc.id, { documentPath: null }));
     await attachFile(f.ws, f.library, target, pdf('form.pdf'));
     expect(DOCUMENT_TEXTS.en['documents.detach.confirm']).toBe('Detach the file from the {noun}?\n{path}\n\nThe file STAYS in the library; only the link is cleared.');
     expect(detachFile(f.ws, target)).toEqual({ ok: true, value: 'P100\\QN\\form.pdf' });

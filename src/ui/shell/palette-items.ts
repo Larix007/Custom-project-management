@@ -1,5 +1,6 @@
 // What the command palette offers, read from the application: things to
 // create, places to go, commands, and every record by its name.
+import { createdAnywhere } from '../../application/records/quick-create';
 import type { Rec } from '../../domain/model/records';
 import type { EntityDef } from '../../domain/model/schema';
 import { containerField, isActiveRecord, listPolicy, recordTitle, selfParentField } from '../../domain/records';
@@ -82,6 +83,13 @@ export function paletteEntries(app: App): PaletteEntry[] {
         action: { type: 'navigate', run: () => app.navigate({ page: 'project', projectId, viewId: view.id }) },
       });
     }
+  }
+
+  for (const def of createdAnywhere(store)) {
+    entries.push({
+      id: `create:${def.key}`, kind: 'create', title: app.newLabel(def), disabled: locked,
+      action: { type: 'command', id: 'record.add', args: { entity: def.key } },
+    });
   }
 
   // Commands of the registry, with the reason of those that cannot run now.

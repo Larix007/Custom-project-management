@@ -10,7 +10,17 @@ import type { PivotModel, PivotRow } from './pivot-model';
 
 /** A value typed in a cell: cents, or null for a blank. */
 export interface ExtensionInput { row: PivotRow; index: number; value: number | null }
-export interface ExtensionRefusal { rowId: string; column: number; reason: string }
+export interface ExtensionRefusal {
+  rowId: string;
+  column: number;
+  reason: string;
+  /**
+   * Absent: refused, and the whole gesture with it. 'left': only this cell is left out, the rest of the gesture is
+   * written and the report counts it (R-BUD-77). 'answered': the extension speaks itself (its window is open, or it
+   * said why nothing changes): the grid must not say the cell was written.
+   */
+  outcome?: 'left' | 'answered';
+}
 
 export interface CellExtension {
   id: string;
@@ -66,9 +76,10 @@ export function cellExtension(services: BudgetServices, model: PivotModel, row: 
 /**
  * The cells of a gesture that belong to extensions, handed to them; the
  * others are returned for the grid to write. `refusals` are the cells an
- * extension refused, with their reason.
+ * extension refused, with their reason; `left`, those it leaves out of a
+ * gesture that is written; `answered`, true when it asks or tells by itself.
  */
-export function typedInExtensions(services: BudgetServices, model: PivotModel, inputs: readonly { rowId: string; column: number; value: number | null }[]): { rest: { rowId: string; column: number; value: number | null }[]; refusals: ExtensionRefusal[]; taken: number } {
+export function typedInExtensions(services: BudgetServices, model: PivotModel, inputs: readonly { rowId: string; column: number; value: number | null }[]): { rest: { rowId: string; column: number; value: number | null }[]; refusals: ExtensionRefusal[]; left: ExtensionRefusal[]; answered: boolean; taken: number } {
   const rest: { rowId: string; column: number; value: number | null }[] = [];
   const byExtension = new Map<CellExtension, ExtensionInput[]>();
   for (const input of inputs) {
@@ -79,7 +90,7 @@ export function typedInExtensions(services: BudgetServices, model: PivotModel, i
   }
   for (const [extension, own] of byExtension) {
     const reason = extension.refusesGesture?.(services, model, own, rest.length > 0 || byExtension.size > 1);
-    if (reason) return { rest: [], refusals: inputs.map((input) => ({ rowId: input.rowId, column: input.column, reason })), taken: inputs.length };
+    if (reason) return { rest: [], refusals: inputs.map((input) => ({ rowId: input.rowId, column: input.column, reason })), left: [], answered: false, taken: inputs.length };
   }
   const refusals: ExtensionRefusal[] = [];
   let taken = 0;
@@ -87,7 +98,8 @@ export function typedInExtensions(services: BudgetServices, model: PivotModel, i
     taken += own.length;
     refusals.push(...extension.typed(services, model, own, rest.length > 0 || byExtension.size > 1));
   }
-  return { rest, refusals, taken };
+  const answered = refusals.some((refusal) => refusal.outcome === 'answered');
+  return { rest, refusals: refusals.filter((refusal) => refusal.outcome === undefined), left: refusals.filter((refusal) => refusal.outcome === 'left'), answered, taken };
 }
 
 /** A double click on a cell: true when an extension answered. */

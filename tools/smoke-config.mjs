@@ -106,8 +106,17 @@ try {
   await page.keyboard.press('Escape');
   await expectText(testId('guide-records'), '6101-007');
 
-  step = 'tracker: Step 3, PN Levels created from the parts in no project';
+  step = 'tracker: Step 3, the new parts get their PN Level by themselves, once (R-CFG-40)';
   await next('Step 3 — PN Levels');
+  await expectText(testId('guide-result'), "2 PN Levels created for P-100: remove those that don't belong.");
+  await page.waitForSelector(testId('guide-done'));
+  await page.keyboard.press('Control+z');
+  await page.waitForSelector(testId('guide-done'), { state: 'detached' });
+  await page.click(testId('guide-back'));
+  await next('Step 3 — PN Levels');
+  await expectText(testId('guide-empty'), 'No PN Level yet: click Add to give a project its parts.');
+
+  step = 'tracker: Step 3, PN Levels created from the parts in no project';
   await page.click(testId('guide-action-add'));
   await page.waitForSelector(testId('guide-lines'));
   await page.click(testId('guide-lines-all'));
@@ -239,7 +248,7 @@ try {
   await expectText(testId('pick-many-reserve'), 'Give the Substantiation Types of the new activity: DEV_RM_ALLOC is already in the template for the others.');
   await page.fill(testId('pick-many-values'), 'cram; reject');
   await page.click(testId('pick-many-answer'));
-  await expectText(testId('pick-many-reserve'), 'a type comes once per value');
+  await expectText(testId('pick-many-reserve'), 'a type comes once per Substantiation Type');
   await page.fill(testId('pick-many-values'), 'reject');
   await page.keyboard.press('Enter');
   await expectText('[role="status"]', '1 activity added to the template.');
