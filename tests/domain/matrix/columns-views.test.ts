@@ -62,6 +62,13 @@ describe('matrix rows', () => {
     expect(Array.from(placed.byCell.values()).map((item) => item.id)).toEqual(['a', 'd']);
   });
 
+  it('R-SMX-05 a part of the sheet shown (one project): an item on a row of the sheet that is elsewhere is not an orphan', () => {
+    const items = [{ id: 'a', row: 'r1', type: 'T' }, { id: 'c', row: 'r9', type: 'T' }, { id: 'd', row: 'r2', type: 'U' }];
+    const placed = placeItems(items, (item) => item.row, (item) => item.type, new Set(['r1']), new Set(['r1', 'r2']));
+    expect(placed.orphans).toBe(1);
+    expect(Array.from(placed.byCell.values()).map((item) => item.id)).toEqual(['a']);
+  });
+
   it('R-SMX-28, R-SMX-29, R-SMX-30, R-SMX-32 computed texts', () => {
     expect(currentStepText(false, 'cancelled', 'Defining - Design', true, PLAIN_WORDS)).toBe('Cancelled');
     expect(currentStepText(false, 'done', undefined, true, PLAIN_WORDS)).toBe('Completed');

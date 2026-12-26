@@ -9,6 +9,7 @@ import { monthsProblem } from '../../domain/budget/manual';
 import { budgetRefusal } from '../../domain/budget/messages';
 import { effective } from '../../domain/data/effective';
 import { isEmptyValue } from '../../domain/data/values';
+import { SETTING_ENTITY } from '../../domain/model/kernel';
 import type { Refusal } from '../../domain/model/records';
 import type { StoreRule } from '../../domain/model/rules';
 import { formatDecimal } from '../../domain/util/decimal';
@@ -45,6 +46,15 @@ function costBelowMonths(ctx: BudgetContext, write: Parameters<NonNullable<Store
   const code = itemCurrency(ctx, write.after, rootIdOf(ctx.work!, write.after));
   const problem = monthsProblem(lines, typed, label, code);
   return problem ? { ...problem, field: cost } : null;
+}
+
+/** Why a currency cannot become the default by a plain write of the setting: unknown, or its rate is not 1 (it was not rebased). */
+function defaultCurrencyProblem(ctx: BudgetContext, code: string): Refusal | null {
+  const currencies = ctx.options.currencies!;
+  const target = ctx.reader.table(currencies.entity).all().find((rec) => normalizedCode(rec.id) === code);
+  if (!target) return budgetRefusal('BUD_CUR_DEFAULT_UNKNOWN', { code });
+  const rate = typedRate(target[currencies.fields.rate]).rate;
+  return rate !== null && formatDecimal(rate) === '1' ? null : budgetRefusal('BUD_CUR_DEFAULT_BY_COMMAND', { code });
 }
 
 export function installBudget(services: BudgetServices): void {
@@ -105,6 +115,9 @@ export function installBudget(services: BudgetServices): void {
         const follows = before ? followsEstimate(cents(before[cost]), cents(before[estimate])) : isEmptyValue(write.after[cost]);
         if (estimateChanged && follows && !costTouched && !isEmptyValue(write.after[estimate])) write.set(cost, initialCost(cents(write.after[estimate])));
       }
+      // R-SCH-87 (Sch_Activities.AddRowWith, V-234): an item without an estimate costs 0, written at its creation;
+      // a record that comes back as it was stored keeps the cost it had, even empty.
+      if (!before && forecast.costStartsAtZero && !write.gesture.asStored && isEmptyValue(write.after[cost])) write.set(cost, 0);
       // The currency of an item is written with its first amount: the amount keeps it if the one of the project changes.
       if (currency && isEmptyValue(write.after[currency]) && holdsAmount(cents(write.after[cost]))) {
         const code = projectCurrency(ctx, rootIdOf(ctx.work, write.after));
@@ -133,6 +146,15 @@ export function installBudget(services: BudgetServices): void {
         if (!isEmptyValue(write.after[currencies.fields.rate]) && write.after[currencies.fields.rate] !== text) write.set(currencies.fields.rate, text);
         return undefined;
       }
+      if (write.entity === SETTING_ENTITY) {
+        // C-DAT-settings (R-DAT-57): the default currency is one of the currencies and reads 1 the moment it becomes the default —
+        // what "Set as Default" writes after it rebased every rate; typed anywhere else, every amount would be re-read 1:1.
+        if (write.after.key !== currencies.defaultSetting || write.gesture.asStored || write.gesture.system) return undefined;
+        const code = normalizedCode(write.after.value);
+        if (code === '' || (write.before && normalizedCode(write.before.value) === code)) return undefined;
+        const problem = defaultCurrencyProblem(ctx, code);
+        return problem ? worded({ ...problem, field: 'value' }) : undefined;
+      }
       const root = ctx.work?.levels[0];
       const field = currencies.projectField;
       if (root && field && write.entity === root.entity && !write.before && !write.gesture.asStored && isEmptyValue(write.after[field])) {
@@ -156,7 +178,15 @@ export function installBudget(services: BudgetServices): void {
     onRemove(removed) {
       const ctx = budgetContext(services, removed.reader);
       const currencies = ctx?.options.currencies;
-      if (!ctx || !currencies || removed.entity !== currencies.entity) return;
+      if (!ctx || !currencies) return;
+      if (removed.entity === SETTING_ENTITY) {
+        // The setting given back to its delivered value is a change of default currency like another.
+        if (removed.rec.key !== currencies.defaultSetting || removed.purge) return;
+        const delivered = normalizedCode(services.settings.def(currencies.defaultSetting)?.default);
+        const back = delivered === '' || delivered === normalizedCode(removed.rec.value) ? null : defaultCurrencyProblem(ctx, delivered);
+        return back ? worded(back) : undefined;
+      }
+      if (removed.entity !== currencies.entity) return;
       const problem = deletionProblem(ctx, removed.rec.id);
       return problem ? worded(problem) : undefined;
     },

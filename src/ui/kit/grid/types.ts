@@ -155,6 +155,13 @@ export interface GridDisplay {
   headerHeight: number;
 }
 
+export interface RowOutline<R> {
+  /** Depth of the row (0 at the top): a row sits under the nearest row above it that is less deep. */
+  depth(row: R): number;
+  /** A row that keeps its place whatever the sort and the filters (a grand total): above or under the others. */
+  pinned?(row: R): 'top' | 'bottom' | undefined;
+}
+
 export interface GridFeatures {
   /** Fill handle, Ctrl+D, Ctrl+R, Ctrl+Enter. */
   fill: boolean;
@@ -164,6 +171,18 @@ export interface GridFeatures {
   find: boolean;
   /** Reorder, hide and freeze columns; freeze rows; density. */
   columns: boolean;
+}
+
+/**
+ * A grid placed inside a window or a panel rather than filling a page: it is as tall as its rows, up to
+ * `maxRows` (then it scrolls), and shows no status bar unless `status` asks for one or a filter is on.
+ * Everything else is the same grid: selection, copy, sort, filters, find, columns, export (context menu, header menu, keys).
+ */
+export interface EmbeddedGrid {
+  /** Rows shown before the grid scrolls. Default 10. */
+  maxRows?: number;
+  /** Always shows the status bar (count, aggregates of the selection, tools). */
+  status?: boolean;
 }
 
 export interface GridProps<R> {
@@ -184,11 +203,24 @@ export interface GridProps<R> {
   /** Each is on unless set to false. */
   features?: Partial<GridFeatures>;
   /**
+   * The rows form an outline (a tree, a pivot with its sub-totals, a report with its grand total): the sort orders
+   * siblings under their parent, a filter keeps the rows a match sits under, a pinned row keeps its place. Rows the
+   * user groups by a column are a flat list again, until the grouping is removed.
+   */
+  outline?: RowOutline<R>;
+  /**
    * The state of the view (columns, sort, filters, grouping, frozen, density).
    * With `onViewStateChange` the caller owns it (saved views); without it the grid keeps its own.
    */
   viewState?: GridViewState;
   onViewStateChange?(state: GridViewState): void;
+  /**
+   * A grid that keeps its own state remembers it under this key, for the user in use (kit context `gridStates`):
+   * columns, sort, grouping and density are found again the next time; an embedded grid forgets its filters.
+   */
+  stateKey?: string;
+  /** Compact, as tall as its rows: the grid of a window or of a panel. */
+  embedded?: boolean | EmbeddedGrid;
   /**
    * ONE call per gesture with every cell it changes. The caller writes them
    * through its use case, in one transaction, and answers with the cells it
@@ -212,15 +244,20 @@ export interface GridProps<R> {
   activeCell?: { rowId: string; columnId: string; token: number; onMissing?(what: 'row' | 'column'): void } | null;
   /** Double click on a cell that is not editable, or the "open" key (Ctrl+Enter has another meaning). */
   onOpenRow?(row: R): void;
-  /** The lines of the context menu of the cells, read from the command registry by the caller; the grid shows the menu. */
+  /** The lines of the context menu of the cells, read from the command registry by the caller; the grid shows the menu. Without it the menu holds the gestures of the grid. */
   menuItems?(target: MenuTarget): readonly MenuItem[];
   onMenuRun?(id: string, target: MenuTarget): void;
   /** The line that heads the context menu ("Read-only: …"). */
   menuHeader?: string;
   /** Create in place: a last line where typing a name and Enter adds a row. */
   addRow?: AddRowSpec;
-  /** Actions shown at the end of the row, on the row the user reads. */
+  /** Actions shown at the end of the row, on the row the user reads; on every row with `rowActionsShown: 'always'`. */
   rowActions?(row: R): ComponentChildren;
+  rowActionsShown?: 'hover' | 'always';
+  /** Width of the column of the row actions. */
+  rowActionsWidth?: number;
+  /** Attributes of a data row (`data-…`), for what reads the page: a script, a style. */
+  rowAttributes?(row: R): Record<string, string | undefined>;
   /** Conditional format: the state and the colours of a cell computed from its row. */
   format?(row: R, column: GridColumn<R>): CellFormat | undefined;
   /** Today's date: what "today", "today+14" mean in the conditional formats the user writes. */
@@ -231,9 +268,11 @@ export interface GridProps<R> {
   /** Conditional styles as class names. */
   cellClass?(row: R, column: GridColumn<R>): string | undefined;
   rowClass?(row: R): string | undefined;
+  /** Long texts go over several lines inside the row instead of being cut: give `rowHeight` the room they need (reference tables of a document). */
+  wrap?: boolean;
   emptyText?: string;
   onViewChange?(view: GridView): void;
-  /** Receives what is displayed (rows filtered, sorted and grouped; columns shown, in order) to be saved as a file. Without it there is no export. */
+  /** Receives what is displayed (rows filtered, sorted and grouped; columns shown, in order) to be saved as a file. Without it the kit context saves the file (`exportTable`). */
   onExport?(table: SheetTable, format: ExportFormat): void;
   /** The grid hands over what it can be asked to do when it gets the focus, and null when it goes away. */
   onApi?(api: GridApi | null): void;

@@ -11,6 +11,7 @@ import { archiveCandidates, archiveProjects, archiveQuestion, filterBeyond } fro
 import { applyImport, type ImportPlan } from '../../../application/archive/import';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { SearchInput } from '../../kit/inputs';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { archiveDialogs, libraryFor, servicesOf } from './state';
@@ -69,6 +70,8 @@ function ChooseDialog(): JSX.Element {
   );
 }
 
+type ImportCount = ImportPlan['counts'][number];
+
 function PreviewDialog({ plan }: { plan: ImportPlan }): JSX.Element {
   const app = useApp();
   const services = servicesOf(app);
@@ -83,20 +86,21 @@ function PreviewDialog({ plan }: { plan: ImportPlan }): JSX.Element {
     if (!done.ok) void app.notifier.inform(done.refusal.message, { level: 'warning', title: t('archive.import.title') });
     else void app.notifier.inform(done.value.text, { title: t('archive.import.title') });
   };
+  const columns: GridColumn<ImportCount>[] = [
+    { id: 'table', title: t('archive.import.table'), kind: 'text', width: 320, value: (item) => item.table },
+    { id: 'rows', title: t('archive.import.rows'), kind: 'integer', width: 120, value: (item) => item.rows },
+  ];
   return (
     <Dialog
       title={t('archive.import.title')} onClose={close} wide testId="archive-preview"
       footer={<><Button onClick={close}>{app.t('common.cancel')}</Button><Button variant="primary" disabled={busy} onClick={() => void run()} data-testid="archive-import-go">{t('archive.import.go')}</Button></>}
     >
       <p class="archive__question" data-testid="archive-question">{plan.question}</p>
-      <table class="archive__table">
-        <thead><tr><th>{t('archive.import.table')}</th><th class="archive__number">{t('archive.import.rows')}</th></tr></thead>
-        <tbody>
-          {plan.counts.filter((item) => item.rows > 0).map((item) => (
-            <tr key={item.table} data-testid="archive-count"><td>{item.table}</td><td class="archive__number">{item.rows}</td></tr>
-          ))}
-        </tbody>
-      </table>
+      {/* What the archive brings, table by table, is a table like another (principle B): sorted, filtered, copied, exported. */}
+      <DataGrid<ImportCount>
+        testId="archive-counts" label={t('archive.import.title')} columns={columns} rows={plan.counts.filter((item) => item.rows > 0)} rowId={(item) => item.table}
+        selectable={false} embedded={{ maxRows: 12 }} stateKey="archive.counts" features={{ fill: false }} rowAttributes={() => ({ 'data-testid': 'archive-count' })}
+      />
       {plan.notes.length > 0 ? (
         <section data-testid="archive-notes">
           <h3 class="archive__heading">{t('archive.import.conflicts')}</h3>

@@ -7,8 +7,11 @@ import { addCurrency, currencyRows, deleteCurrencies, setDefaultCurrency, setRat
 import { defaultCurrency } from '../../../application/budget/forecast';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp } from '../../shell/app-context';
 import { servicesOf } from './state';
+
+type CurrencyRow = ReturnType<typeof currencyRows>[number];
 
 export function CurrenciesDialog({ onClose }: { onClose(): void }): JSX.Element | null {
   const app = useApp();
@@ -45,22 +48,22 @@ export function CurrenciesDialog({ onClose }: { onClose(): void }): JSX.Element 
     if (!(await app.notifier.confirm(app.t('budget.currency.delete.question', { names: selected.join(', ') }), { title: app.t('budget.currency.title'), destructive: true }))) return;
     if (tell(deleteCurrencies(services, selected))) setSelected([]);
   };
-  const toggle = (id: string, on: boolean): void => setSelected(on ? [...selected, id] : selected.filter((held) => held !== id));
+  const columns: GridColumn<CurrencyRow>[] = [
+    { id: 'code', title: app.t('budget.currency.code'), kind: 'text', width: 110, value: (row) => row.code },
+    { id: 'rate', title: app.t('budget.currency.rate'), kind: 'text', width: 150, align: 'right', value: (row) => row.rate },
+    { id: 'default', title: app.t('budget.currency.default'), kind: 'text', width: 110, value: (row) => (row.isDefault ? app.t('budget.currency.yes') : '') },
+    { id: 'updatedOn', title: app.t('budget.currency.updatedOn'), kind: 'text', width: 180, value: (row) => row.updatedOn },
+  ];
   return (
     <Dialog title={app.t('budget.currency.title')} onClose={onClose} wide testId="budget-currencies" footer={<Button variant="primary" onClick={onClose}><span data-autofocus>{app.t('kit.close')}</span></Button>}>
       <div class="stack">
         <p class="muted">{app.t('budget.currency.context', { code: pivot })}</p>
-        <table class="table" data-testid="budget-currencies-list">
-          <thead><tr><th /><th>{app.t('budget.currency.code')}</th><th>{app.t('budget.currency.rate')}</th><th>{app.t('budget.currency.default')}</th><th>{app.t('budget.currency.updatedOn')}</th></tr></thead>
-          <tbody>
-            {currencyRows(ctx).map((row) => (
-              <tr key={row.code} data-testid={`budget-currency-${row.code}`}>
-                <td><input type="checkbox" aria-label={row.code} checked={selected.includes(row.code)} onChange={(event) => toggle(row.code, (event.target as HTMLInputElement).checked)} /></td>
-                <td>{row.code}</td><td>{row.rate}</td><td>{row.isDefault ? app.t('budget.currency.yes') : ''}</td><td>{row.updatedOn}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {/* The currencies are a table like another (principle B): the rows selected are those the buttons act on. */}
+        <DataGrid<CurrencyRow>
+          testId="budget-currencies-list" label={app.t('budget.currency.title')} columns={columns} rows={currencyRows(ctx)} rowId={(row) => row.code}
+          embedded={{ maxRows: 8 }} stateKey="budget.currencies" features={{ fill: false }} rowAttributes={(row) => ({ 'data-testid': `budget-currency-${row.code}` })}
+          onSelectionChange={(codes) => setSelected(codes)}
+        />
         {readOnly ? null : (
           <>
             <div class="row">

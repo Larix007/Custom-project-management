@@ -14,6 +14,7 @@ import { formatCents } from '../../../domain/util/money';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { TextInput } from '../../kit/inputs';
 import { Segmented } from '../../kit/Segmented';
 import { useApp } from '../../shell/app-context';
@@ -22,6 +23,7 @@ import { CompareDialog, ViewDialog } from './VersionSheets';
 import { servicesOf, versionDialogs } from './state';
 
 type Step = { kind: 'start' } | { kind: 'apply' } | null;
+type VersionRow = ReturnType<typeof versionList>[number];
 
 function said(app: App, outcome: VersionOutcome, title: string): boolean {
   if (!outcome.ok) { void app.notifier.inform(outcome.message, { level: 'warning', title }); return false; }
@@ -112,6 +114,20 @@ function Manager({ projectId, onClose }: { projectId: string; onClose(): void })
   if (step?.kind === 'apply') return <ApplyDialog projectId={projectId} onClose={() => setStep(null)} />;
   const money = (cents: number): string => formatCents(cents, { group: ',' });
   const when = (stamp: string): string => stamp.slice(0, 10);
+  const head = (key: string): string => t(`versions.manager.${key}`);
+  const columns: GridColumn<VersionRow>[] = [
+    { id: 'version', title: head('version'), kind: 'integer', width: 90, align: 'left', value: (version) => version.number, text: (version) => `v${version.number}` },
+    {
+      id: 'state', title: head('state'), kind: 'text', width: 130, value: (version) => version.stateLabel,
+      render: (version) => <span class={`versions-state versions-state--${version.state}`} data-testid="versions-state">{version.stateLabel}</span>,
+    },
+    { id: 'lines', title: head('lines'), kind: 'integer', width: 80, value: (version) => version.lines },
+    { id: 'total', title: head('total'), kind: 'money', width: 130, value: (version) => version.total, text: (version) => money(version.total) },
+    { id: 'applied', title: head('applied'), kind: 'date', width: 110, value: (version) => when(version.appliedOn) },
+    { id: 'approvedBy', title: head('approvedBy'), kind: 'text', width: 140, value: (version) => version.approvedBy },
+    { id: 'reference', title: head('reference'), kind: 'text', width: 140, value: (version) => version.reference },
+    { id: 'comments', title: head('comments'), kind: 'text', width: 220, value: (version) => version.comments },
+  ];
   return (
     <Dialog title={t('versions.manager.title')} onClose={onClose} wide testId="versions-manager" footer={<Button variant="primary" onClick={onClose}><span data-autofocus>{t('versions.manager.close')}</span></Button>}>
       <div class="stack">
@@ -123,26 +139,13 @@ function Manager({ projectId, onClose }: { projectId: string; onClose(): void })
           <Button onClick={() => versionDialogs.set({ compare: { projectId } })} data-testid="versions-compare-open">{t('versions.manager.compare')}</Button>
         </div>
         {versions.length === 0 ? <p class="muted" data-testid="versions-empty">{t('versions.manager.empty')}</p> : (
-          <table class="versions-table" data-testid="versions-table">
-            <thead>
-              <tr>{['version', 'state', 'lines', 'total', 'applied', 'approvedBy', 'reference', 'comments'].map((key) => <th key={key} scope="col">{t(`versions.manager.${key}`)}</th>)}<th /></tr>
-            </thead>
-            <tbody>
-              {versions.map((version) => (
-                <tr key={version.id} class={`versions-row versions-row--${version.state}`}>
-                  <td>v{version.number}</td>
-                  <td><span class={`versions-state versions-state--${version.state}`} data-testid="versions-state">{version.stateLabel}</span></td>
-                  <td class="versions-num">{version.lines}</td>
-                  <td class="versions-num">{money(version.total)}</td>
-                  <td>{when(version.appliedOn)}</td>
-                  <td>{version.approvedBy}</td>
-                  <td>{version.reference}</td>
-                  <td>{version.comments}</td>
-                  <td><Button size="sm" onClick={() => versionDialogs.set({ view: { projectId, versionId: version.id } })} data-testid="versions-view">{t('versions.manager.view')}</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          // The versions are a table like another (principle B): sorted, filtered, searched, copied, exported; "View" stays on each row.
+          <DataGrid<VersionRow>
+            testId="versions-table" label={t('versions.manager.title')} columns={columns} rows={versions} rowId={(version) => version.id} selectable={false}
+            embedded stateKey="budget.versions" features={{ fill: false }} rowClass={(version) => `versions-row versions-row--${version.state}`}
+            onOpenRow={(version) => versionDialogs.set({ view: { projectId, versionId: version.id } })} rowActionsShown="always"
+            rowActions={(version) => <Button size="sm" onClick={() => versionDialogs.set({ view: { projectId, versionId: version.id } })} data-testid="versions-view">{t('versions.manager.view')}</Button>}
+          />
         )}
       </div>
     </Dialog>

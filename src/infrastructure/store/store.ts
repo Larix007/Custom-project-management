@@ -34,6 +34,9 @@ interface TxOutcome<R> {
   softDeleted: boolean;
 }
 
+/** What a probe throws once its rules accepted it: the transaction is taken back. */
+const PROBED = Symbol('probed');
+
 class StoreImpl implements Store {
   private readonly core: Core;
   private readonly journal: Journal;
@@ -154,6 +157,23 @@ class StoreImpl implements Store {
       if (isRefusalError(error)) return { ok: false, refusal: error.refusal };
       throw error;
     }
+  }
+
+  probe(fn: (w: Writer) => void): Refusal | null {
+    if (this.core.tx) throw new Error('A transaction is already open.');
+    try {
+      // The rules run when a transaction finishes: it is finished, then taken back whatever they said.
+      this.run({ label: 'probe' }, false, (w, tx) => {
+        fn(w);
+        finishTx(this.core, tx);
+        throw PROBED;
+      });
+    } catch (error) {
+      if (error === PROBED) return null;
+      if (isRefusalError(error)) return error.refusal;
+      throw error;
+    }
+    return null;
   }
 
   // ---- history ---------------------------------------------------------------

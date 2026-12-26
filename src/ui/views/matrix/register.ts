@@ -6,8 +6,10 @@ import { lineColumnsPart } from './form-part';
 import { MatrixView } from './MatrixView';
 import { matrixCommands } from './show';
 import './matrix.css';
+import { MATRIX_OPTION_SCHEMA } from '../../../domain/matrix/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('matrix', MATRIX_OPTION_SCHEMA);
   plugins.views.register('matrix', MatrixView);
   plugins.formParts.register('matrix.columns', lineColumnsPart);
   plugins.commands.register('matrix', matrixCommands);

@@ -306,7 +306,7 @@ describe('what a cell adds up and what opens from it (Bmx_CellList, Bmx_Edit.Han
     // Nothing opens from the list: a line shows its details, and why it is not changed here.
     expect(list.lines.every((line) => line.open === null && line.entry !== '')).toBe(true);
     expect(entryDetails(f.services, model, list.lines[0]!.entry)).toBe([
-      'Scenario: ACTUAL', 'Budget Type: CAPITAL', 'Expense Category: TOOLING', 'Period: 2026-11', 'Amount: 40.00 USD', 'Order: PO-7', '',
+      'Scenario: ACTUAL', 'Budget Type: CAPITAL', 'Expense Category: TOOLING', 'Period: 2026-11', 'Amount: 40.00 USD', 'PO Number: PO-7', '',
       'Budget entries are read-only here: amounts are written by the Budget sheet, where the baseline lifecycle decides what may be touched.',
     ].join('\n'));
     expect(entryDetails(f.services, model, 'gone')).toBe('This entry no longer exists.');

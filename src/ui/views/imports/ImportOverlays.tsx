@@ -12,6 +12,6 @@ export function ImportOverlays(): JSX.Element | null {
   const state = importUi.get();
   if (state.wizard) return <ImportWizard profileId={state.wizard.profileId} onClose={() => importUi.set({})} />;
   if (state.profiles) return <ProfileEditor onClose={() => importUi.set({})} onRun={(profileId) => importUi.set({ wizard: { profileId } })} />;
-  if (state.estimate) return <EstimateWizard key={`${state.estimate.specId}|${state.estimate.edit === true}`} specId={state.estimate.specId} edit={state.estimate.edit} onClose={() => importUi.set({})} />;
+  if (state.estimate) return <EstimateWizard key={`${state.estimate.specId}|${state.estimate.edit === true}|${state.estimate.project ?? ''}|${state.estimate.folder ?? ''}`} specId={state.estimate.specId} edit={state.estimate.edit} project={state.estimate.project} folder={state.estimate.folder} onClose={() => importUi.set({})} />;
   return null;
 }

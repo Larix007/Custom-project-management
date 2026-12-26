@@ -148,6 +148,8 @@ export const budgetViewLabels: Record<string, string> = {
   'budget.pivot.forecast.refused.line': '- Row {row}, {month}{more}: {reason}',
   // Bmx_CellList (R-BUD-46).
   'budget.pivot.list.title': 'Forecast of the Cell',
+  // The list of an ACTUAL or BASELINE cell is not a forecast: it takes the title of the entries of a cell (Dom_BudgetCell).
+  'budget.pivot.list.title.entered': 'Entries of this Cell',
   'budget.pivot.list.empty': 'No activity has a forecast amount in this cell.',
   'budget.pivot.list.noRecord': 'This activity has no Activity ID: open it from the Schedule.',
   // Bud_EntryList (R-BUD-92).
@@ -155,7 +157,15 @@ export const budgetViewLabels: Record<string, string> = {
   'budget.pivot.entries.detailsTitle': 'Budget Entry',
   'budget.pivot.entries.readOnly': 'Budget entries are read-only here: amounts are written by the Budget sheet, where the baseline lifecycle decides what may be touched.',
   'budget.pivot.entries.selectOne': 'Select exactly one budget entry.',
+  // R-SMX-49 (Dom_CostView.RaisedQuestion, V-285): asked before the Spread window opens on months above the amount typed.
+  'budget.spread.raisedQuestion': 'The months of this activity already add up to {months}, more than the {typed} typed: the Spread window opens with a Total of {months}. Lower the months there to reach your amount. Continue?',
   'budget.spread.kind.manual': 'Manual',
   'budget.choice.new': '(add another entry)',
+  // frm_budget_entry.InitForCreate / InitForEdit (F-BUD-13, F-BUD-14): the caption of the entry form.
+  'budget.entry.title.add': 'Add Budget Entry',
+  'budget.entry.title.edit': 'Edit Budget Entry',
   'budget.entry.delete': 'Delete',
+  // frm_budget_entry (F-BUD-14): the fields of an entry under their names of the Tracker.
+  'budget.entry.order': 'PO Number',
+  'budget.entry.reference': 'Source Reference',
 };

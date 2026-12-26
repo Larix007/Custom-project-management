@@ -2,16 +2,18 @@
 // the view: the columns in order with their widths and frozen sides, the rows
 // filtered, sorted and grouped, and the geometry both need. The state of the
 // view is the caller's when it asks for it (saved views), else the grid's own.
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { KitContext } from '../context';
 import { defaultAggregate } from './aggregate';
 import { cellText } from './edits';
 import { applyFilters, isFilterActive, sortRows, type CellAccess } from './filter';
 import { combineFormats } from './format-rules';
+import { outlineRows } from './outline';
 import { groupRows, type DisplayRow, type GroupRow, type Subtotal } from './grouping';
 import { columnOffsets, columnWidth, frozenOffsets, rightOffsets } from './layout';
 import type { Bounds } from './selection';
 import type { CellFormat, GridColumn, GridFeatures, GridProps } from './types';
-import { arrangeColumns, EMPTY_VIEW, ROW_HEIGHTS, type ColumnSeed, type GridViewState } from './view-state';
+import { arrangeColumns, EMPTY_VIEW, ROW_HEIGHTS, sanitizeViewState, type ColumnSeed, type GridViewState } from './view-state';
 
 export const BAND_HEIGHT = 24;
 export const TITLE_HEIGHT = 32;
@@ -84,20 +86,34 @@ function sum(values: readonly number[]): number {
 
 export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
   const { columns: declared, rows, rowId } = props;
-  const [own, setOwn] = useState<GridViewState>(() => props.viewState ?? EMPTY_VIEW);
   const controlled = props.viewState !== undefined && props.onViewStateChange !== undefined;
+  // A grid that keeps its own state remembers it for the user (`stateKey`): what was kept is read once, the columns that left ignored.
+  const memory = useContext(KitContext).gridStates;
+  const key = controlled ? undefined : props.stateKey;
+  const remembered = (raw: unknown): GridViewState => sanitizeViewState(raw, declared.map((column) => column.id)).state;
+  /** What is kept: an embedded grid opens again with every row (its filters and folded groups are of the moment). */
+  const kept = (state: GridViewState): GridViewState => (props.embedded ? { ...state, filters: {}, collapsed: [] } : state);
+  const [own, setOwn] = useState<GridViewState>(() => props.viewState ?? (key && memory ? remembered(memory.read(key)) : EMPTY_VIEW));
   const view = controlled ? props.viewState! : own;
   const latest = useRef(view);
   latest.current = view;
   const [preview, setPreview] = useState<{ id: string; width: number } | null>(null);
 
   const setView = (change: (current: GridViewState) => GridViewState): void => {
-    const next = change(latest.current);
-    if (next === latest.current) return;
+    const previous = latest.current;
+    const next = change(previous);
+    if (next === previous) return;
     latest.current = next;
     setOwn(next);
     props.onViewStateChange?.(next);
+    if (key) memory?.write(key, kept(next), previous);
   };
+  // An arrangement kept by the grid is a gesture like another: undo and redo put it back through here.
+  useEffect(() => (key ? memory?.attach?.(key, (raw) => {
+    const state = remembered(raw);
+    latest.current = state;
+    setOwn(state);
+  }) : undefined), [key, memory]);
 
   const frozenCount = props.frozenCount ?? 0;
   const seeds = useMemo<ColumnSeed[]>(() => declared.map((column, index) => ({
@@ -132,10 +148,19 @@ export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
     },
   }), [access, arranged.byId]);
 
-  const kept = useMemo(() => applyFilters(rows, view.filters, filterAccess), [rows, view.filters, filterAccess]);
-  const sortedRows = useMemo(() => sortRows(kept, view.sort, access), [kept, view.sort, access]);
   const features: GridFeatures = { fill: true, group: true, find: true, columns: true, ...props.features };
   const groupBy = useMemo(() => (features.group ? view.groupBy.filter((id) => arranged.byId.has(id)) : []), [features.group, view.groupBy, arranged.byId]);
+  // An outline keeps its shape: `outlineRows` filters and sorts inside it. Rows the user groups by a column are a flat list again.
+  const depthOf = groupBy.length === 0 ? props.outline?.depth : undefined;
+  const pinnedOf = props.outline?.pinned;
+  const filtering = Object.values(view.filters).some(isFilterActive);
+  const passing = useMemo(() => (depthOf ? rows as R[] : applyFilters(rows, view.filters, filterAccess)), [rows, view.filters, filterAccess, depthOf === undefined]);
+  const sortedRows = useMemo(() => (depthOf
+    ? outlineRows(
+        rows, { depth: depthOf, pinned: pinnedOf },
+        filtering ? (list) => applyFilters(list, view.filters, filterAccess) : null, view.sort.length > 0 ? (list) => sortRows(list, view.sort, access) : null,
+      )
+    : sortRows(passing, view.sort, access)), [passing, view.sort, access, rows, view.filters, filterAccess, filtering, depthOf === undefined]);
   const subtotals = useMemo<Subtotal[]>(() => (groupBy.length === 0 ? [] : columns.flatMap((column) => {
     const chosen = view.subtotals[column.id];
     const aggregate = chosen === 'none' ? null : chosen ?? (column.aggregate === false ? null : column.aggregate ?? defaultAggregate(column.kind));
@@ -147,7 +172,7 @@ export function useGridModel<R>(props: GridProps<R>): GridModel<R> {
   );
 
   const gutterWidth = props.selectable !== false ? GUTTER_WIDTH : 0;
-  const actionsWidth = props.rowActions ? ACTIONS_WIDTH : 0;
+  const actionsWidth = props.rowActions ? props.rowActionsWidth ?? ACTIONS_WIDTH : 0;
   const metrics = useMemo<GridMetrics>(() => {
     const widthOf = (column: GridColumn<R>): number =>
       columnWidth(column, preview?.id === column.id ? preview.width : arranged.widths.get(column.id));

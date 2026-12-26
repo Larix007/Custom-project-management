@@ -145,7 +145,7 @@ describe('purchase orders (R-BUD-85..91)', () => {
   it('F-BUD-43, R-BUD-90 an amount typed on a line open orders cover asks first: the count, the PN Level and the amounts by currency; a closed order no longer commits', () => {
     const po = order();
     insert('poLine', { purchaseOrder: po.id, transition: f.x1.id, amount: 1200000 });
-    expect(ordersCovering(f.ctx(), f.x1.id)).toMatchObject({ count: 1, amounts: '12,000.00 USD' });
+    expect(ordersCovering(f.ctx(), f.x1.id)).toMatchObject({ count: 1, amounts: '12,000.00 USD', label: '0332417130' });
     const step = f.step(M(2026, 11), '50', { type: 'MANAGED', category: 'TOOLING', line: f.x1.id });
     const asked = saveEntry(f.services, step, { label: 'Entry' });
     expect(asked).toMatchObject({ kind: 'ask', question: 'underOrder', coverage: { count: 1 } });

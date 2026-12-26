@@ -5,7 +5,4 @@
 .archive__label { flex: 1; }
 .archive__count { margin-right: auto; }
 .archive__question, .archive__note { white-space: pre-wrap; }
-.archive__table { border-collapse: collapse; margin: 8px 0; }
-.archive__table th, .archive__table td { text-align: left; padding: 3px 16px 3px 0; border-bottom: 1px solid var(--line-soft); }
-.archive__number { text-align: right !important; font-variant-numeric: tabular-nums; }
 .archive__heading { margin: 12px 0 4px; font-size: inherit; }

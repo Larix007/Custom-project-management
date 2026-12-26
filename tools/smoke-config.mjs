@@ -122,6 +122,17 @@ try {
   await page.click(testId('guide-skip'));
   await expectText(testId('guide-title'), 'Step 5 — Templates and activities');
   await next('Step 6 — ECE estimate (optional)');
+  // R-CFG-45: one row per ECE file of each project, "none" for a project without file; Edit ECE... is greyed there, Import ECE... opens the ECE import.
+  await expectText(`${testId('guide-derived')} thead`, 'ECE file');
+  await expectText(`${testId('guide-derived')} thead`, 'Estimated cost');
+  await expectText(`${testId('guide-derived')} tbody`, 'none');
+  await page.locator(`${testId('guide-derived')} tbody tr[data-row-id] td`).nth(1).click();
+  await page.waitForFunction((id) => document.querySelector(id)?.getAttribute('aria-disabled') === 'true', testId('guide-action-editEce'));
+  if ((await page.getAttribute(testId('guide-action-editEce'), 'title')) !== 'No ECE file in this row: nothing to edit.') throw new Error(`Edit ECE... on a row without file says "${await page.getAttribute(testId('guide-action-editEce'), 'title')}"`);
+  await page.click(testId('guide-action-importEce'));
+  await page.waitForSelector(testId('estimate-wizard'));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(testId('estimate-wizard'), { state: 'detached' });
   await next('Step 7 — Dates and lead times');
   await next('Your Schedule is ready');
   await expectText(testId('guide-summary'), 'Your tracker holds 1 project(s), 2 PN Level(s) and no activity yet.');
@@ -185,12 +196,66 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForSelector(testId('transfer-dialog'), { state: 'detached' });
 
+  step = 'tracker: F-CFG-21 Add Activities picks several types into a Phase Template at once, asks the Substantiation Types of a type already there, one Ctrl+Z each';
+  await go('#/referentials/phaseTemplate');
+  await expectText(testId('referential-list'), 'eSync');
+  await page.locator(`${testId('referential-list')} tbody tr[data-row-id] td`).nth(1).hover();
+  await page.locator(testId('row-open')).first().click({ force: true });
+  const activitiesTab = page.locator('.drawer__tabs [role="tab"]').nth(1);
+  await activitiesTab.click();
+  const itemsBefore = Number((await activitiesTab.innerText()).replace(/\D+/g, ''));
+  const addActivities = `${testId('children-phaseTemplateItem')} ${testId('records-add')}`;
+  await page.click(addActivities);
+  await expectText(testId('pick-many'), 'Add Activities');
+  await expectText(testId('pick-many-note'), "The active types of the catalogue not yet in 'eSync', by phase");
+  const pickRows = page.locator(`${testId('pick-many')} tbody tr[data-row-id]`);
+  // The boxes of the rows: the first click of a grid that had no focus selects the row clicked, and its box shows it.
+  await pickRows.nth(0).locator('td.grid__gutter input').click();
+  await pickRows.nth(1).locator('td.grid__gutter input').click();
+  const ticked = await pickRows.evaluateAll((rows) => rows.filter((row) => row.querySelector('td.grid__gutter input')?.checked).length);
+  if (ticked !== 2) throw new Error(`2 rows were ticked in Add Activities, ${ticked} boxes show it`);
+  await page.click(testId('pick-many-add'));
+  await expectText('[role="status"]', '2 activities added to the template.');
+  await page.waitForFunction(([tab, wanted]) => (document.querySelectorAll(tab)[1]?.textContent ?? '').includes(String(wanted)), ['.drawer__tabs [role="tab"]', itemsBefore + 2]);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(([tab, wanted]) => (document.querySelectorAll(tab)[1]?.textContent ?? '').includes(String(wanted)), ['.drawer__tabs [role="tab"]', itemsBefore]);
+  // A type the template holds for some Substantiation Types is offered again: its own are asked, an overlap is refused in place.
+  await page.click(addActivities);
+  await page.waitForSelector(testId('pick-many'));
+  const heldRow = `${testId('pick-many')} tbody tr[data-row-id="DEV_RM_ALLOC"] td.grid__gutter`;
+  for (let turn = 0; turn < 40; turn++) {
+    const box = await page.locator(heldRow).boundingBox().catch(() => null);
+    const grid = await page.locator(testId('pick-many-grid')).boundingBox();
+    if (box && grid && box.y > grid.y + 40 && box.y + box.height < grid.y + grid.height - 50) break;
+    await page.mouse.move(grid.x + grid.width / 2, grid.y + grid.height / 2);
+    await page.mouse.wheel(0, 120);
+    await page.waitForTimeout(60);
+  }
+  await page.locator(`${heldRow} input`).click();
+  await page.click(testId('pick-many-add'));
+  await expectText(testId('pick-many-reserve'), 'New Activity For Substantiation Types');
+  await expectText(testId('pick-many-reserve'), 'Raw Material Allocation (DEV_RM_ALLOC) is already in the template for: CR; CRAM; MD-CRAM; QS.');
+  await page.click(testId('pick-many-answer'));
+  await expectText(testId('pick-many-reserve'), 'Give the Substantiation Types of the new activity: DEV_RM_ALLOC is already in the template for the others.');
+  await page.fill(testId('pick-many-values'), 'cram; reject');
+  await page.click(testId('pick-many-answer'));
+  await expectText(testId('pick-many-reserve'), 'a type comes once per value');
+  await page.fill(testId('pick-many-values'), 'reject');
+  await page.keyboard.press('Enter');
+  await expectText('[role="status"]', '1 activity added to the template.');
+  await page.waitForFunction(([tab, wanted]) => (document.querySelectorAll(tab)[1]?.textContent ?? '').includes(String(wanted)), ['.drawer__tabs [role="tab"]', itemsBefore + 1]);
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(([tab, wanted]) => (document.querySelectorAll(tab)[1]?.textContent ?? '').includes(String(wanted)), ['.drawer__tabs [role="tab"]', itemsBefore]);
+  await page.keyboard.press('Escape');
+
   step = 'tracker: an option of a feature is changed in Configuration > Options, then put back';
   await go('#/configuration/options/variance');
   await page.waitForSelector(testId('config-options'));
   const option = `${testId('option-row')}[data-option="variance.alerts.percent"]`;
-  await page.fill(`${option} ${testId('option-input')}`, '15');
-  await page.keyboard.press('Tab');
+  // The options are the shared grid: the cell is selected, the value typed, Enter keeps it.
+  await page.click(`${option} td[data-column="current"]`);
+  await page.keyboard.type('15');
+  await page.keyboard.press('Enter');
   await page.waitForSelector(`${option}[data-changed="true"]`);
   await page.click(`${option} ${testId('option-restore')}`);
   await page.waitForSelector(`${option}[data-changed="false"]`);

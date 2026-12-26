@@ -10,9 +10,12 @@ import { allDetails, allEnabled, allQuestion } from '../../../domain/templates/g
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { servicesOf } from './state';
+
+type GuideRow = ReturnType<typeof overview>[number];
 
 export function GuideDialog({ onClose }: { onClose(): void }): JSX.Element {
   const app = useApp();
@@ -37,6 +40,13 @@ export function GuideDialog({ onClose }: { onClose(): void }): JSX.Element {
     const done = createForAll(services, t('templates.guide.gesture.all'));
     void app.notifier.report(t('templates.guide.reportTitle'), done.report);
   };
+  const columns: GridColumn<GuideRow>[] = [
+    { id: 'project', title: t('templates.guide.col.project'), kind: 'text', width: 200, value: (candidate) => candidate.project },
+    { id: 'template', title: t('templates.guide.col.template'), kind: 'text', width: 220, value: (candidate) => candidate.template },
+    // The column of the checkpoints shows only where a pack has templates of them.
+    ...(rows.some((candidate) => candidate.checkpoints !== '') ? [{ id: 'checkpoints', title: t('templates.guide.col.checkpoints'), kind: 'text', width: 200, value: (candidate: GuideRow) => candidate.checkpoints } satisfies GridColumn<GuideRow>] : []),
+    { id: 'items', title: t('templates.guide.col.items'), kind: 'text', width: 220, value: (candidate) => candidate.items },
+  ];
   return (
     <Dialog
       title={t('templates.guide.title')} onClose={onClose} wide testId="templates-guide"
@@ -51,23 +61,13 @@ export function GuideDialog({ onClose }: { onClose(): void }): JSX.Element {
     >
       <p class="dialog__text">{t('templates.guide.intro')}</p>
       {rows.length === 0 ? <p class="dialog__text">{t('templates.guide.empty')}</p> : (
-        <table class="guide-table" data-testid="guide-table">
-          <thead><tr>
-            <th>{t('templates.guide.col.project')}</th><th>{t('templates.guide.col.template')}</th>
-            {rows.some((candidate) => candidate.checkpoints !== '') ? <th>{t('templates.guide.col.checkpoints')}</th> : null}
-            <th>{t('templates.guide.col.items')}</th>
-          </tr></thead>
-          <tbody>
-            {rows.map((candidate) => (
-              <tr key={candidate.id} class={candidate.id === selected ? 'guide-table__row--on' : ''} aria-selected={candidate.id === selected ? 'true' : 'false'} onClick={() => setSelected(candidate.id)} data-testid={`guide-row-${candidate.project}`}>
-                <td><button type="button" class="guide-table__pick" onClick={() => setSelected(candidate.id)}>{candidate.project}</button></td>
-                <td>{candidate.template}</td>
-                {rows.some((other) => other.checkpoints !== '') ? <td>{candidate.checkpoints}</td> : null}
-                <td>{candidate.items}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        // The projects are a table like another (principle B): the active row is the project the buttons act on.
+        <DataGrid<GuideRow>
+          testId="guide-table" label={t('templates.guide.title')} columns={columns} rows={rows} rowId={(candidate) => candidate.id} selectable={false}
+          embedded={{ maxRows: 8 }} stateKey="templates.guide" features={{ fill: false }} activeRowId={row?.id}
+          rowAttributes={(candidate) => ({ 'data-testid': `guide-row-${candidate.project}` })}
+          onActiveCellChange={(rowId) => { if (rowId) setSelected(rowId); }}
+        />
       )}
       <pre class="guide-preview" data-testid="guide-preview">{row ? preview(services, row.id) : t('templates.guide.select')}</pre>
       {changing && row ? <ChangeDialog projectId={row.id} project={row.project} templateId={row.templateId} onClose={() => setChanging(false)} /> : null}

@@ -16,6 +16,7 @@ export const CLOSED_LEVEL_STATUSES = ['COMPLETED', 'COMPLETE', 'CANCELLED', 'CAN
 const SET_SUPPLIERS = 'Set suppliers...';
 const START_DATE = 'Set a start date...';
 const IMPORT_ECE = 'Import ECE...';
+const EDIT_ECE = 'Edit ECE...';
 const ECE_LATER = 'Import > From Excel > ECE Estimate';
 const DATES_LATER = 'Schedule > Dates > Select Date..., then Schedule > Dates > Update Line > From Selected Date...';
 const SET_TYPE = 'Set type...';
@@ -158,10 +159,19 @@ const steps: GuideStep[] = [
   },
   {
     id: 'ece', name: 'ECE', stage: 'ece', title: `Step 6 ${dash} ECE estimate (optional)`, optional: true,
-    text: `Optional: the ECE estimate of a project gives its activities their estimated hours and cost, one row per ECE file imported. Select a project, then ${IMPORT_ECE}: the usual ECE import opens on that project. Edit ECE... opens the file selected again from the tracker, to change its mappings.`,
+    text: `Optional: the ECE estimate of a project gives its activities their estimated hours and cost, one row per ECE file imported. Select a project, then ${IMPORT_ECE}: the usual ECE import opens on that project. ${EDIT_ECE} opens the file selected again from the tracker, to change its mappings.`,
     help: `Several ECE files can be imported for one project, one after the other: each keeps its row (the import asks whether a new file updates one of them or adds to them). No ECE file yet? Click Next: you can import it later with ${ECE_LATER}.`,
-    list: { entity: 'project', columns: ['number', 'name'], empty: 'No project yet: go back to Projects.', noun: 'project', nounPlural: 'projects' },
-    actions: [{ id: 'importEce', label: IMPORT_ECE, command: 'imports.open', args: { profile: 'ece' }, writes: true, selectFirst: `Select a project in the list first, then ${IMPORT_ECE}` }],
+    // R-CFG-45 (Set_GuideEce.EceRows): one row per ECE file imported of each living project (Project, ECE file, Rows, Estimated cost,
+    // Imported On), one row "none" for a project without file - read from the ECE rows by the imports feature.
+    list: { entity: 'project', source: 'imports.estimateFiles', sourceArgs: { spec: 'ece-estimate' }, empty: 'No project yet: go back to Projects.', noun: 'project', nounPlural: 'projects' },
+    actions: [
+      { id: 'importEce', label: IMPORT_ECE, command: 'imports.estimate.ece-estimate', writes: true, selectFirst: `Select a project in the list first, then ${IMPORT_ECE}` },
+      // V-297, V-311: Edit ECE... on the file of the row selected; greyed, with its note, on a row without file.
+      {
+        id: 'editEce', label: EDIT_ECE, command: 'imports.estimate.ece-estimate.edit', writes: true, selectFirst: `Select a project in the list first, then ${IMPORT_ECE}`,
+        part: { selectFirst: `Select the row of an imported ECE file first, then ${EDIT_ECE} (a project without ECE file has nothing to edit: ${IMPORT_ECE}).`, note: 'No ECE file in this row: nothing to edit.' },
+      },
+    ],
     done: { all: [some('projects'), none('noEceProjects')] }, next: [{ to: 'dates' }], back: [{ to: 'templates' }],
   },
   {
@@ -220,6 +230,12 @@ export const guideFeature: GuideOptions & { lines: unknown; dates: unknown } = {
 
 /** The wording of the Tracker over the captions of the engine (Dom_Guide, Dom_GuideLists, Dom_GuideDates). */
 export const guideLabels: Record<string, string> = {
+  // The dates window of the guide names the activities of the Tracker (the engine says "item").
+  'guide.dates.summary': 'Open activities: {items}. Start date: {start}.',
+  'guide.dates.col.item': 'Activity',
+  'guide.dates.leadNote': 'For the activities ticked, in this project only. Blank: back to the default of the type. The dates are not recalculated.',
+  'guide.dates.leadSaved': 'Lead time written on {count} activity(ies). Dates are not recalculated.',
+  'guide.dates.started': 'Start date written on {dated} activity(ies); {count} date(s) calculated.',
   'guide.open': 'Getting Started...',
   'guide.nextTo': 'Next: {step} >',
   'guide.back': '< Back',
@@ -231,6 +247,9 @@ export const guideLabels: Record<string, string> = {
   'guide.list.noNewMatch': "No new {item} matches '{text}'. Show all to search them all.",
   'guide.dates.editLead': 'Edit lead time...',
   'guide.dates.lead': 'Lead time (days)',
+  // Dom_GuideDates.LeadTypesText: the first line of the form Lead time for several types.
+  'guide.dates.leadTypes': '{count} activities of {project}: {names}',
+  'guide.dates.leadTypesMore': ' and {count} more',
   'guide.dates.anchor': 'Start from (anchor activity)',
   'guide.dates.date': 'Its date (Forecasted Completion Date)',
   'guide.dates.calculate': 'Calculate dates',

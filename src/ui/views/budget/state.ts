@@ -7,8 +7,11 @@ import type { App } from '../../shell/app-model';
 export interface BudgetDialogState {
   /** The spread tool of a work item; `total` when an amount was typed where it cannot be (R-SMX-49). */
   spread?: { itemId: string; total?: unknown };
-  /** The entry form: a new entry of a project, or the entries of the cell it was opened on (F-BUD-14). */
-  entry?: { projectId: string; preset?: EntryPreset };
+  /**
+   * The entry form: a new entry of a project, or the entries of the cell it was opened on (F-BUD-14).
+   * `create` (F-BUD-13, Add Entry): a NEW entry on the line and the month of the cell — never the entry the cell holds.
+   */
+  entry?: { projectId: string; preset?: EntryPreset; create?: boolean };
   periods?: true;
   currencies?: true;
 }

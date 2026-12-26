@@ -1,9 +1,10 @@
 export { DataGrid } from './DataGrid';
+export { checkColumn, choiceColumn, readCheck, readChoice, type CheckColumnSpec, type ChoiceColumnSpec } from './choice-column';
 export { createGridHub, type GridHub } from './hub';
 export { groupRefusals, reportLines, type EditReport, type RefusalGroup } from './report';
 export { GRID_ACTIONS } from './types';
 export type {
-  AddRowSpec, CellEdit, CellEditorContext, CellFormat, CellRefusal, EditAnswer, EditBatch, EditKind, ExportFormat, GridActionId, GridApi,
+  AddRowSpec, CellEdit, CellEditorContext, CellFormat, CellRefusal, EditAnswer, EditBatch, EditKind, EmbeddedGrid, ExportFormat, GridActionId, GridApi,
   GridColumn, GridDisplay, GridEntry, GridFeatures, GridProps, GridView, MenuTarget, SelectedCell,
 } from './types';
 export {

@@ -51,6 +51,13 @@ export interface GuideList {
   /** One record, in the sentences of the filter ("project"). */
   noun?: string;
   nounPlural?: string;
+  /**
+   * R-CFG-45: the list is derived by a feature from its records (`plugins.listSources`, by name) instead of being the
+   * records of `entity` themselves: several lines for one record (the files imported for a project), each naming a
+   * part of it. `entity` stays what the lines are about: the commands of the step receive those records.
+   */
+  source?: string;
+  sourceArgs?: Readonly<Record<string, unknown>>;
 }
 
 /** A button of a step: a command of the application, run with the selection of the list. */
@@ -61,6 +68,11 @@ export interface GuideAction {
   args?: Readonly<Record<string, unknown>>;
   /** The command acts on the lines selected in the list of the step: said when none is. */
   selectFirst?: string;
+  /**
+   * R-CFG-45: the command acts on the part a line of a derived list names (the file of the line): greyed with
+   * `note` while the line selected names none, `selectFirst` said when it is asked all the same.
+   */
+  part?: { selectFirst: string; note?: string };
   /** True when the command writes: greyed on a read-only workspace (R-CFG-37). */
   writes?: boolean;
   /** Raised once the command ran (an import that changes the caption of Next). */

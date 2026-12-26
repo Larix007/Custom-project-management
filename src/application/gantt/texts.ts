@@ -71,7 +71,7 @@ const en: Record<string, string> = {
   'gantt.marker.soon': 'Due Soon',
   'gantt.marker.open': 'Open',
   'gantt.marker.undated': 'Undated',
-  'gantt.marker.nomilestone': 'No Closing Activity',
+  'gantt.marker.nomilestone': 'No closing item',
   'gantt.marker.missing': 'a required item is missing',
   'gantt.level.root': 'Project rows',
   'gantt.level.line': 'Line rows',

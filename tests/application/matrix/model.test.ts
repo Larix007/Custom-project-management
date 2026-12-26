@@ -63,6 +63,21 @@ describe('matrix read model (Tracker pack)', () => {
     expect(hidden.orphans).toBe(0);
   });
 
+  it('R-SMX-05 the items of ANOTHER project are not "not shown": only an item whose line is a row of no scope counts', async () => {
+    const fx = await matrixFixture();
+    const typeId = fx.model('line').allTypes[0]!.typeId;
+    // Given a second project with its own line and an item on it.
+    fx.ws.store.tx({ label: 'other project' }, (w) => {
+      const project = w.insert('project', { number: 'P-200', name: 'Beta' });
+      const part = w.insert('part', { number: '0332417139', description: 'Cover' });
+      const line = w.insert('transition', { project: project.id, part: part.id });
+      w.insert('activity', { project: project.id, transition: line.id, type: typeId });
+    });
+    // When the sheet shows this project only, then nothing is announced as not shown.
+    expect(fx.model('line', { scope: 'project' }).orphans).toBe(0);
+    expect(fx.model('line', { scope: 'all' }).orphans).toBe(0);
+  });
+
   it('F-SMX-05, F-SMX-07, F-SMX-08, F-SMX-09, R-SMX-18..25 what a cell shows in each mode', async () => {
     const fx = await matrixFixture();
     const [a, b, c] = fx.model('line').allTypes.map((type) => type.typeId) as [string, string, string];

@@ -2,7 +2,7 @@
 // horizon and weeks, bands, order, follow-up dates, flags, counters and texts.
 import { describe, expect, it } from 'vitest';
 import {
-  bandKey, buildAgenda, compareKeys, earlierOf, effectiveDate, horizonDaysForWeeks, isWithinHorizon, postponementPasses, postponementWarnings, startBefore,
+  bandKey, buildAgenda, cellUrgency, compareKeys, earlierOf, effectiveDate, horizonDaysForWeeks, isWithinHorizon, postponementPasses, postponementWarnings, startBefore,
   tryWeeksField, urgencyOf, weekCountOf, type AgendaItem, type AgendaSub,
 } from '../../../src/domain/agenda/agenda';
 import { bandLabel, displayLabel, flagText, infoLine, labelOf, warningText } from '../../../src/domain/agenda/wording';
@@ -45,6 +45,18 @@ describe('the pure rules of the agenda', () => {
   it('R-PLN-67, R-PLN-70 urgency and horizon: late always in, near up to the threshold included', () => {
     expect([urgencyOf(day(AS_OF, -1), AS_OF, 14), urgencyOf(AS_OF, AS_OF, 14), urgencyOf(day(AS_OF, 14), AS_OF, 14), urgencyOf(day(AS_OF, 15), AS_OF, 14)]).toEqual(['overdue', 'near', 'near', 'normal']);
     expect([isWithinHorizon(day(AS_OF, -400), AS_OF, 10), isWithinHorizon(day(AS_OF, 10), AS_OF, 10), isWithinHorizon(day(AS_OF, 11), AS_OF, 10)]).toEqual([true, true, false]);
+  });
+
+  it('R-PLN-70 each date cell is coloured on its own value: red before the day, yellow up to 14 days after, nothing beyond, an empty cell never (Agd_View.ApplyDeadlineRules)', () => {
+    const asOf = '2027-06-10' as IsoDate;
+    const tone = (value: IsoDate | null) => cellUrgency(value, asOf, 14);
+    // The cells the audit read on 2027-06-10: a due date 15 days ahead is not coloured, a next action 8 to 13 days ahead is yellow.
+    expect(['2027-06-25', '2027-12-01', '2027-08-30', '2027-07-08'].map((value) => tone(value as IsoDate))).toEqual(['normal', 'normal', 'normal', 'normal']);
+    expect(['2027-06-18', '2027-06-22', '2027-06-23', '2027-06-10', '2027-06-24'].map((value) => tone(value as IsoDate))).toEqual(['near', 'near', 'near', 'near', 'near']);
+    expect([tone('2027-06-09' as IsoDate), tone(null)]).toEqual(['overdue', null]);
+    // A row of the overdue block whose next action is empty (a sub-item without follow-up) has nothing to colour in that cell.
+    const rows = buildAgenda([act('A', 'OPEN', '2026-09-01', 0)], [tsk('T1', 'A', 'OPEN', '2026-09-02', null)], AS_OF, 14, 25, true).rows;
+    expect([rows[1]!.band, rows[1]!.next, cellUrgency(rows[1]!.next, AS_OF, 14), cellUrgency(rows[1]!.due, AS_OF, 14)]).toEqual(['overdue', null, null, 'overdue']);
   });
 
   it('R-PLN-67, R-PLN-68, R-PLN-75, C-PLN-60 weeks end on a Sunday; the stored number falls back on the default; bands are the overdue block then Mondays', () => {

@@ -1,6 +1,8 @@
 // The batch creation of items from a matrix, in the three steps of the
-// original wizard (F-SCH-35..37, F-SMX-41): 1. the lines; 2. the types and
-// the values the new items share; 3. the review, where a row is taken out,
+// original wizard (F-SCH-35..37, F-SMX-41): 1. the lines - every living line
+// of the sheet, filtered by project and searched (BatchLines); 2. the types
+// and the values the new items share; 3. the review, a table of every draft
+// with its resolved dates (BatchReview), where a row is edited or taken out,
 // then ONE gesture. Back and Next keep what was removed in the review while
 // its pair stays selected and what was edited there (Edit…) keeps its values
 // (R-SCH-128). One amount may be typed for all, unless the lines are in
@@ -10,21 +12,26 @@
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import type { MatrixModel } from '../../../application/matrix/model';
-import { amountCaption, batchAmount, commonProblem, severalCurrencies } from '../../../application/matrix/batch';
+import { amountCaption, batchAmount, batchLines, commonProblem, severalCurrencies } from '../../../application/matrix/batch';
 import { buildDraft, createBatch, draftKey, editDraft, reviewDrafts, sortedReview, type Draft } from '../../../application/work/batch';
 import { batchSummary, mergeText } from '../../../domain/matrix/batch';
 import { alreadyOnText, isToCreate, mergeKeys } from '../../../domain/work/batch';
-import { lineLabel } from '../../../domain/work/model';
+import { itemOfType } from '../../../domain/work/model';
 import { parseDateEntry } from '../../../domain/util/dates';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { useApp } from '../../shell/app-context';
+import { BatchLines } from './BatchLines';
+import { BatchReview } from './BatchReview';
 import { BatchRowEditor } from './BatchRowEditor';
+import { matrixWords } from './columns';
 
 export interface BatchProps {
   model: MatrixModel;
-  /** The lines ticked at opening (the rows selected, or every row shown). */
+  /** The line ticked at opening: the one of the remembered row (Smx_HeaderMenu: RunWizard("", m_groupId, type)); none: nothing is ticked. */
   rowIds: readonly string[];
+  /** The root record the filter of step 1 starts on (the project shown). */
+  rootId?: string;
   /** The type ticked at opening (the column the menu was opened on). */
   typeId?: string;
   onClose(): void;
@@ -34,11 +41,14 @@ type Step = 1 | 2 | 3;
 const DATES = ['start', 'end', 'completedOn'] as const;
 type DateKey = (typeof DATES)[number];
 
-export function BatchDialog({ model, rowIds, typeId, onClose }: BatchProps): JSX.Element {
+export function BatchDialog({ model, rowIds, rootId, typeId, onClose }: BatchProps): JSX.Element {
   const app = useApp();
   const { t } = app;
   const { work, level, services } = model.ctx;
-  const [step, setStep] = useState<Step>(rowIds.length > 0 ? 2 : 1);
+  // F-SCH-35: the wizard opens on its first step, the line of the remembered row ticked, the filter on its project.
+  const [step, setStep] = useState<Step>(1);
+  const offered = useMemo(() => batchLines(model.ctx), [model]);
+  const [root, setRoot] = useState(() => offered.find((line) => line.id === rowIds[0])?.rootId ?? (offered.some((line) => line.rootId === rootId) ? rootId ?? '' : ''));
   const [lines, setLines] = useState<string[]>([...rowIds]);
   const [types, setTypes] = useState<string[]>(typeId ? [typeId] : []);
   const [status, setStatus] = useState('');
@@ -89,7 +99,7 @@ export function BatchDialog({ model, rowIds, typeId, onClose }: BatchProps): JSX
     },
   ) + (built.removed > 0 ? t('matrix.batch.sum.removed', { count: built.removed }) : '');
   // C-SCH-43: how many of the chosen lines already hold an item of the type ("2 of 3"); all of them: nothing would be created.
-  const alreadyOn = (id: string): number => lines.filter((rowId) => model.cell(rowId, id).item !== undefined).length;
+  const alreadyOn = (id: string): number => lines.filter((rowId) => itemOfType(work, { level, id: rowId }, id) !== undefined).length;
 
   const create = (): void => {
     const done = createBatch(services, built.drafts, captions);
@@ -153,17 +163,10 @@ export function BatchDialog({ model, rowIds, typeId, onClose }: BatchProps): JSX
       <p class="mx-help" data-testid="batch-summary">{summary}</p>
       {note !== '' ? <p class="mx-help" role="status" data-testid="batch-note">{note}</p> : null}
       {step === 1 ? (
-        <section data-testid="batch-step-1">
-          <h3>{t('matrix.batch.lines', { count: lines.length })}</h3>
-          <div class="mx-chooser__list" data-testid="batch-lines">
-            {model.rows.map((row) => (
-              <label key={row.id} class="mx-batch__type">
-                <input type="checkbox" checked={lines.includes(row.id)} data-line={row.id} onChange={(event) => setLines(toggle(lines, row.id, event.currentTarget.checked))} />
-                {' '}{lineLabel(work, { level, id: row.id })}
-              </label>
-            ))}
-          </div>
-        </section>
+        <BatchLines
+          lines={offered} ticked={lines} onChange={setLines} rootId={root} onRoot={setRoot}
+          rootWord={model.ctx.root ? '' : work.reader.entityDef(work.levels[0]?.entity ?? '')?.label ?? ''}
+        />
       ) : step === 2 ? (
         <div class="mx-batch" data-testid="batch-step-2">
           <section>
@@ -209,19 +212,10 @@ export function BatchDialog({ model, rowIds, typeId, onClose }: BatchProps): JSX
         <section data-testid="batch-step-3">
           <h3>{t('matrix.batch.review')}</h3>
           {count('refused') > 0 ? <p class="field__error" role="alert" data-testid="batch-refused">{plural('matrix.batch.refused', count('refused'))}</p> : null}
-          <ul class="mx-batch__review" data-testid="batch-review">
-            {built.list.slice(0, 200).map((review) => (
-              <li key={review.draft.key} data-verdict={review.verdict}>
-                {review.label} — {t(`matrix.batch.verdict.${review.verdict}`)}
-                {review.problem ? `: ${app.say(review.problem)}` : ''}
-                {review.verdict === 'exists' ? null : <>{' '}<Button size="sm" variant="ghost" onClick={() => setEditing(review.draft.key)} data-testid="batch-edit">{t('matrix.batch.edit')}</Button></>}
-                {' '}<Button size="sm" variant="ghost" onClick={() => setRemoved(new Set([...removed, review.draft.key]))} data-testid="batch-remove">{t('matrix.batch.remove')}</Button>
-              </li>
-            ))}
-          </ul>
+          <BatchReview model={model} reviews={built.list} missing={matrixWords(app).missing} onEdit={setEditing} onRemove={(key) => setRemoved(new Set([...removed, key]))} />
           {editedDraft ? (
             <BatchRowEditor
-              key={editedDraft.key} draft={editedDraft} label={built.list.find((review) => review.draft.key === editedDraft.key)?.label ?? ''} statuses={statuses} amount={rowAmount(editedDraft)}
+              key={editedDraft.key} draft={editedDraft} review={built.list.find((review) => review.draft.key === editedDraft.key)} statuses={statuses} amount={rowAmount(editedDraft)}
               onCancel={() => setEditing(null)}
               onApply={(patch) => { setEdits(new Map([...edits, [editedDraft.key, editDraft(editedDraft, patch)]])); setEditing(null); }}
             />

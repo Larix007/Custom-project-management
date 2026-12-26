@@ -12,7 +12,7 @@ import { EstimateSession } from '../../domain/imports/estimate-session';
 import type { EstimateImportSpec } from '../../domain/imports/estimate-spec';
 import { rebuildEstimate, unchangedText } from '../../domain/imports/estimate-stored';
 import type { SourceCell } from '../../domain/imports/cells';
-import { ok, refused, type Result } from '../../domain/model/records';
+import { ok, refused, type Rec, type Result } from '../../domain/model/records';
 import { today } from '../../domain/util/dates';
 import { clean } from '../../domain/util/text';
 import { refusalText } from '../i18n/i18n';
@@ -76,11 +76,11 @@ export function unchangedMessage(session: EstimateSession): string {
 }
 
 /**
- * R-IMP-52, C-IMP-27: a type created from a column of the file, with the starting values its column gives (its name, a free
- * one when taken; its level; its expense category; its stage), then mapped to it. `projectStep`: a step of the project,
- * chosen for the rows without part of the column. The type stays in the catalogue whatever becomes of the import.
+ * R-IMP-52, C-IMP-27 (Dom_EceTypeSeed, Imp_Ece.TypeSeedOfColumn): the values a type created from a column of the file starts
+ * with - its name, a free one when taken; its level; its expense category; its stage. `projectStep`: a step of the project,
+ * chosen for the rows without part of the column. Refused when the column is not one of the file, or the spec seeds nothing.
  */
-export function createTypeFromColumn(services: EstimateServices, spec: EstimateImportSpec, session: EstimateSession, columnKey: string, projectStep = false): Result<{ id: string; name: string }> {
+export function typeSeedOfColumn(services: EstimateServices, spec: EstimateImportSpec, session: EstimateSession, columnKey: string, projectStep = false): Result<{ name: string; values: Record<string, unknown> }> {
   const say = session.setup.say;
   const seed = spec.seed;
   const column = session.content.columns.find((candidate) => keyOfColumn(candidate) === columnKey);
@@ -98,6 +98,46 @@ export function createTypeFromColumn(services: EstimateServices, spec: EstimateI
     const stage = seedStage(category, services.store.table(t.stageEntity).all().map((rec) => ({ id: rec.id, name: clean(rec[t.stageName!]) })), seed);
     if (stage !== seed.noStage && services.store.table(t.stageEntity).get(stage)) values[t.stage] = stage;
   }
+  return ok({ name, values });
+}
+
+/**
+ * F-IMP-07 (Imp_EceSource.NewTypeForColumn): a type saved from the form the import opened, filled in from a column, is mapped
+ * to that column when it is active; an inactive one is not offered and the column keeps its mapping - the note says so.
+ * `projectStep`: the type answers the project step of the column instead. Returns the note of the screen ('' none).
+ */
+export function adoptCreatedType(spec: EstimateImportSpec, session: EstimateSession, columnKey: string, type: Rec, projectStep = false): string {
+  const t = spec.model.type;
+  session.catalogChanged = true;
+  if (!session.workspace.catalog().names.has(type.id)) { session.show(); return session.setup.say('EST_WIZ_NEW_TYPE_INACTIVE'); }
+  if (projectStep) session.setAnswer('steps', columnKey, clean(type[t.name]));
+  else session.setMapping(columnKey, type.id);
+  session.show();
+  return '';
+}
+
+/**
+ * F-IMP-07 (Imp_EceSource.EditTypeOfColumn): after the form of the type a column is mapped to was saved from the import. A
+ * type inactive now is no longer offered: the columns mapped to it are no longer mapped, and the note counts them.
+ */
+export function afterTypeEdited(session: EstimateSession, typeId: string): string {
+  session.catalogChanged = true;
+  if (session.workspace.catalog().names.has(typeId)) { session.show(); return ''; }
+  const cleared = session.clearMappingsTo(typeId);
+  session.show();
+  return session.setup.say('EST_WIZ_EDIT_INACTIVE', { count: cleared });
+}
+
+/**
+ * R-IMP-52, C-IMP-27: a type created from a column of the file with its starting values as they are, then mapped to it (the
+ * form is not shown: a caller without screen). The type stays in the catalogue whatever becomes of the import.
+ */
+export function createTypeFromColumn(services: EstimateServices, spec: EstimateImportSpec, session: EstimateSession, columnKey: string, projectStep = false): Result<{ id: string; name: string }> {
+  const say = session.setup.say;
+  const seeded = typeSeedOfColumn(services, spec, session, columnKey, projectStep);
+  if (!seeded.ok) return seeded;
+  const { name, values } = seeded.value;
+  const t = spec.model.type;
   const written = services.store.tryTx({ label: say('EST_GESTURE_NEW_TYPE', { name }) }, (w) => w.insert(t.entity, values).id);
   if (!written.ok) return refused({ ...written.refusal, message: refusalText(services.i18n, written.refusal) });
   session.catalogChanged = true;

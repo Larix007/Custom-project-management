@@ -11,3 +11,8 @@
 .config__form { display: flex; flex-direction: column; gap: 12px; min-width: min(420px, 80vw); }
 .config__field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .link { border: 0; background: transparent; color: var(--accent); cursor: pointer; font-weight: 600; padding: 4px; }
+.config__stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.config__subtitle { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.config__add--wide .input { flex: 0 1 200px; }
+.config__add--wide .select { min-width: 200px; }
+.config__json { width: 100%; min-height: 140px; font-family: var(--font-mono, monospace); font-size: 12px; }

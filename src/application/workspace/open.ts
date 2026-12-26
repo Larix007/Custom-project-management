@@ -162,8 +162,8 @@ export async function openWorkspace(options: OpenOptions): Promise<Workspace> {
   const config = createConfigService(store, options.pack, name);
   const i18n = createI18n({ locale: config.pack().locale, labels: () => config.pack().labels });
   texts = i18n;
-  const lists = createListService(store, () => config.pack().lists, name);
-  const settings = createSettingsService(store, () => config.pack().settings, options.userKey ?? user, name);
+  const lists = createListService(store, () => config.pack().lists, name, () => config.reference().lists);
+  const settings = createSettingsService(store, () => config.pack().settings, options.userKey ?? user, name, lists);
   store.addRule(listFieldRule(() => config.pack().lists));
   // The work rules of the pack run in every transaction, whatever writes (form, grid, paste, import).
   installWork({ store, config, settings, lists, clock, user });

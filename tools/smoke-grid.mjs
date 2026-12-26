@@ -5,6 +5,7 @@
 // SMOKE_SHOT=<file.png> keeps a screenshot of the page when a step fails;
 // GRID_SHOTS=<folder> keeps one screenshot per stage.
 import { resolve } from 'node:path';
+import { gridViews } from './smoke-grid-views.mjs';
 import { gridVolume } from './smoke-grid-volume.mjs';
 import { builtApp, testId } from './smoke-kit.mjs';
 
@@ -402,12 +403,16 @@ try {
 
   await gridVolume({ page, LAB, cell, header, headerOrder, shot, toTop, step: (name) => { step = name; } });
 
+  // § 8 bis B to the letter: the same checklist on the views of both packs, each one the shared grid.
+  const views = process.env.GRID_VIEWS === '0' ? [] : await gridViews({ browser, url, problems, step: (name) => { step = name; } });
+
   step = 'no error on the way';
   if (problems.length > 0) throw new Error(problems.join('\n'));
   console.log('smoke:grid: ok (range selection and status bar, type to replace, fill handle series, copy as TSV and HTML, 2 x 2 pasted onto 4 x 4,'
     + ' refused cell reported, sort, filters by values and by condition, column reorder, hide and freeze, conditional formats, groups, XLSX and CSV export;'
     + ' records: multi-cell paste undone and redone as one step, Ctrl+D, sort, clipboard after an edit, list labels pasted and filled,'
-    + ' pills fitted; 50,000 x 200 within the limits)');
+    + ' pills fitted; 50,000 x 200 within the limits;'
+    + ` the checklist of the one shared grid on the views of both packs - ${views.join(' | ') || 'not played'})`);
 } catch (error) {
   console.error(`smoke:grid: FAILED at "${step}"\n${error instanceof Error ? error.message : String(error)}`);
   if (process.env.SMOKE_SHOT) await browser.contexts()[0]?.pages()[0]?.screenshot({ path: process.env.SMOKE_SHOT }).catch(() => {});

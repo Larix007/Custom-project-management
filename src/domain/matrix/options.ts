@@ -86,6 +86,8 @@ export type ModeKind = 'end' | 'deadline' | 'text' | 'lead' | 'amount';
 export interface MatrixMode {
   key: string;
   label: string;
+  /** How the information line names the mode when it says more than the button (R-SMX-26: "Next Deadline date"). */
+  infoLabel?: string;
   kind: ModeKind;
   /** The item field shown by a "text" or "amount" mode, by the part it plays (`comments`) or by its key. */
   field?: string;

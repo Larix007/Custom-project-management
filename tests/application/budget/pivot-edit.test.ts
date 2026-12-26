@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { deleteLine, lineEntries, saveEntry } from '../../../src/application/budget/entries';
 import { closeMonth } from '../../../src/application/budget/periods';
-import { cellEntries, deleteEntry, isMove, leaveQuestion, saveForm } from '../../../src/application/budget/pivot-cell';
+import { cellEntries, deleteEntry, formRefusal, isMove, leaveQuestion, openedEntries, saveForm } from '../../../src/application/budget/pivot-cell';
 import { editReport, gestureLabel, planCellEdits, reasonPrompt, writeCellEdits, type CellInput, type EditAnswers, type EditPlan, type EditResult } from '../../../src/application/budget/pivot-edit';
 import { buildPivot, cellAmount, type PivotModel, type PivotRow } from '../../../src/application/budget/pivot-model';
 import { saveSpread } from '../../../src/application/budget/spread-tool';
@@ -193,6 +193,10 @@ describe('a block pasted, filled or cleared (Bmx_Edit.HandlePaste)', () => {
     const planned = plan(model, edits);
     expect(planned.orders).toHaveLength(1);
     expect(planned.orders[0]!.label).toContain('12,000.00 USD');
+    // R-BUD-90 (Dom_BudgetTree.UnderPoQuestion): the question names the PN Level by its part number, never by the id of its record.
+    expect(planned.orders[0]!.label.split('\n')[0]).toBe('1 open purchase order(s) cover the PN Level of P/N 0332417130, for 12,000.00 USD.');
+    expect(planned.orders[0]!.label).not.toContain(f.x1.id);
+    expect(f.ws.i18n.t('budget.order.under.title')).toBe('Budget Under Purchase Order');
     const result = writeCellEdits(f.services, planned, { orders: { [planned.orders[0]!.line]: false } }, 'Budget');
     expect(result.written).toBe(1);
     expect(result.skipped.map((skip) => skip.code)).toEqual(['underOrder']);
@@ -303,6 +307,22 @@ describe('the entry form on a cell (frmBudgetEntry)', () => {
     expect(amounts()).toEqual([12050]);
   });
 
+  it('F-BUD-13 R-BUD-16 Add Entry on a cell that holds an entry opens a NEW entry (Bud_EntryForm.AddEntry), Edit opens the one held; added beside, the first keeps its amount', () => {
+    const cell = { scenario: 'ACTUAL', dims: TOOLING, month: M(2026, 12) };
+    const before = amounts();
+    expect(openedEntries(f.ctx(), f.project.id, cell, false).map((entry) => entry.amount)).toEqual(before);
+    expect(openedEntries(f.ctx(), f.project.id, cell, true)).toEqual([]);
+    expect(openedEntries(f.ctx(), f.project.id, undefined, false)).toEqual([]);
+    expect(openedEntries(f.ctx(), f.project.id, { ...cell, month: '' }, false)).toEqual([]);
+    // The answer "add another entry" of the question the form asks: both are kept, in one gesture.
+    const count = undoCount();
+    expect(saveForm(f.services, f.ctx(), { original: undefined, step: { ...f.step(M(2026, 12), 30, TOOLING), target: 'new' } }, gesture).kind).toBe('written');
+    expect(amounts().sort()).toEqual([...before, 3000].sort());
+    expect(undoCount()).toBe(count + 1);
+    f.ws.store.undo();
+    expect(amounts()).toEqual(before);
+  });
+
   it('F-BUD-16 R-BUD-20 Delete Line from a row of the view: every entry of the line in one gesture; a closed month asks its reason first', () => {
     saveEntry(f.services, f.step(M(2026, 11), 40), gesture);
     saveEntry(f.services, f.step(M(2026, 12), 7, { type: 'CAPITAL', category: 'TOOLING' }), gesture);
@@ -339,6 +359,35 @@ describe('the entry form on a cell (frmBudgetEntry)', () => {
     expect(projectEntries(f.ctx(), f.project.id).map((entry) => [entry.dims.type, entry.amount])).toEqual([['CAPITAL', 13000]]);
     f.ws.store.undo();
     expect(projectEntries(f.ctx(), f.project.id).map((entry) => [entry.dims.type, entry.amount])).toEqual([['MANAGED', 13000]]);
+  });
+
+  it('R-BUD-19 the form never moves an ACTUAL entry to another month, open or closed: refused in the words of the Tracker, nothing written (Dom_BudgetActual.MOVE_REFUSAL)', () => {
+    const [original] = cellEntries(f.ctx(), f.project.id, { scenario: 'ACTUAL', dims: TOOLING, month: M(2026, 12) });
+    const before = [amounts(), undoCount()];
+    const moved = saveForm(f.services, f.ctx(), { original, step: f.step(M(2026, 11), 120.5, TOOLING) }, gesture);
+    expect(moved).toMatchObject({ kind: 'refused', refusal: { code: 'BUD_KEEPS_MONTH' } });
+    expect(moved.kind === 'refused' ? moved.refusal.message : '').toContain('An ACTUAL entry keeps its month: the form changes its amount, PO Number, Source Reference or Comments, not its month.');
+    expect(cellEntries(f.ctx(), f.project.id, { scenario: 'ACTUAL', dims: TOOLING, month: M(2026, 11) })).toEqual([]);
+    expect([amounts(), undoCount()]).toEqual(before);
+    // The amount, the PO Number and the comments still change in the month of the entry.
+    expect(saveForm(f.services, f.ctx(), { original, step: { ...f.step(M(2026, 12), 99, TOOLING), order: 'PO-9' } }, gesture).kind).toBe('written');
+    expect(formRefusal(f.services, f.ctx(), { original: undefined, step: f.step(M(2026, 11), 5, TOOLING) })).toBeNull();
+  });
+
+  it('R-BUD-24 in a closed month the form keeps an ACTUAL entry on its line: refused before any reason is asked (Dom_BudgetPeriod.MOVE_REFUSAL); in an open month it moves', () => {
+    saveEntry(f.services, f.step(M(2026, 11), 40), gesture);
+    closeMonth(f.services);
+    const [closed] = cellEntries(f.ctx(), f.project.id, { scenario: 'ACTUAL', dims: TOOLING, month: M(2026, 11) });
+    const before = [amounts(), undoCount()];
+    const moved = saveForm(f.services, f.ctx(), { original: closed, step: f.step(M(2026, 11), 40, { type: 'MANAGED', category: 'OTHER' }) }, gesture, { reason: 'wrong category' });
+    expect(moved).toMatchObject({ kind: 'refused', refusal: { code: 'BUD_CLOSED_KEEPS_LINE' } });
+    expect(moved.kind === 'refused' ? moved.refusal.message : '').toContain('In a closed month, an ACTUAL entry keeps its line. To move the amount, delete this entry, then add it on the other line (each change asks for a reason).');
+    expect([amounts(), undoCount()]).toEqual(before);
+    // Its amount still changes there, with the reason the closed month asks for.
+    expect(saveForm(f.services, f.ctx(), { original: closed, step: f.step(M(2026, 11), 45, TOOLING) }, gesture)).toMatchObject({ kind: 'ask', question: 'reason' });
+    // An entry of the open month changes line (R-BUD-18).
+    const [open] = cellEntries(f.ctx(), f.project.id, { scenario: 'ACTUAL', dims: TOOLING, month: M(2026, 12) });
+    expect(formRefusal(f.services, f.ctx(), { original: open, step: f.step(M(2026, 12), 120.5, { type: 'MANAGED', category: 'OTHER' }) })).toBeNull();
   });
 
   it('R-BUD-18 an entry that leaves its activity for the category asks first; one that keeps its scope does not', () => {

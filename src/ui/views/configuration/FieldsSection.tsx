@@ -8,6 +8,7 @@ import { CUSTOM_FIELD_KINDS, fieldUsage } from '../../../domain/config/usage';
 import type { FieldDef, FieldKind } from '../../../domain/model/schema';
 import { Button, IconButton } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { Toggle } from '../../kit/Segmented';
 import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
@@ -63,6 +64,19 @@ export function FieldsSection({ item, onItem }: { item?: string; onItem(id: stri
     setDraft(null);
   };
   const usage = removing ? fieldUsage(ws.store, def.key, removing.key) : null;
+  const edit = (field: FieldDef): void => {
+    setProblem('');
+    setDraft({ key: field.key, label: field.label, kind: field.kind, list: field.list ?? '', ref: field.ref ?? '', required: field.required === true, help: field.help ?? '' });
+  };
+  const columns: GridColumn<FieldDef>[] = [
+    { id: 'name', title: t('config.fieldName'), kind: 'text', width: 260, value: (field) => `${field.label}${field.required ? ' *' : ''}` },
+    { id: 'kind', title: t('config.kind'), kind: 'text', width: 240, value: (field) => `${kindName(field.kind)}${field.list ? ` — ${pack.lists.find((list) => list.id === field.list)?.label ?? field.list}` : ''}` },
+    {
+      id: 'used', title: t('config.usedBy'), kind: 'integer', width: 200, value: (field) => fieldUsage(ws.store, def.key, field.key).records,
+      text: (field) => { const used = fieldUsage(ws.store, def.key, field.key); return t('config.usage', { count: used.records, total: used.total }); },
+      render: (_field, text) => <span data-testid="field-usage">{text}</span>,
+    },
+  ];
 
   return (
     <div class="config__split" data-testid="config-fields">
@@ -73,42 +87,24 @@ export function FieldsSection({ item, onItem }: { item?: string; onItem(id: stri
         />
         <Button variant="primary" icon="plus" disabled={locked ?? false} onClick={() => { setProblem(''); setDraft({ ...EMPTY }); }} data-testid="field-add">{t('config.addField')}</Button>
       </div>
-      <table class="table" data-testid="custom-fields" data-entity={def.key}>
-        <thead>
-          <tr>
-            <th scope="col">{t('config.fieldName')}</th>
-            <th scope="col">{t('config.kind')}</th>
-            <th scope="col">{t('config.usedBy')}</th>
-            <th scope="col"><span class="sr-only">{t('records.actions')}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {custom.length === 0 ? <tr><td colSpan={4} class="muted">{t('config.noCustomField', { entity: def.label })}</td></tr> : null}
-          {custom.map((field) => {
-            const used = fieldUsage(ws.store, def.key, field.key);
-            return (
-              <tr key={field.key} data-testid="custom-field" data-field={field.key}>
-                <th scope="row">{field.label}{field.required ? ' *' : ''}</th>
-                <td>{kindName(field.kind)}{field.list ? ` — ${pack.lists.find((list) => list.id === field.list)?.label ?? field.list}` : ''}</td>
-                <td data-testid="field-usage">{t('config.usage', { count: used.records, total: used.total })}</td>
-                <td class="layout-editor__moves">
-                  <IconButton
-                    size="sm" icon="edit" label={t('config.editField', { field: field.label })} disabled={locked ?? false} data-testid="field-edit"
-                    onClick={() => {
-                      setProblem('');
-                      setDraft({ key: field.key, label: field.label, kind: field.kind, list: field.list ?? '', ref: field.ref ?? '', required: field.required === true, help: field.help ?? '' });
-                    }}
-                  />
-                  <IconButton
-                    size="sm" icon="trash" label={t('config.removeField', { field: field.label })} disabled={locked ?? false} data-testid="field-remove"
-                    onClick={() => { setPurge(false); setRemoving(field); }}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* The fields added are a table like another (§ 8 bis B): sorted, filtered, searched, copied, exported; a field is edited in its dialog. */}
+      <div data-testid="custom-fields" data-entity={def.key}>
+        <DataGrid<FieldDef>
+          key={def.key} testId="custom-fields-grid" label={t('config.fieldName')} columns={columns} rows={custom} rowId={(field) => field.key} selectable={false}
+          embedded={{ maxRows: 14 }} stateKey="config.fields" features={{ fill: false }} emptyText={t('config.noCustomField', { entity: def.label })}
+          rowAttributes={(field) => ({ 'data-testid': 'custom-field', 'data-field': field.key })} onOpenRow={locked === undefined ? edit : undefined}
+          rowActionsShown="always" rowActionsWidth={76}
+          rowActions={(field) => (
+            <>
+              <IconButton size="sm" icon="edit" label={t('config.editField', { field: field.label })} disabled={locked ?? false} data-testid="field-edit" onClick={() => edit(field)} />
+              <IconButton
+                size="sm" icon="trash" label={t('config.removeField', { field: field.label })} disabled={locked ?? false} data-testid="field-remove"
+                onClick={() => { setPurge(false); setRemoving(field); }}
+              />
+            </>
+          )}
+        />
+      </div>
       <p class="muted">{t('config.deliveredFields', { count: def.fields.length - custom.length })}</p>
 
       {draft ? (

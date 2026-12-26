@@ -7,8 +7,10 @@ import { agendaCommands } from './commands';
 import { followUpPart } from './form-part';
 import { AgendaDialogs } from './PostponeDialog';
 import { AgendaCountsWidget, AgendaWidget } from './widgets';
+import { AGENDA_OPTION_SCHEMA } from '../../../domain/agenda/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('agenda', AGENDA_OPTION_SCHEMA);
   plugins.views.register('agenda', AgendaView);
   plugins.overlays.register('agenda.dialogs', AgendaDialogs);
   plugins.commands.register('agenda', agendaCommands);

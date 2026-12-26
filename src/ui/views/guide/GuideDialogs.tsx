@@ -8,17 +8,20 @@ import { projectDates, setLeadTimes, type DateOptions } from '../../../applicati
 import { applyAnchorDate, previewAnchorDate } from '../../../application/planning/anchor-date';
 import { createLines, freeSubjects, type LineOptions } from '../../../application/guide/lines';
 import { ROLE_ROWS, setSuppliers, supplierTargets, type RolePick, type SupplierTargets } from '../../../application/guide/suppliers';
-import { leadInput, commonLead } from '../../../domain/guide/leads';
+import { leadInput, leadNames, commonLead } from '../../../domain/guide/leads';
 import { recordTitle } from '../../../domain/records/policy';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { DateInput, NumberInput } from '../../kit/inputs';
 import { Select } from '../../kit/Select';
 import type { App } from '../../shell/app-model';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { guideUi } from './state';
 import { useGuideUi } from './GuideWindow';
+
+type LeadLine = ReturnType<typeof projectDates>['rows'][number];
 
 const close = (): void => guideUi.set({ dialog: undefined });
 
@@ -85,6 +88,14 @@ function DatesDialog({ options, projectId }: { options: DateOptions; projectId?:
   const rows = dates?.rows ?? [];
   const chosen = rows.filter((row) => picked.includes(row.code));
   const shared = commonLead(chosen);
+  // C-CFG-51 (Dom_GuideDates.LeadTypesText): several types chosen are named on one line, as many names as fit in 90 characters.
+  const leadTypesLine = (names: readonly string[]): string => {
+    const { listed, more } = leadNames(names);
+    const def = ws.store.entityDef(app.projectEntity);
+    const rec = project ? ws.store.table(app.projectEntity).get(project) : undefined;
+    const number = String(rec?.[def?.businessKey?.[0] ?? def?.titleField ?? 'id'] ?? '');
+    return t('guide.dates.leadTypes', { count: names.length, project: number, names: listed }) + (more > 0 ? t('guide.dates.leadTypesMore', { count: more }) : '');
+  };
   const saveLead = (): void => {
     const days = leadInput(lead);
     if (!project || days === undefined) { app.notifier.note(t('guide.dates.leadProblem'), { level: 'warning' }); return; }
@@ -106,6 +117,11 @@ function DatesDialog({ options, projectId }: { options: DateOptions; projectId?:
     if (!done.ok) { app.notifier.note(app.say(done.refusal), { level: 'warning' }); return; }
     app.notifier.note(done.value.text, { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
   };
+  const leadColumns: GridColumn<LeadLine>[] = [
+    { id: 'item', title: t('guide.dates.col.item'), kind: 'text', width: 260, value: (row) => row.name },
+    { id: 'lead', title: t('guide.dates.col.lead'), kind: 'text', width: 140, value: (row) => row.cell },
+    { id: 'after', title: t('guide.dates.col.after'), kind: 'text', width: 260, value: (row) => row.after },
+  ];
   // A project whose anchor step is completed has no open row of it: the anchor of the pack stays offered (its date is kept).
   const anchorChoices = dates?.anchors ?? [];
   return (
@@ -113,20 +129,15 @@ function DatesDialog({ options, projectId }: { options: DateOptions; projectId?:
       <Field id="guide-dates-project" label={ws.store.entityDef(app.projectEntity)?.label ?? ''} required>
         <Select id="guide-dates-project" label={ws.store.entityDef(app.projectEntity)?.label ?? ''} choices={projects} value={project} onChange={(value) => { setProject(value); setPicked([]); setAnchor(null); }} />
       </Field>
-      {dates ? <p class="dialog__text" data-testid="guide-dates-summary">{t('guide.dates.summary', { activities: dates.activities, start: dates.start })}</p> : null}
+      {dates ? <p class="dialog__text" data-testid="guide-dates-summary">{t('guide.dates.summary', { items: dates.activities, start: dates.start })}</p> : null}
       {rows.length === 0 ? <p class="dialog__text" data-testid="guide-dates-empty">{t('guide.dates.none')}</p> : (
         <>
-          <table class="guide-table" data-testid="guide-leads">
-            <thead><tr><th /><th>{t('guide.dates.col.activity')}</th><th>{t('guide.dates.col.lead')}</th><th>{t('guide.dates.col.after')}</th></tr></thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.code}>
-                  <td><input type="checkbox" aria-label={row.name} checked={picked.includes(row.code)} onChange={() => setPicked(toggled(picked, row.code))} /></td>
-                  <td>{row.name}</td><td>{row.cell}</td><td>{row.after}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* The types are a table like another (principle B): the rows selected are those whose lead time "Edit" changes. */}
+          <DataGrid<LeadLine>
+            key={project ?? ''} testId="guide-leads" label={t('guide.dates.title')} columns={leadColumns} rows={rows} rowId={(row) => row.code}
+            embedded={{ maxRows: 8 }} stateKey="guide.leads" features={{ fill: false }} onSelectionChange={(codes) => setPicked(codes)}
+          />
+          {chosen.length > 1 ? <p class="dialog__text" data-testid="guide-lead-types">{leadTypesLine(chosen.map((row) => row.name))}</p> : null}
           <div class="guide__row">
             <Field id="guide-lead" label={t('guide.dates.lead')} help={t(shared >= 0 || chosen.length === 0 ? 'guide.dates.leadNote' : 'guide.dates.leadNoteMixed')}>
               <NumberInput id="guide-lead" value={lead} onInput={setLead} label={t('guide.dates.lead')} placeholder={shared >= 0 ? String(shared) : ''} />

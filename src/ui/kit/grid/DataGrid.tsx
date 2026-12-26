@@ -10,6 +10,7 @@ import { ContextMenu, Menu } from '../Menu';
 import { Popover } from '../Popover';
 import { autoFitColumns, createGridApi, exportDisplayed } from './api';
 import type { PasteTarget } from './clipboard';
+import { defaultMenuItems } from './default-menu';
 import { cellEditText, performGesture, type EditRequest } from './edits';
 import { toggleSort } from './filter';
 import { clipboardIsForCells } from './focus';
@@ -29,7 +30,7 @@ import { onBodyContextMenu, onBodyDoubleClick, onBodyMouseDown, type PointerStat
 import { isWorthShowing, reportLines, type EditReport } from './report';
 import type { EditingCell, GridRuntime } from './runtime';
 import { selectAll, selectCell, type Range, type Selection } from './selection';
-import type { GridProps, MenuTarget } from './types';
+import type { GridActionId, GridProps, MenuTarget } from './types';
 import { useSelectionTotals } from './use-aggregates';
 import { useGridModel } from './use-grid-model';
 import { useGridSync } from './use-grid-sync';
@@ -40,6 +41,9 @@ const NO_SELECTION: Selection = { anchor: { row: 0, col: 0 }, focus: { row: 0, c
 /** The window of rows moves by this many rows: a small scroll draws nothing new. */
 const ROW_STEP = 4;
 const COLUMN_STEP = 3;
+/** Rows an embedded grid shows before it scrolls, and the room its horizontal scroll bar may take. */
+const EMBEDDED_ROWS = 10;
+const SCROLLBAR_ROOM = 16;
 
 type Panel =
   | { type: 'filter'; columnId: string; anchor: Element | null }
@@ -47,9 +51,25 @@ type Panel =
   | { type: 'menu'; at: { x: number; y: number }; target: MenuTarget }
   | { type: 'header'; at: { x: number; y: number }; columnId: string };
 
-export function DataGrid<R>(props: GridProps<R>): JSX.Element {
+export function DataGrid<R>(given: GridProps<R>): JSX.Element {
   const kit = useContext(KitContext);
   const t = kit.t;
+  const runtime = useRef<GridRuntime<R> | null>(null);
+  const latest = (): GridRuntime<R> => runtime.current!;
+  // The commands of the application act on the grid that has the focus.
+  const api = useMemo(() => createGridApi(latest), []);
+  // What every grid has even when its screen brings none: the export of what is displayed, and a context menu of its own gestures.
+  const props: GridProps<R> = {
+    ...given,
+    onExport: given.onExport ?? kit.exportTable,
+    menuItems: given.menuItems ?? (() => defaultMenuItems(api, t, {
+      writable: given.onEdit !== undefined,
+      offered: (action) => (action === 'find' ? given.features?.find !== false : action === 'columns' ? given.features?.columns !== false
+        : action === 'fillDown' || action === 'fillRight' ? given.features?.fill !== false : (given.onExport ?? kit.exportTable) !== undefined),
+    })),
+    onMenuRun: given.menuItems ? given.onMenuRun : (id) => api.run(id as GridActionId),
+  };
+  const embedded = props.embedded === true ? {} : props.embedded || null;
   const model = useGridModel(props);
   const { columns, display, bounds, metrics } = model;
   const [selection, setSelectionState] = useState<Selection>(NO_SELECTION);
@@ -67,8 +87,6 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
   const pointer = useRef<PointerState>({ dragging: false });
   const commitText = useRef<(() => string) | null>(null);
   const closing = useRef(false);
-  const runtime = useRef<GridRuntime<R> | null>(null);
-  const latest = (): GridRuntime<R> => runtime.current!;
   const idPrefix = props.testId ?? 'grid';
   const hasSelection = selection.ranges.length > 0;
   const writable = props.onEdit !== undefined;
@@ -186,8 +204,6 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
     props.onDisplay?.({ rowIds: display.map((item) => (item.kind === 'data' ? props.rowId(item.row) : null)), rowHeight: metrics.rowHeight, headerHeight: metrics.headerHeight });
   }, [display, metrics.rowHeight, metrics.headerHeight]);
 
-  // The commands of the application act on the grid that has the focus.
-  const api = useMemo(() => createGridApi(latest), []);
   useEffect(() => () => {
     kit.grids?.release(api);
     props.onApi?.(null);
@@ -224,12 +240,13 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
   };
 
   return (
-    <div ref={root} class={`grid grid--${model.view.density}`} data-testid={props.testId}>
+    <div ref={root} class={`grid grid--${model.view.density}${embedded ? ' grid--embedded' : ''}${props.wrap ? ' grid--wrap' : ''}`} data-testid={props.testId}>
       {finding ? <GridFind rt={rt} latest={latest} onClose={() => { setFinding(false); focusGrid(); }} /> : null}
       <div
         ref={container} class="grid__scroll" tabIndex={0} role="grid" aria-label={props.label} aria-multiselectable="true"
         aria-rowcount={bounds.rows + 1} aria-colcount={bounds.cols} aria-readonly={writable ? undefined : 'true'}
         aria-activedescendant={active ? `${idPrefix}-c-${active.row}-${active.col}` : undefined}
+        style={embedded ? { maxHeight: `${metrics.headerHeight + (embedded.maxRows ?? EMBEDDED_ROWS) * metrics.rowHeight + (props.addRow ? metrics.rowHeight : 0) + SCROLLBAR_ROOM}px` } : undefined}
         onScroll={onScroll} onKeyDown={(event) => { dismiss(event); handleGridKey(rt, event); }}
         onCopy={(event) => onCopy(event, false)} onCut={(event) => onCopy(event, true)} onPaste={onPaste}
         onFocus={() => {
@@ -311,12 +328,15 @@ export function DataGrid<R>(props: GridProps<R>): JSX.Element {
           <button type="button" class="btn btn--ghost btn--sm" onClick={() => setNotice(null)}>{t('kit.close')}</button>
         </div>
       ) : null}
-      <GridStatus
-        rt={rt} total={props.rows.length} shown={model.view.groupBy.length > 0 ? model.sortedRows.length : shownRows} totals={totals.totals} pending={totals.pending}
-        onClearFilters={() => model.setView((view) => ({ ...view, filters: {} }))}
-        onColumns={(anchor) => setPanel(panel?.type === 'columns' ? null : { type: 'columns', anchor })}
-        onExport={props.onExport ? (format) => exportDisplayed(rt, format) : undefined}
-      />
+      {/* An embedded grid keeps its status bar for when it has something to say: a filter is on (how many rows, clear it), several cells are selected (what they add up to). */}
+      {!embedded || embedded.status || model.filtered || (totals.totals?.cells ?? 0) > 1 ? (
+        <GridStatus
+          rt={rt} total={props.rows.length} shown={model.view.groupBy.length > 0 ? model.sortedRows.length : shownRows} totals={totals.totals} pending={totals.pending}
+          onClearFilters={() => { model.setView((view) => ({ ...view, filters: {} })); focusGrid(); }}
+          onColumns={(anchor) => setPanel(panel?.type === 'columns' ? null : { type: 'columns', anchor })}
+          onExport={props.onExport ? (format) => exportDisplayed(rt, format) : undefined}
+        />
+      ) : null}
       <div class="grid__live" aria-live="polite" role="status" data-testid="grid-live">{live}</div>
       {dropMark ? <div class="grid__drop-mark" style={{ left: `${dropMark.x - 1}px`, top: `${dropMark.top}px`, height: `${dropMark.height}px` }} /> : null}
       {panel?.type === 'filter' ? <GridFilterPopover rt={rt} columnId={panel.columnId} anchor={panel.anchor} onClose={() => { setPanel(null); focusGrid(); }} /> : null}

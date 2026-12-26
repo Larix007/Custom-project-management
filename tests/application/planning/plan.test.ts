@@ -207,3 +207,37 @@ describe('float, critical path and what the Gantt reads (F-PLN-08)', () => {
     expect(data.criticalShown).toBe(true);
   });
 });
+
+describe('Update All > From Last Date... (F-PLN-06)', () => {
+  it('F-PLN-06 (Dom_Cpm, Dom_CpmLevels) every project is calculated as from its first date, then moved to end on its last open dated activity, else on its Project End Date; one gesture', async () => {
+    const f = await trackerFixture();
+    // P-100: the last open dated activity is the Export Review Form, on 2027-06-30.
+    const ssrb = f.activity({ type: 'INIT_SSRB' });
+    const list = f.activity({ type: 'INIT_PN_LIST' });
+    const erf = f.activity({ type: 'INIT_ERF', forecastedCompletionDate: '2027-06-30' });
+    // P-200 holds no dated activity: its chain ends on its Project End Date.
+    const other = f.ws.store.tx({ label: 'fixture' }, (w) => {
+      const project = w.insert('project', { number: 'P-200', name: 'Beta', endDate: '2027-09-30' });
+      const first = w.insert('activity', { project: project.id, type: 'INIT_SSRB' });
+      const second = w.insert('activity', { project: project.id, type: 'INIT_PN_LIST' });
+      const third = w.insert('activity', { project: project.id, type: 'INIT_ERF' });
+      return { project: project.id, ids: [first.id, second.id, third.id] };
+    });
+    // P-300 has neither: it is listed, and nothing of it is written.
+    f.ws.store.tx({ label: 'fixture' }, (w) => { const project = w.insert('project', { number: 'P-300', name: 'Gamma' }); w.insert('activity', { project: project.id, type: 'INIT_SSRB' }); });
+
+    const preview = previewPlan(f.ws, { scope: 'all', mode: 'last' });
+    if (!preview.ok) throw new Error(preview.refusal.message);
+    expect(preview.value.counts.projects).toBe(2);
+    expect(preview.value.skips.map((skip) => skip.label)).toEqual(['P-300']);
+    const before = f.ws.store.undoStack().length;
+    expect(applyPlan(f.ws, preview.value).ok).toBe(true);
+    expect(f.ws.store.undoStack().length).toBe(before + 1);
+    // 30 d, 15 d, 15 d: the chain is laid out forward, then moved so that its end lands on the date to reach.
+    expect([end(f, ssrb.id), end(f, list.id), end(f, erf.id)]).toEqual(['2027-05-31', '2027-06-15', '2027-06-30']);
+    expect(other.ids.map((id) => end(f, id))).toEqual(['2027-08-31', '2027-09-15', '2027-09-30']);
+    f.ws.store.undo();
+    expect([ssrb.id, list.id, ...other.ids].map((id) => end(f, id) ?? null)).toEqual([null, null, null, null, null]);
+    expect(end(f, erf.id)).toBe('2027-06-30');
+  });
+});

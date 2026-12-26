@@ -40,7 +40,7 @@ export const workFeature: Partial<WorkOptions> = {
   maxComments: 30000,
   // R-SCH-87: a new activity takes the Default Lead Time of its type, copied (Sch_Activities.AddRowWith).
   newItemCopiesLead: true,
-  levelChange: { noteHead: 'Change of level (V-298)', amounts: ['forecastedTotalCost'], sameFields: ['currency', 'expenseCategory', 'budgetType'] },
+  levelChange: { noteHead: 'Change of level (V-298)', noteOverflow: '(more comments: on the deleted activities)', amounts: ['forecastedTotalCost'], sameFields: ['currency', 'expenseCategory', 'budgetType'] },
   soonDays: 7,
   lineLabels: { PROJECT: 'number', TRANSITION: 'partNumber' },
   // R-SCH-11: roles held on a project or on a PN Level; one primary holder per role and line.

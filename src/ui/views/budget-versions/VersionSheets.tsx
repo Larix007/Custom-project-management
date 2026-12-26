@@ -67,7 +67,9 @@ export function ViewDialog({ projectId, versionId, onClose }: { projectId: strin
         {view.rows.length === 0 ? <p class="muted">{t('versions.view.empty')}</p> : (
           <div class="versions-grid">
             <DataGrid<Line>
-              columns={columns} rows={rows} rowId={(row) => row.key} label={view.title} frozenCount={1} selectable={false} sortable={false} filterable={false} features={{ group: false, find: false, columns: false }}
+              columns={columns} rows={rows} rowId={(row) => row.key} label={view.title} frozenCount={1} selectable={false} stateKey="budget.versions.sheet" features={{ group: false }}
+              // The total stays under the lines whatever the sort and the filters.
+              outline={{ depth: () => 0, pinned: (row) => (row.key === TOTAL ? 'bottom' : undefined) }}
               onEdit={view.editable ? edit : undefined} onProblem={(message) => void app.notifier.inform(message, { level: 'warning', title: view.title })}
               rowClass={(row) => (row.key === TOTAL ? 'versions-total' : row.typed ? 'versions-typed' : '')}
             />
@@ -119,7 +121,7 @@ export function CompareDialog({ projectId, onClose }: { projectId: string; onClo
           <>
             <p class="versions-text" data-testid="versions-compare-head">{compared.value.summary.split('\n\n')[0]}</p>
             <div class="versions-grid">
-              <DataGrid<CompareRow> columns={columns} rows={rows} rowId={(row) => row.key} label={t('versions.compare.title')} frozenCount={2} selectable={false} features={{ group: false, columns: false }} />
+              <DataGrid<CompareRow> columns={columns} rows={rows} rowId={(row) => row.key} label={t('versions.compare.title')} frozenCount={2} selectable={false} stateKey="budget.versions.compare" />
             </div>
           </>
         )}

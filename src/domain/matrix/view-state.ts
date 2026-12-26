@@ -151,6 +151,6 @@ export function appliedNote(texts: AppliedTexts, name: string, droppedColumns: r
 }
 
 /** R-SMX-81: what hiding or showing a stage says. */
-export function stageNote(template: string, name: string): string {
-  return fillTemplate(template, { stage: name });
+export function stageNote(template: string, name: string, sheet = ''): string {
+  return fillTemplate(template, { stage: name, sheet });
 }

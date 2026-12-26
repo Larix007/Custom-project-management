@@ -5,20 +5,43 @@
 import { SETTING_ENTITY } from '../../domain/model/kernel';
 import { fitsChoices } from '../../domain/model/preferences';
 import { ok, refused, type GestureInfo, type Result } from '../../domain/model/records';
+import type { ListLookup } from '../../domain/model/reading';
 import type { FieldDef, SettingDef } from '../../domain/model/schema';
 import { plainGestureNames, type GestureNamer, type SettingsService } from '../ports/services';
 import type { Store } from '../ports/store';
 import type { UserProvider } from '../ports/system';
 import { isEmptyValue, kindProblem, kindProblemParams, sameValue } from '../../domain/data/values';
 import { parseNumber } from '../../domain/util/numbers';
-import { parseBool, textOf } from '../../domain/util/text';
+import { normalizeCode, parseBool, textOf } from '../../domain/util/text';
 
 function rowId(def: SettingDef | undefined, key: string, user: string): string {
   return def?.scope === 'user' ? `u:${user}:${key}` : `w:${key}`;
 }
 
+/**
+ * C-DAT-settings (R-DAT-32): an enumerated setting takes one of its values only, whoever writes it (the settings page, a
+ * configuration file, a command). A setting of a value list (`list`, kind list or multilist) names values of the list; a setting
+ * that names records (`options.entity`, several joined by `options.separator`) names records the workspace holds, by their id.
+ * The value comes back in the spelling of what it names; `null` when a part names nothing.
+ */
+export function namedSettingValue(store: Store, lists: ListLookup | undefined, def: SettingDef, value: unknown): { value: unknown } | null {
+  if ((def.kind === 'list' || def.kind === 'multilist') && def.list && lists?.def(def.list)) {
+    const resolved = (Array.isArray(value) ? value : [value]).map((part) => lists.resolve(def.list!, part));
+    if (resolved.some((part) => part === undefined)) return null;
+    return { value: Array.isArray(value) ? resolved : resolved[0] };
+  }
+  const entity = def.options?.entity;
+  if (typeof entity !== 'string' || !store.entityDef(entity) || (typeof value !== 'string' && !Array.isArray(value))) return { value };
+  const separator = typeof def.options?.separator === 'string' && def.options.separator !== '' ? def.options.separator : undefined;
+  const parts = (Array.isArray(value) ? value.map(String) : separator ? value.split(separator) : [value]).map((part) => part.trim()).filter((part) => part !== '');
+  const ids = new Map(store.table(entity).all({ includeDeleted: true }).map((rec) => [normalizeCode(rec.id), rec.id]));
+  const named = parts.map((part) => ids.get(normalizeCode(part)));
+  if (named.some((id) => id === undefined)) return null;
+  return { value: Array.isArray(value) ? named : named.join(separator ?? '') };
+}
+
 export function createSettingsService(
-  store: Store, settingDefs: () => readonly SettingDef[], user: UserProvider, name: GestureNamer = plainGestureNames,
+  store: Store, settingDefs: () => readonly SettingDef[], user: UserProvider, name: GestureNamer = plainGestureNames, lists?: ListLookup,
 ): SettingsService {
   const def = (key: string): SettingDef | undefined => settingDefs().find((setting) => setting.key === key);
   const gesture = (key: string): GestureInfo => {
@@ -80,13 +103,15 @@ export function createSettingsService(
             params: { label: declared.label, ...kindProblemParams(asField, value) },
           });
         }
-        // A setting picked among a few values takes one of them only.
-        if (!fitsChoices(declared, value)) {
+        // A setting picked among a few values takes one of them only: its own choices, the values of its list, the records it names.
+        const named = fitsChoices(declared, value) ? namedSettingValue(store, lists, declared, value) : null;
+        if (!named) {
           const problem = 'this value is not one of the choices';
           return refused({
             code: 'INVALID_VALUE', field: key, message: `${declared.label}: ${problem}.`, params: { label: declared.label, problem, problemKey: 'problem.notAChoice' },
           });
         }
+        value = named.value;
       }
       // Equal to the default, or empty: nothing is stored, the setting follows its default.
       if (isEmptyValue(value) || (declared && sameValue(value, declared.default))) return erase(key);

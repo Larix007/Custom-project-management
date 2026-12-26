@@ -35,13 +35,12 @@ export function ItemBudgetPanel({ entity, id }: RecordPanelProps): JSX.Element |
   ];
   return (
     <div class="stack" data-testid="item-budget-panel">
-      <table class="table">
-        <tbody>
-          {lines.map(([key, name, value]) => (
-            <tr key={key}><th scope="row">{name}</th><td class="numeric" data-testid={`item-budget-${key}`}>{value}</td></tr>
-          ))}
-        </tbody>
-      </table>
+      {/* A few named figures of ONE record, not rows of a table: a description list (the grid is for tables, principle B). */}
+      <dl class="figures">
+        {lines.map(([key, name, value]) => (
+          <div key={key} class="figures__line"><dt>{name}</dt><dd class="numeric" data-testid={`item-budget-${key}`}>{value}</dd></div>
+        ))}
+      </dl>
       {summary.review ? <p class="field__error" role="alert">{t('budget.item.review')}</p> : null}
       <div class="cluster">
         {/* R-SCH-100: Spread... is offered in the manual mode only; the window opens locked on a read-only workspace. */}

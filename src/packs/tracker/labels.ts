@@ -107,6 +107,14 @@ export const labels: Record<string, string> = {
   'refusal.WORK_PREDECESSOR_UNKNOWN': 'Predecessor {code} is not an activity type of the catalogue: nothing was saved.',
   'refusal.WORK_SUPPLIER_INACTIVE': 'the {role} supplier {supplier} is inactive: activate it first (Home > Data > Suppliers), or choose another one.',
   'refusal.WORK_EMPLOYEE_NAME': 'A first name or a last name is required.',
+  // R-SCH-12 (Dom_Rules.EmployeeProblem).
+  'refusal.WORK_EMAIL': "Email '{email}' is not an address.",
+  // R-SCH-19 (Dom_Rules.GateProblem, ClosingProblem; Tst_Rules: "The Milestone has no name.").
+  'refusal.WORK_MILESTONE_NAME': 'The Milestone has no name.',
+  'refusal.WORK_MILESTONE_LEVEL': "{name}: the level must be Project or PN Level, got '{level}'.",
+  'refusal.WORK_MILESTONE_CLOSING_LEVEL': "{name}: the Closing Activity must be an active type of level {level}, got '{code}'.",
+  // The level of a Milestone is a list: a value outside it is refused in the words of Dom_Rules.ClosingProblem.
+  'refusal.LIST_VALUE_UNKNOWN.milestone.level': "the level must be Project or PN Level, got '{value}'.",
   'refusal.WORK_MASS_NO_TYPE': 'No activity type was chosen.',
   'refusal.WORK_MASS_NO_OPEN_ITEM': "{project} has no open '{type}' activity.",
   'refusal.WORK_MASS_LINE_GONE': 'A PN Level of the list no longer exists.',

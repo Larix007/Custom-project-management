@@ -42,6 +42,8 @@ type Open = { kind: 'filters' } | { kind: 'reason'; prompt: string; answer(reaso
 const KNOWN_IDS = [LABEL_ID, TOTAL_ID, ...Array.from({ length: 720 }, (_value, index) => `c${index}`)];
 const SUMMARY_MAX = 240;
 
+const PIVOT_OUTLINE = { depth: (row: PivotRow): number => row.indent };
+
 export function PivotView({ view, projectId }: ViewProps): JSX.Element {
   const app = useApp();
   const version = useDataVersion();
@@ -79,12 +81,12 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
   const askReason = (prompt: string): Promise<string | null> => new Promise((resolve) => setOpen({ kind: 'reason', prompt, answer: (reason) => { setOpen(null); resolve(reason); } }));
   const showList = (row: PivotRow, index: number | null): void => setOpen({ kind: 'list', list: cellList(services, model, row, index) });
   const openRecord = (target: { entity: string; id: string } | null): void => { if (target) app.openRecord(target.entity, target.id); };
-  const openEntry = async (row: PivotRow | undefined, index: number): Promise<void> => {
+  const openEntry = async (row: PivotRow | undefined, index: number, create = false): Promise<void> => {
     // R-BUD-24: the closing of the previous month is offered before an amount is entered.
     await offerClosing(app);
     const month = model.columns[index]?.kind === 'month' ? model.columns[index]!.start ?? '' : '';
     const typed = row?.role === 'direct' && row.dims && row.scenario && (row.nature === 'actual' || row.nature === 'plain');
-    budgetDialogs.set({ entry: { projectId, ...(typed ? { preset: { scenario: row.scenario!, dims: row.dims!, month } } : {}) } });
+    budgetDialogs.set({ entry: { projectId, ...(typed ? { preset: { scenario: row.scenario!, dims: row.dims!, month } } : {}), ...(create ? { create: true } : {}) } });
   };
 
   /** What a gesture did: a note with the way back, or the report of the cells left out, grouped by reason (R-BUD-77). */
@@ -157,7 +159,7 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
         const reason = await askReason(reasonPrompt(services, outcome.months, outcome.changes));
         if (reason === null) return;
         answers.reason = reason;
-      } else if (await notifier.confirm(t('budget.order.under', { count: outcome.coverage.count, amounts: outcome.coverage.amounts, line: outcome.line }), { title: t('budget.order.under.title') })) answers.underOrder = true;
+      } else if (await notifier.confirm(t('budget.order.under', { count: outcome.coverage.count, amounts: outcome.coverage.amounts, line: outcome.coverage.label }), { title: t('budget.order.under.title') })) answers.underOrder = true;
       else return;
     }
   };
@@ -191,14 +193,16 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
     const month = index >= 0 ? model.columns[index]?.start : undefined;
     switch (action) {
       case 'editEntry': return void openEntry(row, index);
-      case 'addEntry': return void openEntry(row, index);
+      // F-BUD-13 (Bud_EntryForm.AddEntry): always a NEW entry; the month that already holds one asks at Save (R-BUD-16).
+      case 'addEntry': return void openEntry(row, index, true);
       case 'deleteLine': return row ? void removeLine(row) : undefined;
       case 'openItem': return row ? (row.items.length === 1 ? openRecord(rowRecord(model, row, 'item')) : showList(row, index >= 0 ? index : null)) : undefined;
       case 'listCell': return row ? showList(row, index >= 0 ? index : null) : undefined;
       case 'corrections': {
         if (!row?.dims || !row.scenario || !month) return;
         const lines = corrections(ctx, projectId, { entry: { scenario: row.scenario, dims: row.dims }, month }).map(correctionText);
-        return void notifier.report(t('budget.corrections.cell'), lines.length > 0 ? lines.join('\n') : t('budget.corrections.none'));
+        // C-BUD-58 (Bud_Corrections.ShowList): the note, then the list under its caption.
+        return void notifier.report(t('budget.corrections.cell'), lines.length > 0 ? `${t('budget.corrections.cellNote')}\n\n${t('budget.corrections.list')}\n${lines.join('\n')}` : t('budget.corrections.none'));
       }
       case 'openLine': return row ? openRecord(rowRecord(model, row, 'line')) : undefined;
       case 'openProject': return ctx.work?.levels[0] ? app.openRecord(ctx.work.levels[0].entity, projectId) : undefined;
@@ -251,7 +255,8 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
       <div class="pivot__grid" onDblClickCapture={ownedDoubleClick}>
         <DataGrid<PivotRow>
           columns={built.columns} rows={model.rows} rowId={(row) => row.id} label={label} frozenCount={1} testId="grid-pivot"
-          rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]} sortable={false} filterable={false} features={{ group: false }}
+          // The tree keeps its shape under a sort or a filter of a column: siblings are ordered under their row, a match is shown with the rows it sits under.
+          rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]} outline={PIVOT_OUTLINE} features={{ group: false }}
           viewState={gridViews.state} onViewStateChange={gridViews.onChange}
           onEdit={model.readOnly ? undefined : edit}
           cellClass={(row, column) => cellClassOf(services, model, built, row, column.id)} rowClass={rowClassOf}
@@ -283,7 +288,7 @@ function Pivot({ model, label, setState, gridViews }: { model: PivotModel; label
       {open?.kind === 'reason' ? <ReasonDialog prompt={open.prompt} onAnswer={open.answer} /> : null}
       {open?.kind === 'list' ? (
         <CellListDialog
-          list={open.list} title={t(open.entries ? 'budget.pivot.entries.title' : 'budget.pivot.list.title')} onClose={() => setOpen(null)} onOpen={(target) => { setOpen(null); openRecord(target); }}
+          list={open.list} title={t(open.entries ? 'budget.pivot.entries.title' : open.list.computed ? 'budget.pivot.list.title' : 'budget.pivot.list.title.entered')} onClose={() => setOpen(null)} onOpen={(target) => { setOpen(null); openRecord(target); }}
           onOwned={(line) => { const opened = !!line.owned && entryOpenedInExtension(services, model, line.owned); if (opened) setOpen(null); return opened; }}
           onDetails={open.entries ? (entry) => void notifier.report(t('budget.pivot.entries.detailsTitle'), entryDetails(services, model, entry)) : undefined}
         />

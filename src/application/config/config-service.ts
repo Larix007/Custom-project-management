@@ -12,6 +12,7 @@ import { SchemaIndex } from '../../domain/data/schema-index';
 import { isEmptyValue } from '../../domain/data/values';
 import { makeUniqueCode, normalizeCode, stripAccents } from '../../domain/util/text';
 import { applyOverrides, storeEntities } from '../../domain/config/effective-pack';
+import { localizePack } from '../../domain/config/pack-labels';
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -48,8 +49,10 @@ function fieldProblem(pack: ConfigPack, entity: EntityDef, field: FieldDef): Ref
   return null;
 }
 
-export function createConfigService(store: Store, delivered: ConfigPack, name: GestureNamer = plainGestureNames): ConfigService {
+export function createConfigService(store: Store, reference: ConfigPack, name: GestureNamer = plainGestureNames): ConfigService {
   const listeners = new Set<() => void>();
+  // The pack as its user reads it: its reference wording, or its labels in the other language (§ 8 bis D).
+  let delivered = reference;
   let overrides: WorkspaceOverrides = clone(store.getMeta<WorkspaceOverrides>(META.overrides) ?? {});
   let effective = applyOverrides(delivered, overrides);
 
@@ -94,6 +97,15 @@ export function createConfigService(store: Store, delivered: ConfigPack, name: G
   const service: ConfigService = {
     pack: () => effective,
     delivered: () => delivered,
+    reference: () => reference,
+    setLanguage(locale, engineHas) {
+      const next = localizePack(reference, locale, engineHas);
+      if (next === delivered) return;
+      delivered = next;
+      effective = applyOverrides(delivered, overrides);
+      store.setSchema(storeEntities(effective));
+      for (const listener of Array.from(listeners)) listener();
+    },
     overrides: () => clone(overrides),
     entity,
     field: (entityKey, key) => entity(entityKey)?.fields.find((field) => field.key === key),

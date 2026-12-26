@@ -4,6 +4,7 @@
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import { createI18n } from '../../application/i18n/i18n';
+import type { SheetTable } from '../../application/ports/tables';
 import type { GridHub } from './grid/hub';
 import { KIT_TEXTS } from './texts';
 
@@ -15,6 +16,19 @@ export interface KitEnv {
   grids?: GridHub;
   /** How this user reads dates and numbers (a preference); the stored writing when absent. */
   formats?: DisplayFormats;
+  /** Saves a displayed table as a file: what a grid does when its screen brings no export of its own. */
+  exportTable?(table: SheetTable, format: 'csv' | 'xlsx'): void;
+  /** Where a grid that keeps its own arrangement remembers it, for the user in use. */
+  gridStates?: GridStateMemory;
+}
+
+/** The arrangements the grids keep by themselves (`stateKey`), per user; the values are opaque to whoever stores them. */
+export interface GridStateMemory {
+  read(key: string): unknown;
+  /** `previous` is what the arrangement replaced: an arrangement is a gesture that can be undone. */
+  write(key: string, next: unknown, previous: unknown): void;
+  /** A grid on screen says how to put an arrangement back (undo, redo); the function returned is called when it leaves. */
+  attach?(key: string, show: (state: unknown) => void): () => void;
 }
 
 export interface DisplayFormats {

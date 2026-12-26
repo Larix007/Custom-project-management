@@ -47,7 +47,8 @@ describe('the windows of the Schedule in the Tracker pack', () => {
   it('F-SCH-12 F-SCH-17 F-SCH-24 F-SCH-31 every name a window gives exists: fields, groups, parts of the features, list windows, commands', () => {
     // `project`: R-DAT-56, the form of a new project opens on the default currency (part `budget.currency`).
     // `purchaseOrder`: R-BUD-87, reopening a closed order is asked by the form (part `budget.order`).
-    expect(Object.keys(forms).sort()).toEqual(['activity', 'project', 'projectEvent', 'purchaseOrder', 'sourcing', 'task', 'transition']);
+    // Adapted with C-BUD-58: the line of a purchase order has its own window title (Bud_Orders.TITLE_LINE).
+    expect(Object.keys(forms).sort()).toEqual(['activity', 'poLine', 'project', 'projectEvent', 'purchaseOrder', 'sourcing', 'task', 'transition']);
     for (const [key, spec] of Object.entries(forms)) {
       const fields = fieldKeys(key);
       const named = [

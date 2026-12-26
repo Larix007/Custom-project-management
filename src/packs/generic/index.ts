@@ -12,6 +12,7 @@ import { OUTLINE_FEATURE, OUTLINE_VIEWS, OVERVIEW_FEATURE, PORTFOLIO_FEATURE, PR
 import { PLANNING_FEATURE } from './planning';
 import { SHELL_FEATURE, SHELL_SETTING_DEFS } from './shell';
 import { HELP_FEATURE } from './help';
+import { GENERIC_ENGLISH } from './english';
 import { GUIDE_FEATURE, REFERENTIALS_FEATURE } from './setup';
 import { VARIANCE_FEATURE, VARIANCE_SETTINGS, VARIANCE_VIEWS } from './variance';
 import { AGENDA_FEATURE, CHECKPOINTS_FEATURE, PROJECT_TEMPLATES_FEATURE, WORKFLOW_VIEWS } from './workflow';
@@ -25,6 +26,8 @@ export const GENERIC_PACK: ConfigPack = {
   id: 'generic',
   version: 1,
   locale: 'fr',
+  // § 8 bis D: the pack is written in French; a user who reads English gets these words.
+  translations: { en: { texts: GENERIC_ENGLISH } },
   labels: {
     'app.name': 'Jalons',
     // French agrees the adjective with the noun: each entity says how its creation is named.

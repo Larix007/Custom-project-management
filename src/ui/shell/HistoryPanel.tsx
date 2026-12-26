@@ -11,6 +11,7 @@ import { recordTitle } from '../../domain/records';
 import { Button } from '../kit/Button';
 import { Drawer } from '../kit/Drawer';
 import { EmptyState } from '../kit/EmptyState';
+import { DataGrid, type GridColumn } from '../kit/grid';
 import { Icon } from '../kit/icons';
 import { SearchInput } from '../kit/inputs';
 import { Select } from '../kit/Select';
@@ -21,9 +22,16 @@ import { redoEntry, undoEntry, undoUpTo } from './history-actions';
 import { countsText, exactTime, HISTORY_PAGE, namedDef, shownValue, whenText, type ValueContext } from './history-model';
 import { RestorePoints } from './RestorePoints';
 
+type FieldChange = ChangeDetail['fields'][number];
+
 function Detail({ detail, values }: { detail: ChangeDetail; values: ValueContext }): JSX.Element {
   const app = useApp();
   const { t } = app;
+  const columns: GridColumn<FieldChange>[] = [
+    { id: 'field', title: t('history.field'), kind: 'text', width: 130, value: (change) => change.label },
+    { id: 'before', title: t('history.before'), kind: 'text', width: 140, value: (change) => (detail.op === 'insert' ? '' : shownValue(change.field, change.before, values)) },
+    { id: 'after', title: t('history.after'), kind: 'text', width: 140, value: (change) => (detail.op === 'remove' ? '' : shownValue(change.field, change.after, values)) },
+  ];
   return (
     <div class="history__record" data-testid="history-record">
       <div class="history__record-head">
@@ -32,20 +40,12 @@ function Detail({ detail, values }: { detail: ChangeDetail; values: ValueContext
         <strong>{detail.title}</strong>
       </div>
       {detail.fields.length > 0 ? (
-        <table class="history__fields">
-          <thead>
-            <tr><th scope="col">{t('history.field')}</th><th scope="col">{t('history.before')}</th><th scope="col">{t('history.after')}</th></tr>
-          </thead>
-          <tbody>
-            {detail.fields.map((change) => (
-              <tr key={change.key} data-testid="history-field" data-field={change.key}>
-                <th scope="row">{change.label}</th>
-                <td class="history__before">{detail.op === 'insert' ? '' : shownValue(change.field, change.before, values)}</td>
-                <td class="history__after">{detail.op === 'remove' ? '' : shownValue(change.field, change.after, values)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        // What a gesture changed in a record is a table like another (principle B): sorted, filtered, copied, exported.
+        <DataGrid<FieldChange>
+          label={`${detail.entityLabel} ${detail.title}`} columns={columns} rows={detail.fields} rowId={(change) => change.key} selectable={false}
+          embedded={{ maxRows: 12 }} stateKey="history.fields" features={{ fill: false, group: false }}
+          rowAttributes={(change) => ({ 'data-testid': 'history-field', 'data-field': change.key })}
+        />
       ) : null}
     </div>
   );

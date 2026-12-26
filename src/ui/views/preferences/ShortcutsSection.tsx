@@ -6,9 +6,12 @@ import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { filterByText } from '../../../domain/records';
 import { Button, IconButton } from '../../kit/Button';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { SearchInput } from '../../kit/inputs';
 import { ShortcutInput } from '../../kit/ShortcutInput';
 import { useApp, useDataVersion } from '../../shell/app-context';
+
+type ShortcutRow = ReturnType<ReturnType<typeof useApp>['personal']['shortcuts']['rows']>[number];
 
 interface Clash {
   id: string;
@@ -46,6 +49,22 @@ export function ShortcutsSection(): JSX.Element {
     setClash(null);
     said(editor.set(id, shortcut));
   };
+  const columns: GridColumn<ShortcutRow>[] = [
+    { id: 'command', title: t('shortcuts.command'), kind: 'text', width: 320, value: (row) => row.label },
+    {
+      id: 'shortcut', title: t('shortcuts.shortcut'), kind: 'text', width: 330, value: (row) => row.current,
+      render: (row) => (
+        <span class="grid__control" data-grid-ignore="">
+          <ShortcutInput
+            value={clash?.id === row.id ? clash.shortcut : row.current} label={t('shortcuts.of', { command: row.label })} disabled={locked}
+            invalid={clash?.id === row.id || row.conflicts.length > 0} onChange={(shortcut) => change(row.id, shortcut)} testId="shortcut-input"
+          />
+          {row.conflicts.length > 0 ? <span class="field__error">{t('shortcuts.sharedWith', { command: row.conflicts.map(labelOf).join(', ') })}</span> : null}
+        </span>
+      ),
+    },
+    { id: 'delivered', title: t('shortcuts.delivered'), kind: 'text', width: 160, value: (row) => row.delivered, text: (row) => row.delivered || t('shortcuts.none') },
+  ];
   return (
     <div class="prefs__section" data-testid="prefs-shortcuts">
       <div class="prefs__bar">
@@ -68,38 +87,19 @@ export function ShortcutsSection(): JSX.Element {
           <Button size="sm" onClick={() => setClash(null)}>{t('kit.cancel')}</Button>
         </div>
       ) : null}
-      <table class="table" data-testid="shortcuts">
-        <thead>
-          <tr>
-            <th scope="col">{t('shortcuts.command')}</th>
-            <th scope="col">{t('shortcuts.shortcut')}</th>
-            <th scope="col">{t('shortcuts.delivered')}</th>
-            <th scope="col"><span class="sr-only">{t('records.actions')}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.length === 0 ? <tr><td colSpan={4} class="muted">{t('kit.noMatch')}</td></tr> : null}
-          {shown.map((row) => (
-            <tr key={row.id} data-testid="shortcut-row" data-command={row.id} data-changed={row.changed ? 'true' : 'false'}>
-              <th scope="row">{row.label}</th>
-              <td>
-                <ShortcutInput
-                  value={clash?.id === row.id ? clash.shortcut : row.current} label={t('shortcuts.of', { command: row.label })} disabled={locked}
-                  invalid={clash?.id === row.id || row.conflicts.length > 0} onChange={(shortcut) => change(row.id, shortcut)} testId="shortcut-input"
-                />
-                {row.conflicts.length > 0 ? <span class="field__error">{t('shortcuts.sharedWith', { command: row.conflicts.map(labelOf).join(', ') })}</span> : null}
-              </td>
-              <td class="muted">{row.delivered || t('shortcuts.none')}</td>
-              <td class="layout-editor__moves">
-                <IconButton
-                  size="sm" icon="restore" label={t('shortcuts.restore', { command: row.label })} disabled={locked || !row.changed}
-                  onClick={() => said(editor.reset(row.id))} data-testid="shortcut-reset"
-                />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* The commands and their shortcuts are a table like another (§ 8 bis B): sorted, filtered, searched, copied, exported; a shortcut is taken by pressing it in its cell. */}
+      <DataGrid<ShortcutRow>
+        testId="shortcuts" label={t('shortcuts.command')} columns={columns} rows={shown} rowId={(row) => row.id} selectable={false}
+        embedded={{ maxRows: 16, status: true }} stateKey="prefs.shortcuts" rowHeight={34} features={{ fill: false }} emptyText={t('kit.noMatch')}
+        rowAttributes={(row) => ({ 'data-testid': 'shortcut-row', 'data-command': row.id, 'data-changed': row.changed ? 'true' : 'false' })}
+        rowActionsShown="always" rowActionsWidth={44}
+        rowActions={(row) => (
+          <IconButton
+            size="sm" icon="restore" label={t('shortcuts.restore', { command: row.label })} disabled={locked || !row.changed}
+            onClick={() => said(editor.reset(row.id))} data-testid="shortcut-reset"
+          />
+        )}
+      />
     </div>
   );
 }

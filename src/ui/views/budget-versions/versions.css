@@ -1,9 +1,6 @@
 /* The windows of the versions of the baseline: texts that keep their line breaks, the list of the versions, a version on the grid. */
 .versions-text { white-space: pre-line; margin: 0; }
 .versions-actions { flex-wrap: wrap; }
-.versions-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm, 0.875rem); }
-.versions-table th, .versions-table td { text-align: left; padding: var(--space-1, 4px) var(--space-2, 8px); border-bottom: 1px solid var(--color-border, #d4d4d8); vertical-align: top; }
-.versions-table .versions-num { text-align: right; font-variant-numeric: tabular-nums; }
 .versions-state { display: inline-block; padding: 0 var(--space-2, 8px); border-radius: 999px; border: 1px solid currentColor; font-size: 0.8em; }
 .versions-state--draft { color: var(--color-warning, #b45309); }
 .versions-state--current { color: var(--color-success, #15803d); }

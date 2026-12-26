@@ -15,11 +15,12 @@ import { writeCells } from '../../../application/records/cell-edits';
 import { csvOptionsFor } from '../../../application/tables/csv';
 import { exportTable } from '../../../application/tables/export';
 import { Button, IconButton } from '../../kit/Button';
-import { DataGrid, ROW_HEIGHTS, type EditAnswer, type EditBatch, type GridColumn } from '../../kit/grid';
+import { DataGrid, ROW_HEIGHTS, groupRefusals, type EditAnswer, type EditBatch, type GridColumn } from '../../kit/grid';
 import type { IconName } from '../../kit/icons';
 import { SearchInput } from '../../kit/inputs';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { GRID_MENU_IDS } from '../../shell/grid-commands';
+import { cellAsks, writeAskedCells } from './asked-writes';
 import { recordColumns, rowTexts, type Row } from './columns';
 import { entityComputedColumns } from './window-columns';
 import { gridTarget, useGridViews } from './GridViews';
@@ -139,6 +140,19 @@ export function RecordList({ entity, scope, viewColumns, onOpen, embedded, testI
   const edit = (batch: EditBatch<Row>): EditAnswer => {
     const gesture = app.gesture(batch.kind === 'toggle' ? 'edit' : batch.kind, def);
     const cells = batch.edits.map((cell) => ({ id: cell.rowId, field: cell.columnId, value: cell.value }));
+    // R-BUD-87: what a feature asks before a record is written is asked here as the form asks it, for a cell typed
+    // as for a block pasted; the cells are written once answered (a No leaves its record as it was).
+    const asks = cellAsks(app, entity, cells);
+    if (asks.length > 0) {
+      void writeAskedCells(app, entity, cells, asks, gesture, gesture.label).then((asked) => {
+        if (!asked.ok) return void app.notifier.inform(app.say(asked.refusal), { title: gesture.label, level: 'warning' });
+        const refused = groupRefusals(asked.value.refusals.map((cell) => ({ reason: app.say(cell.refusal) })))
+          .map((group) => (group.count > 1 ? t('grid.report.cells', { count: group.count, reason: group.reason }) : group.reason));
+        if (refused.length > 0) void app.notifier.inform(refused.join('\n'), { title: gesture.label, level: 'warning' });
+        else if (asked.value.written > 1) app.notifier.note(t('records.cellsWritten', { count: asked.value.written }), { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
+      });
+      return;
+    }
     const result = writeCells(ws.store, entity, cells, gesture);
     if (!result.ok) {
       const reason = app.say(result.refusal);

@@ -15,7 +15,7 @@ export function BudgetDialogs(): JSX.Element | null {
   const { spread, entry, periods, currencies } = budgetDialogs.get();
   const close = (): void => budgetDialogs.set({});
   if (spread) return <SpreadDialog itemId={spread.itemId} total={spread.total} onClose={close} />;
-  if (entry) return <EntryDialog projectId={entry.projectId} preset={entry.preset} onClose={close} />;
+  if (entry) return <EntryDialog projectId={entry.projectId} preset={entry.preset} create={entry.create} onClose={close} />;
   if (periods) return <PeriodDialog onClose={close} />;
   if (currencies) return <CurrenciesDialog onClose={close} />;
   return null;

@@ -67,7 +67,7 @@ export function RestoreDeleted(): JSX.Element {
         <div class="records__grid">
           <DataGrid<RestoreChoice>
             columns={columns} rows={choices} rowId={(choice) => `${choice.candidate.entity}:${choice.candidate.id}`}
-            label={t('restore.title')} selectable={false} testId="grid-restore" frozenCount={1}
+            label={t('restore.title')} selectable={false} testId="grid-restore" frozenCount={1} stateKey="records.restore"
             onOpenRow={(choice) => (readOnly.on ? undefined : restore(choice))}
             rowActions={(choice) => (
               <Button

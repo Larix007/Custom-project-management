@@ -32,7 +32,7 @@ export function pivotColumns(app: App, services: BudgetServices, model: PivotMod
   const ids = model.columns.map((_column, index) => columnId(index));
   const byId = new Map(ids.map((id, index) => [id, index]));
   const label: GridColumn<PivotRow> = {
-    id: LABEL_ID, title: model.rowsTitle, kind: 'text', width: 320, pin: 'left', sortable: false, filterable: false,
+    id: LABEL_ID, title: model.rowsTitle, kind: 'text', width: 320, pin: 'left',
     value: (row) => row.label,
     indent: (row) => row.indent,
     render: (row, text): JSX.Element => (
@@ -48,7 +48,7 @@ export function pivotColumns(app: App, services: BudgetServices, model: PivotMod
     ),
   };
   const amounts = model.columns.map((column, index): GridColumn<PivotRow> => ({
-    id: ids[index]!, title: model.headers[index] ?? '', kind: 'money', width: column.kind === 'month' ? 104 : 116, sortable: false, filterable: false, aggregate: false, series: false,
+    id: ids[index]!, title: model.headers[index] ?? '', kind: 'money', width: column.kind === 'month' ? 104 : 116, aggregate: false, series: false,
     value: (row) => (row.role === 'structure' ? null : cellAmount(model, row, index)),
     text: (row) => (row.role === 'structure' ? '' : show(cellAmount(model, row, index))),
     editText: (row) => formatCents(cellAmount(model, row, index)),
@@ -58,7 +58,7 @@ export function pivotColumns(app: App, services: BudgetServices, model: PivotMod
     parse: (typed) => { const read = parseMoney(typed); return read.ok ? { ok: true, value: read.cents } : { ok: false, problem: app.say(budgetRefusal('BUD_AMOUNT_NOT_NUMERIC')) }; },
   }));
   const total: GridColumn<PivotRow> = {
-    id: TOTAL_ID, title: t('budget.column.rowTotal'), kind: 'money', width: 124, sortable: false, filterable: false, aggregate: false,
+    id: TOTAL_ID, title: t('budget.column.rowTotal'), kind: 'money', width: 124, aggregate: false,
     value: (row) => (row.role === 'structure' ? null : row.amounts.total),
     text: (row) => (row.role === 'structure' ? '' : show(row.amounts.total)),
     editable: () => t('budget.pivot.lock.total'),

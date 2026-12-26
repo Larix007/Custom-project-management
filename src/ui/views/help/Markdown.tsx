@@ -3,7 +3,9 @@
 // link to a command runs it (greyed with its reason when it cannot run here),
 // an outside address opens in another tab.
 import type { JSX } from 'preact';
-import { linkTarget, type Block, type Inline } from '../../../domain/help';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { inlineText, linkTarget, type Block, type Inline } from '../../../domain/help';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 
 export interface MarkdownLinks {
   openTopic(id: string): void;
@@ -58,17 +60,53 @@ function blocks(list: readonly Block[], links: MarkdownLinks): JSX.Element[] {
       }
       case 'quote': return <aside key={index} class={`help-md__note help-md__note--${block.tone}`} role="note">{blocks(block.blocks, links)}</aside>;
       case 'code': return <pre key={index} class="help-md__pre">{block.text}</pre>;
-      case 'table': return (
-        <div key={index} class="help-md__table-wrap">
-          <table class="help-md__table">
-            <thead><tr>{block.header.map((cell, at) => <th key={at} scope="col">{inlines(cell, links)}</th>)}</tr></thead>
-            <tbody>{block.rows.map((row, at) => <tr key={at}>{row.map((cell, col) => <td key={col}>{inlines(cell, links)}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
-      );
+      case 'table': return <ReferenceTable key={index} block={block} links={links} />;
       default: return <hr key={index} />;
     }
   });
+}
+
+type TableBlock = Extract<Block, { kind: 'table' }>;
+const CHAR = 6.6;
+const LINE = 17;
+const MAX_ROWS = 14;
+
+/**
+ * A table of a topic is a table like another (architecture § 8 bis B): sorted, filtered, searched,
+ * copied, exported. Its texts are sentences: the columns share the width by what they hold and the
+ * rows take the lines the longest text needs.
+ */
+function ReferenceTable({ block, links }: { block: TableBlock; links: MarkdownLinks }): JSX.Element {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const element = wrap.current;
+    if (!element) return undefined;
+    const read = (): void => setRoom(element.clientWidth);
+    read();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, []);
+  const texts = block.rows.map((row) => row.map(inlineText));
+  const longest = block.header.map((cell, col) => Math.max(inlineText(cell).length, ...texts.map((row) => (row[col] ?? '').length)));
+  const natural = longest.map((length) => Math.min(300, Math.max(90, length * CHAR + 24)));
+  // The columns share the width of the page (the panel of the help is narrow): nothing is cut on the right.
+  const scale = room > 0 ? (room - (block.rows.length > MAX_ROWS ? 18 : 4)) / natural.reduce((sum, width) => sum + width, 0) : 1;
+  const widths = natural.map((width) => Math.max(64, Math.floor(width * scale)));
+  const lines = Math.max(1, ...texts.flatMap((row) => row.map((text, col) => Math.ceil((text.length * CHAR) / Math.max(24, (widths[col] ?? 90) - 20)))));
+  const columns: GridColumn<number>[] = block.header.map((cell, col) => ({
+    id: `c${col}`, title: inlineText(cell), kind: 'text', width: widths[col], value: (row) => texts[row]?.[col] ?? '',
+    render: (row) => inlines(block.rows[row]?.[col] ?? [], links),
+  }));
+  return (
+    <div class="help-md__table-wrap" ref={wrap}>
+      <DataGrid<number>
+        label={block.header.map(inlineText).join(', ')} columns={columns} rows={block.rows.map((_, at) => at)} rowId={(row) => String(row)} selectable={false}
+        embedded={{ maxRows: MAX_ROWS }} wrap rowHeight={Math.max(28, lines * LINE + 12)} features={{ fill: false, group: false }}
+      />
+    </div>
+  );
 }
 
 export function Markdown({ tree, links }: { tree: readonly Block[]; links: MarkdownLinks }): JSX.Element {

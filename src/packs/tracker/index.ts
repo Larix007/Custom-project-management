@@ -32,6 +32,9 @@ import { versionLabels } from './features/budget-versions';
 import { varianceFeature, varianceLabels, varianceViews } from './features/variance';
 import { formsFeature, formsLabels } from './features/forms';
 import { labels } from './labels';
+import { TRACKER_FRENCH_1 } from './french-1';
+import { TRACKER_FRENCH_2 } from './french-2';
+import { TRACKER_FRENCH_3, TRACKER_FRENCH_KEYS } from './french-3';
 import { lists } from './lists';
 import { seeds, typeRenames } from './seeds';
 import { settings } from './settings';
@@ -102,6 +105,8 @@ export const trackerPack: ConfigPack = {
   id: TRACKER_PACK_ID,
   version: 1,
   locale: 'en',
+  // § 8 bis D: the exact words of the Tracker are the reference (English); a user who reads French gets these labels.
+  translations: { fr: { texts: { ...TRACKER_FRENCH_1, ...TRACKER_FRENCH_2, ...TRACKER_FRENCH_3 }, keys: TRACKER_FRENCH_KEYS } },
   labels: { ...labels, ...planningLabels, ...ganttLabels, ...checkpointLabels, ...agendaLabels, ...templateLabels, ...budgetLabels, ...adjustLabels, ...versionLabels, ...budgetViewLabels, ...varianceLabels, ...shellLabels, ...guideLabels, ...referentialLabels, ...documentLabels, ...archiveLabels, ...formsLabels },
   entities,
   levels,

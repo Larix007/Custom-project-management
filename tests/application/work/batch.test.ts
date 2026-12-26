@@ -1,6 +1,6 @@
 // The batch creation of activities: summary, merge and verdict oracles ported from tests/Tst_Batch.bas, and the creation through the store.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { buildDraft, createBatch, reviewDrafts, sortedReview } from '../../../src/application/work/batch';
+import { buildDraft, createBatch, editDraft, editedDates, reviewDrafts, sortedReview } from '../../../src/application/work/batch';
 import {
   alreadyOnText, createCaption, duplicateProblem, isToCreate, listCaption, mergeKeys, mergeMessage, nothingText, refusedBanner, removeCaption, summaryText,
   verdictOf, verdictOrder, type BatchNouns,
@@ -129,5 +129,49 @@ describe('batch creation (R-SCH-126..131)', () => {
     expect(done.ok && [done.value.created.length, done.value.skipped]).toEqual([2, 1]);
     f.ws.store.undo();
     expect(f.ws.store.table('activity').all().length).toBe(before);
+  });
+
+  it('R-SCH-130, F-SCH-37 (Sch_Batch.DraftDates, Tst_Batch.TestDraftDates) the review shows the dates as the creation will write them', async () => {
+    const fx = await trackerFixture();
+    const ctx = fx.ctx();
+    const line = { level: ctx.levels.find((level) => level.key === 'TRANSITION')!, id: fx.x1.id };
+    const type = fx.partTypes.find((candidate) => Number(candidate.defaultLeadTime) > 0) ?? fx.partTypes[0]!;
+    const typeLead = Number(type.defaultLeadTime) || 0;
+    // An end alone: the end shown, the start follows (end minus the lead time), the deadline is the end.
+    const [endOnly] = reviewDrafts(fx.services, [buildDraft(ctx, line, type, { end: '2027-03-10' })]);
+    expect(endOnly!.shown.end).toBe('2027-03-10');
+    expect(endOnly!.shown.deadline).toBe('2027-03-10');
+    expect(endOnly!.shown.lead).toBe(typeLead > 0 ? String(typeLead) : endOnly!.shown.typeLead);
+    const expectedStart = new Date(Date.UTC(2027, 2, 10) - typeLead * 86400000).toISOString().slice(0, 10);
+    expect(endOnly!.shown.start).toBe(expectedStart);
+    // No date at all: nothing to show, the deadline is missing.
+    const [blank] = reviewDrafts(fx.services, [buildDraft(ctx, line, type, {})]);
+    expect([blank!.shown.start, blank!.shown.end, blank!.shown.deadline]).toEqual(['', '', null]);
+    // A start and an end typed: the lead time they give is shown.
+    const [both] = reviewDrafts(fx.services, [buildDraft(ctx, line, type, { start: '2027-03-01', end: '2027-03-10' })]);
+    expect([both!.shown.start, both!.shown.end, both!.shown.lead]).toEqual(['2027-03-01', '2027-03-10', '9']);
+    // A draft whose dates are refused shows them as typed.
+    const [refused] = reviewDrafts(fx.services, [editDraft(buildDraft(ctx, line, type, {}), { start: '2027-04-01', end: '2027-03-10' })]);
+    expect(refused!.verdict).toBe('refused');
+    expect([refused!.shown.start, refused!.shown.end]).toEqual(['2027-04-01', '2027-03-10']);
+  });
+
+  it('R-SCH-130 (Sch_Batch.DraftShownTexts, PutEditedDates) the row editor opens on the resolved dates; a start it showed is not a start typed', async () => {
+    const fx = await trackerFixture();
+    const ctx = fx.ctx();
+    const line = { level: ctx.levels.find((level) => level.key === 'TRANSITION')!, id: fx.x1.id };
+    const type = fx.partTypes[0]!;
+    const draft = buildDraft(ctx, line, type, { end: '2027-03-10' });
+    const [review] = reviewDrafts(fx.services, [draft]);
+    const shown = review!.shown;
+    // Applied without a change: the start stays derived (not stored as typed), the end and the lead time as shown.
+    const same = editedDates(shown, draft, { start: shown.start, end: shown.end, leadTime: shown.lead });
+    expect(same).toEqual({ start: null, end: '2027-03-10', leadTime: shown.typeLead === '' ? shown.lead || null : shown.lead });
+    const [again] = reviewDrafts(fx.services, [editDraft(draft, same)]);
+    expect([again!.shown.start, again!.shown.end, again!.shown.lead]).toEqual([shown.start, shown.end, shown.lead]);
+    // A start typed over the one shown is kept; a blank lead time is the one of the type again.
+    const typed = editedDates(shown, draft, { start: '2027-03-01', end: shown.end, leadTime: '' });
+    expect(typed.start).toBe('2027-03-01');
+    expect(typed.leadTime).toBe(shown.typeLead === '' ? null : shown.typeLead);
   });
 });

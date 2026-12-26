@@ -44,6 +44,12 @@ function formatStyle(format: CellFormat | undefined): CellStyle | undefined {
   return { color: format.color, background: format.background, fontWeight: format.bold ? 600 : undefined };
 }
 
+/**
+ * The box of a row shows whether the row is selected, and the selection is made on the press (pointer.ts): the
+ * click that follows must not tick it by itself, or a selected row would show an empty box.
+ */
+const keepChecked = (event: Event): void => event.preventDefault();
+
 export function GridBody<R>(props: GridBodyProps<R>): JSX.Element {
   const { rt, rowWin, colWin, handle } = props;
   const { model, selection, editing, t } = rt;
@@ -201,13 +207,14 @@ export function GridBody<R>(props: GridBodyProps<R>): JSX.Element {
       <tr
         key={id} role="row" aria-rowindex={index + 2} aria-selected={touched(index) ? 'true' : 'false'} aria-level={isData ? undefined : item.depth + 1}
         aria-expanded={isData ? undefined : item.collapsed ? 'false' : 'true'}
+        {...(isData ? grid.rowAttributes?.(item.row) : undefined)}
         data-row-id={isData ? id : undefined} data-group={isData ? undefined : item.key}
         class={`grid__row${isData ? '' : ' grid__row--group'}${whole ? ' grid__row--selected' : ''}${current ? ' grid__row--current' : ''}${frozenTop !== undefined ? ' grid__row--frozen' : ''}${rowClass ? ` ${rowClass}` : ''}`}
         style={{ height: `${metrics.rowHeight}px` }}
       >
         {gutter ? (
           <td class={`grid__gutter grid__cell--frozen${frozenTop !== undefined ? ' grid__cell--corner' : ''}`} role="presentation" data-r={index} style={{ left: 0, top: stickyRow?.top }}>
-            {isData ? <input type="checkbox" tabIndex={-1} checked={whole} aria-label={t('grid.selectRow')} readOnly /> : null}
+            {isData ? <input type="checkbox" tabIndex={-1} checked={whole} aria-label={t('grid.selectRow')} readOnly onClick={keepChecked} /> : null}
           </td>
         ) : null}
         {cells}
@@ -215,7 +222,7 @@ export function GridBody<R>(props: GridBodyProps<R>): JSX.Element {
         <td class={`grid__filler${frozenTop !== undefined ? ' grid__cell--frozen-row' : ''}`} data-r={index} style={stickyRow} />
         {tail}
         {grid.rowActions ? (
-          <td class={`grid__actions${frozenTop !== undefined ? ' grid__cell--corner' : ''}`} style={stickyRow}>
+          <td class={`grid__actions${grid.rowActionsShown === 'always' ? ' grid__actions--always' : ''}${frozenTop !== undefined ? ' grid__cell--corner' : ''}`} style={stickyRow}>
             {isData ? <div class="grid__actions-inner">{grid.rowActions(item.row)}</div> : null}
           </td>
         ) : null}

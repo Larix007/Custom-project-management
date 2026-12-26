@@ -32,10 +32,3 @@
 .pivot-filters__field { display: block; margin-bottom: 6px; }
 .pivot-filters__check { display: block; padding: 2px 0; }
 .pivot-filters__list { max-height: 180px; overflow: auto; margin-top: 4px; }
-.pivot-list { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-control); }
-.pivot-list__table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.pivot-list__table th { position: sticky; top: 0; background: var(--surface); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
-.pivot-list__table td { padding: 3px 8px; border-bottom: 1px solid var(--line-soft); }
-.pivot-list__row { cursor: pointer; }
-.pivot-list__row--on > td { background: var(--accent-tint); }
-.pivot-list__amount { text-align: right; font-variant-numeric: tabular-nums; }

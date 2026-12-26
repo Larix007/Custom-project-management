@@ -67,6 +67,7 @@ export const checkpointLabels: Record<string, string> = {
   'checkpoints.counter.DONE': 'Done',
   'checkpoints.openProject': 'Edit Project...',
   'checkpoints.openLine': 'Edit PN Level...',
+  'checkpoints.noLine': 'This Milestone is of the project itself: it has no PN Level.',
   'checkpoints.showInSchedule': 'Show in Schedule',
   'checkpoints.templates': 'Milestone Templates',
   'checkpoints.templates.new': 'New',

@@ -196,7 +196,9 @@ export const formsFeature: FormsFeature = {
   // R-DAT-56 (Ref_Projects.NewValues): the form of a new project opens on the default currency of the tracker.
   forms: { activity: activityForm, task: taskForm, transition: levelForm, sourcing: sourcingForm, projectEvent: eventForm, project: { parts: ['budget.currency'] },
     // R-BUD-87 (Bud_Orders.ConfirmReopen): reopening a closed or cancelled order is asked first.
-    purchaseOrder: { parts: ['budget.order'] },
+    // C-BUD-58 (Bud_Orders: TITLE_ORDER, TITLE_LINE, "Purchase order saved."): the titles of the two windows and the note of the status bar.
+    purchaseOrder: { parts: ['budget.order'], titles: { create: 'Purchase Order', edit: 'Purchase Order' }, notes: { created: 'Purchase order saved.', updated: 'Purchase order saved.' } },
+    poLine: { titles: { create: 'Purchase Order Line', edit: 'Purchase Order Line' } },
   },
   windows: [tasksWindow, suppliersWindow, levelsWindow],
 };

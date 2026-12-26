@@ -9,6 +9,7 @@ import { importProfiles, isDeliveredProfile, isEditedProfile, removeProfile, sav
 import type { ColumnRead, ImportChoices, ImportProfileSpec } from '../../../domain/imports';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { checkColumn, choiceColumn, DataGrid, type EditBatch, type GridColumn } from '../../kit/grid';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { servicesOf } from './state';
 
@@ -18,6 +19,7 @@ const NEW = '\u0000new';
 const BLANK_COLUMN: FormColumn = { key: '', label: '', synonyms: '', field: '', isKey: false, required: false, clearable: false, read: 'entry' };
 const value = (event: Event): string => (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
 const checked = (event: Event): boolean => (event.target as HTMLInputElement).checked;
+type ColumnRow = FormColumn & { index: number };
 
 export function ProfileEditor({ onClose, onRun }: { onClose(): void; onRun(profileId: string): void }): JSX.Element {
   const app = useApp();
@@ -71,8 +73,16 @@ export function ProfileEditor({ onClose, onRun }: { onClose(): void; onRun(profi
     setJson(JSON.stringify(copy, null, 2));
     setAsJson(formOf(copy) === null);
   };
-  const setColumn = (index: number, patch: Partial<FormColumn>): void => {
-    if (form) setForm({ ...form, columns: form.columns.map((column, at) => (at === index ? { ...column, ...patch } : column)) });
+  /** One gesture of the grid (a cell typed, a block pasted, a fill) changes the columns of the form at once. */
+  const editColumns = (batch: EditBatch<ColumnRow>): void => {
+    if (!form) return;
+    const columns = form.columns.map((column) => ({ ...column }));
+    for (const edit of batch.edits) {
+      const column = columns[Number(edit.rowId)];
+      // A column is always read some way: an emptied cell keeps the way it had.
+      if (column && !(edit.columnId === 'read' && edit.value === '')) (column as unknown as Record<string, unknown>)[edit.columnId] = edit.value;
+    }
+    setForm({ ...form, columns });
   };
   const toggleJson = (): void => {
     if (!asJson && form) setJson(JSON.stringify(profileOf(form, entityLabel(form.entity), current && formOf(current) ? current : undefined), null, 2));
@@ -86,6 +96,20 @@ export function ProfileEditor({ onClose, onRun }: { onClose(): void; onRun(profi
   };
   const fields = form ? (app.ws.config.entity(form.entity)?.fields ?? []).filter((field) => !field.readOnly && field.derived === undefined) : [];
   const badge = (profile: ImportProfileSpec): string => app.t(!isDeliveredProfile(app.ws.config, profile.id) ? 'imports.profiles.own' : isEditedProfile(app.ws.config, profile.id) ? 'imports.profiles.edited' : 'imports.profiles.delivered');
+
+  const reads = READS.map((read) => ({ value: read, label: app.t(`imports.read.${read}`) }));
+  const fieldChoices = fields.map((field) => ({ value: field.key, label: field.label }));
+  const typedColumn = (id: 'label' | 'synonyms', width: number): GridColumn<ColumnRow> =>
+    ({ id, title: app.t(`imports.profiles.col.${id}`), kind: 'text', width, editable: true, value: (row) => row[id], parse: (typed) => ({ ok: true, value: typed }) });
+  const ticked = (id: 'isKey' | 'required' | 'clearable', title: string, editable?: (row: ColumnRow) => boolean): GridColumn<ColumnRow> =>
+    checkColumn<ColumnRow>({ id, title: app.t(`imports.profiles.col.${title}`), value: (row) => row[id], editable }, app.t);
+  const columns: GridColumn<ColumnRow>[] = [
+    typedColumn('label', 180), typedColumn('synonyms', 200),
+    choiceColumn<ColumnRow>({ id: 'field', title: app.t('imports.profiles.col.field'), width: 180, choices: () => fieldChoices, value: (row) => row.field }, app.t),
+    // The key of a row is never cleared by an import.
+    ticked('isKey', 'key'), ticked('required', 'required'), ticked('clearable', 'clearable', (row) => !row.isKey),
+    choiceColumn<ColumnRow>({ id: 'read', title: app.t('imports.profiles.col.read'), width: 130, choices: () => reads, value: (row) => row.read }, app.t),
+  ];
 
   const footer = (
     <>
@@ -131,35 +155,13 @@ export function ProfileEditor({ onClose, onRun }: { onClose(): void; onRun(profi
                 </select>
               </label>
               <p class="imports__muted">{app.t('imports.profiles.keyHint')}</p>
-              <table class="table imports__columns" data-testid="import-profile-columns">
-                <thead><tr>
-                  <th>{app.t('imports.profiles.col.label')}</th><th>{app.t('imports.profiles.col.synonyms')}</th><th>{app.t('imports.profiles.col.field')}</th>
-                  <th>{app.t('imports.profiles.col.key')}</th><th>{app.t('imports.profiles.col.required')}</th><th>{app.t('imports.profiles.col.clearable')}</th><th>{app.t('imports.profiles.col.read')}</th><th />
-                </tr></thead>
-                <tbody>
-                  {form.columns.map((column, index) => (
-                    <tr key={index}>
-                      <td><input class="input" type="text" value={column.label} data-testid={`import-col-label-${index}`} onInput={(event) => setColumn(index, { label: value(event) })} /></td>
-                      <td><input class="input" type="text" value={column.synonyms} onInput={(event) => setColumn(index, { synonyms: value(event) })} /></td>
-                      <td>
-                        <select class="input" value={column.field} data-testid={`import-col-field-${index}`} onChange={(event) => setColumn(index, { field: value(event) })}>
-                          <option value="" />
-                          {fields.map((field) => <option key={field.key} value={field.key}>{field.label}</option>)}
-                        </select>
-                      </td>
-                      <td><input type="checkbox" checked={column.isKey} data-testid={`import-col-key-${index}`} onChange={(event) => setColumn(index, { isKey: checked(event) })} /></td>
-                      <td><input type="checkbox" checked={column.required} onChange={(event) => setColumn(index, { required: checked(event) })} /></td>
-                      <td><input type="checkbox" checked={column.clearable} disabled={column.isKey} onChange={(event) => setColumn(index, { clearable: checked(event) })} /></td>
-                      <td>
-                        <select class="input" value={column.read} onChange={(event) => setColumn(index, { read: value(event) as ColumnRead })}>
-                          {READS.map((read) => <option key={read} value={read}>{app.t(`imports.read.${read}`)}</option>)}
-                        </select>
-                      </td>
-                      <td><Button size="sm" variant="ghost" aria-label={app.t('imports.profiles.removeColumn')} title={app.t('imports.profiles.removeColumn')} onClick={() => setForm({ ...form, columns: form.columns.filter((_, at) => at !== index) })}>×</Button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* F-IMP-02: the columns of a profile are a table like another (principle B): typed, pasted from a sheet, filled down; saved with the profile. */}
+              <DataGrid<ColumnRow>
+                testId="import-profile-columns" label={app.t('imports.profiles.columns')} columns={columns} rows={form.columns.map((column, index) => ({ ...column, index }))}
+                rowId={(row) => String(row.index)} selectable={false} embedded={{ maxRows: 10 }} stateKey="imports.profile.columns" sortable={false} filterable={false} features={{ group: false }}
+                onEdit={editColumns} rowActionsShown="always" rowActionsWidth={48}
+                rowActions={(row) => <Button size="sm" variant="ghost" aria-label={app.t('imports.profiles.removeColumn')} title={app.t('imports.profiles.removeColumn')} onClick={() => setForm({ ...form, columns: form.columns.filter((_, at) => at !== row.index) })}>×</Button>}
+              />
               <div><Button size="sm" icon="plus" onClick={() => setForm({ ...form, columns: [...form.columns, { ...BLANK_COLUMN }] })}><span data-testid="import-col-add">{app.t('imports.profiles.addColumn')}</span></Button></div>
               <fieldset>
                 <legend>{app.t('imports.profiles.policy')}</legend>

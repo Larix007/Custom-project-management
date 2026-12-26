@@ -38,7 +38,15 @@ export type ListService = ListLookup;
 export interface ConfigService {
   /** The delivered pack with the workspace overrides applied. */
   pack(): ConfigPack;
+  /** The pack as delivered, in the words its user reads (its reference wording unless `setLanguage` said otherwise). */
   delivered(): ConfigPack;
+  /** The pack as it was written, in its own language: what a write stores from (list values, seeds), whatever the language of the reader. */
+  reference(): ConfigPack;
+  /**
+   * The language the labels of the pack are read in (§ 8 bis D): a pack that carries the translation of its labels shows it;
+   * a text it overrides without translating leaves the place to the text of the engine (`engineHas`). Nothing is stored.
+   */
+  setLanguage(locale: 'fr' | 'en', engineHas?: (key: string) => boolean): void;
   overrides(): WorkspaceOverrides;
   entity(key: string): EntityDef | undefined;
   field(entity: string, key: string): FieldDef | undefined;

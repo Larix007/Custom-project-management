@@ -9,8 +9,12 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.words.subItems': 'Tasks',
   'matrix.words.total': 'Total Forecasted Cost',
   'matrix.info.orphans': '{count} activities on PN Levels that are not shown.',
-  'matrix.stages.hidden': "Stage '{stage}' hidden.",
-  'matrix.stages.shown': "Stage '{stage}' shown.",
+  // R-SMX-81 (Smx_Views.HideStage, ShowStage, ShowAllStages): the notes of the stage gestures name the sheet.
+  'matrix.stages.hidden': "Stage '{stage}' is hidden on the {sheet}: Show Stage shows it again.",
+  'matrix.stages.shown': "Stage '{stage}' is shown again on the {sheet}.",
+  'matrix.stages.allShown': 'Every stage is shown on the {sheet}.',
+  // R-SMX-27 (Smx_Menu.Smx_OnRibbon, Smx_ViewNextMilestone).
+  'matrix.mode.subItemsOff': 'The Next Deadline view is not shown with the task columns: the task columns have been turned off.',
   'matrix.open.needsItem': 'This cell holds no activity yet: create the activity first (double-click its activity cell).',
   'matrix.open.totalNote': "The Total Forecasted Cost is the sum of the row's activities: it is not typed.",
   'matrix.header.addItem': 'Add Activity…',
@@ -36,18 +40,21 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.reason.selectRow': "Select a cell on the project's row first, then right-click the header again.",
   'matrix.reason.rowHasItem': 'This project already has this activity: double-click its cell to open it.',
   'matrix.reason.rowLacksItem': 'Select a cell on a row that holds this activity first, then right-click the header again.',
-  'matrix.mass.selected.line': '{count} PN Levels selected',
-  'matrix.mass.selected.item': '{count} activities selected',
-  'matrix.mass.selected.subItem': '{count} tasks selected',
-  'matrix.mass.withoutItem': '{count} cells without an activity',
-  'matrix.mass.hiddenRows': '{count} hidden rows ignored',
-  'matrix.mass.emptySubItems': '{count} empty task cells ignored',
+  // R-SMX-69 (Smx_MassPlan.SelectionText, Tst_Mass.TestSelectionText): "1 PN Level selected (1 hidden row ignored)",
+  // "3 activities selected, 2 cells without an activity (0 hidden rows ignored)", "4 tasks selected (0 hidden rows ignored, 2 empty task cells ignored)".
+  'matrix.mass.head.line': '{count} {count|PN Level|PN Levels} selected ({hidden})',
+  'matrix.mass.head.item': '{count} {count|activity|activities} selected{without} ({hidden})',
+  'matrix.mass.head.subItem': '{count} {count|task|tasks} selected ({hidden}{emptySubItems})',
+  'matrix.mass.withoutItem': ', {count} {count|cell|cells} without an activity',
+  'matrix.mass.hiddenRows': '{count} {count|hidden row|hidden rows} ignored',
+  'matrix.mass.emptySubItems': ', {count} {count|empty task cell|empty task cells} ignored',
   'matrix.mass.missing': 'Selected cells without an activity ({count})',
   'matrix.mass.missing.skip': 'Update the existing activities only',
   'matrix.mass.missing.create': 'Create the missing activities',
-  'matrix.mass.confirm.line': 'Update {count} PN Levels?',
-  'matrix.mass.confirm.item': 'Update {count} activities?',
-  'matrix.mass.confirm.subItem': 'Update {count} tasks?',
+  // R-SMX-75 (Smx_MassPlan.ConfirmQuestion: Plural): "Update 1 activity?".
+  'matrix.mass.confirm.line': 'Update {count} {count|PN Level|PN Levels}?',
+  'matrix.mass.confirm.item': 'Update {count} {count|activity|activities}?',
+  'matrix.mass.confirm.subItem': 'Update {count} {count|task|tasks}?',
   'matrix.mass.created': 'Activities created: {count}',
   'matrix.mass.leftEmpty': 'Cells without an activity left empty: {count}',
   // Smx_MassPlan.ConfirmDetails: each count with its noun, singular or plural.
@@ -64,8 +71,11 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'matrix.mass.parents': 'Activities reopened by their tasks: {count}',
   'matrix.mass.tooLong': '{label}: {field} would exceed {max} characters (the limit of a cell): left as is',
   'matrix.mass.more': '... and {count} more',
-  'matrix.mass.result': '{records} updated ({writes} values written).',
-  'matrix.mass.resultCreated': '{records} updated ({writes} values written, {created} activities created).',
+  // R-SMX-75 (Smx_MassPlan.ResultText, Tst_Mass: "1 task updated (2 values written).").
+  'matrix.mass.result.line': '{records} {records|PN Level|PN Levels} updated ({writes} {writes|value|values} written{created}).',
+  'matrix.mass.result.item': '{records} {records|activity|activities} updated ({writes} {writes|value|values} written{created}).',
+  'matrix.mass.result.subItem': '{records} {records|task|tasks} updated ({writes} {writes|value|values} written{created}).',
+  'matrix.mass.result.created': ', {count} {count|activity|activities} created',
   // R-SMX-94, C-SMX-84: the batch creation (Add Parts Activities).
   'matrix.batch.title': 'Add Parts Activities',
   'matrix.batch.nouns.line': 'PN Level|PN Levels',
@@ -94,6 +104,9 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   // R-SCH-126, R-SCH-128, R-SMX-94 (Dom_Batch, Sch_Batch.DefaultsProblem): the Forecasted Cost in common and the rows edited in Review.
   'matrix.batch.amount.several': 'Several currencies ({codes}): enter the cost per row in Review.',
   'matrix.batch.amount.cleared': 'The Forecasted Cost was cleared: the PN Levels are in several currencies ({codes}). Enter the cost per row in Review.',
+  // F-SCH-35 (Frm_BatchWizard.ALL_PROJECTS, Frm_BatchLayout: the tip of the Search box of step 1).
+  'matrix.batch.allRoots': '<All Projects>',
+  'matrix.batch.searchHelp': 'Project, Part Number or description',
   'matrix.batch.edit': 'Edit...',
   'matrix.batch.leadTime': 'Lead Time',
   'matrix.batch.edited.one': '1 activity edited in Review keeps its values; the values here apply to the others.',
@@ -161,6 +174,8 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'refusal.MX_TOTAL': "The Total Forecasted Cost is the sum of the row's activities: type the amounts of the activities. Nothing was changed.",
   'refusal.MX_AMOUNT_APART': 'In the Forecasted Cost view, type the amounts apart from the other columns: nothing was changed.',
   'refusal.MX_AMOUNT_DATE': 'A date is not an amount. Nothing was changed.',
+  // R-SMX-48 (Dom_CostView.PERCENT_REFUSAL).
+  'refusal.MX_AMOUNT_PERCENT': 'A percentage is not an amount: type the Forecasted Cost itself. Nothing was changed.',
   'refusal.MX_AMOUNT_INVALID': 'The Forecasted Cost must be a number, 0 or more. Nothing was changed.',
   'refusal.MX_AMOUNT_CLOSED': 'This activity is {state}: its Forecasted Cost is not changed here. Nothing was changed.',
   // R-SMX-49 (Dom_CostView): a locked cost cell and the tool it offers.
@@ -173,6 +188,8 @@ export const TRACKER_MATRIX_LABELS: Record<string, string> = {
   'refusal.MX_MASS_ROOT_ROWS': 'On the Project Schedule a row is a project: it has no PN Level. Select activity cells (or task cells in the Tasks mode), or select the PN Levels on the PN Level Schedule. Nothing was changed.',
   'refusal.MX_MASS_NO_ID': 'A selected row has no PN Level ID: Mass Update cannot tell which PN Level to change. Refresh the Schedule, or leave that row out of the selection. Nothing was changed.',
   'refusal.MX_MASS_NO_SUB_ITEM': 'None of the selected task cells shows a task ({count} empty task cells): Mass Update changes existing tasks only. Add the tasks first (Add Task...). Nothing was changed.',
+  // R-SMX-71 (Frm_Common.FieldProblem on the required combo of Smx_MassUpdate.AskValues).
+  'refusal.MX_MASS_CHOICE': "'Selected cells without an activity ({count})' is required.",
   'refusal.MX_MASS_STATUS_EMPTY': 'Status cannot be empty (accepted: {accepted}). Nothing was changed.',
   'refusal.MX_MASS_STATUS_UNKNOWN': "Status: '{value}' is not a status (accepted: {accepted}). Nothing was changed.",
   'refusal.MX_MASS_APPEND_EMPTY': 'Comments: type the text to append, or choose Replace to empty the comments. Nothing was changed.',

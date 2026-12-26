@@ -12,11 +12,14 @@ import { formatCents } from '../../../domain/util/money';
 import { itemLabel } from '../../../domain/work/model';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp } from '../../shell/app-context';
 import { servicesOf } from './state';
 
 const units = (cents: number): string => formatCents(cents);
 const textOfLine = (line: ManualLine | undefined): string => (line ? (line.percent ? String(line.value) : units(line.value as number)) : '');
+
+type SpreadMonth = NonNullable<ReturnType<typeof spreadOf>>['months'][number];
 
 export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total?: unknown; onClose(): void }): JSX.Element | null {
   const app = useApp();
@@ -49,6 +52,10 @@ export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total
   // R-SCH-100: on a read-only workspace the window opens locked: everything is shown, nothing is saved.
   const readOnly = app.ws.store.readOnly();
   const locked = readOnly.on ? app.t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined;
+  const columns: GridColumn<SpreadMonth>[] = [
+    { id: 'month', title: app.t('budget.spread.month'), kind: 'text', width: 220, value: (row) => `${monthText(app.ws, row.month)}${row.outside ? ` (${app.t('budget.spread.outside')})` : ''}` },
+    { id: 'value', title: app.t('budget.spread.value'), kind: 'text', width: 180, align: 'right', editable: true, series: false, value: (row) => texts[row.month] ?? '' },
+  ];
   return (
     <Dialog
       title={app.t('budget.spread.title', { item: itemLabel(ctx.work, view.item) })} onClose={onClose} testId="budget-spread"
@@ -68,17 +75,12 @@ export function SpreadDialog({ itemId, total, onClose }: { itemId: string; total
             <option value="percent">{app.t('budget.spread.percents')}</option>
           </select>
         </label>
-        <table class="table" data-testid="budget-spread-months">
-          <thead><tr><th>{app.t('budget.spread.month')}</th><th>{app.t('budget.spread.value')}</th></tr></thead>
-          <tbody>
-            {months.map(({ month, outside }) => (
-              <tr key={month}>
-                <td>{monthText(app.ws, month)}{outside ? <span class="muted"> ({app.t('budget.spread.outside')})</span> : null}</td>
-                <td><input class="input input--numeric" value={texts[month] ?? ''} readOnly={locked !== undefined} onInput={(event) => setTexts({ ...texts, [month]: (event.target as HTMLInputElement).value })} data-testid={`budget-spread-${month}`} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {/* R-BUD-40: the months are a table like another (principle B) - a column of values typed, pasted from a sheet or filled; nothing is written before OK. */}
+        <DataGrid<SpreadMonth>
+          testId="budget-spread-months" label={app.t('budget.spread.gesture')} columns={columns} rows={months} rowId={(row) => row.month} selectable={false}
+          embedded={{ maxRows: 12 }} stateKey="budget.spread" sortable={false} filterable={false} features={{ group: false }}
+          onEdit={locked === undefined ? (batch) => setTexts({ ...texts, ...Object.fromEntries(batch.edits.map((edit) => [edit.rowId, String(edit.value ?? '')])) }) : undefined}
+        />
         {read.refusal ? <p class="field__error" role="alert">{app.say(read.refusal)}</p> : null}
         <p data-testid="budget-spread-totals">
           {app.t('budget.spread.months')}: {amountWithCode(totals.spread, view.currency)} ({percentText(totals.spreadPercent)} %) · {app.t('budget.spread.unallocated')}: {amountWithCode(totals.unallocated, view.currency)}

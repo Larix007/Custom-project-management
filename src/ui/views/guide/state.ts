@@ -12,6 +12,8 @@ export interface GuideUiState {
   /** New or All, kept from page to page once the user chose. */
   filter?: 'new' | 'all';
   dialog?: { kind: 'dates' | 'lines' | 'suppliers'; projectId?: string; ids?: string[] };
+  /** R-CFG-45: the line selected in a derived list (its key) and the part of its record it names ('' none). */
+  line?: { step: string; id: string; part: string };
 }
 
 const CLOSED: GuideUiState = { open: false, step: '', flags: [], visited: [], baseline: {} };

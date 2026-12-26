@@ -5,6 +5,7 @@
 // grid - typing, paste, fill, Delete - is one use case and one history entry.
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { menuLine } from '../../../application/commands';
 import { setFamilyColor, setSheetDefaults, setStageColor, setTypeStage } from '../../../application/matrix/catalogue';
 import { applyMatrixClear, keepRecords, planMatrixClear, type MatrixClearPlan } from '../../../application/matrix/clear';
 import { initialMatrixState, matrixContext, type MatrixContext } from '../../../application/matrix/context';
@@ -17,7 +18,7 @@ import { layoutWithout } from '../../../domain/matrix/columns';
 import type { MassSelection } from '../../../domain/matrix/mass';
 import { openAction } from '../../../domain/matrix/menus';
 import { matrixRefusal } from '../../../domain/matrix/messages';
-import { chooseMode, chooseSubItems, modeLabel } from '../../../domain/matrix/modes';
+import { chooseMode, chooseSubItems, modeByKey, modeLabel } from '../../../domain/matrix/modes';
 import { hasStage, infoText, readMatrixState, stageNote, withoutStage, withStage, writeMatrixState, type MatrixState } from '../../../domain/matrix/view-state';
 import { statusContext } from '../../../domain/work/model';
 import { doneStatus } from '../../../domain/work/status';
@@ -219,7 +220,12 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
 
   const toggleStage = (id: string, hide: boolean): void => {
     setState({ ...state, hiddenStages: hide ? withStage(state.hiddenStages, id) : withoutStage(state.hiddenStages, id) });
-    notifier.note(stageNote(t(hide ? 'matrix.stages.hidden' : 'matrix.stages.shown'), stageName(id)));
+    notifier.note(stageNote(t(hide ? 'matrix.stages.hidden' : 'matrix.stages.shown'), stageName(id), label));
+  };
+  /** R-SMX-81: every stage back, and said. */
+  const showAllStages = (): void => {
+    setState({ ...state, hiddenStages: [] });
+    notifier.note(t('matrix.stages.allShown', { sheet: label }));
   };
   const promptColor = (title: string, value: string, save: (color: string) => string | undefined): void =>
     setOpen({ kind: 'prompt', props: { title, help: t('matrix.stages.colorHelp'), value, onSave: save } });
@@ -233,7 +239,7 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
     else if (action === 'hideColumn' && target?.kind === 'fixed') setState({ ...state, layout: layoutWithout(options, sheet, state.layout, target.code) });
     else if (action === 'hideStage' && type?.stage) toggleStage(type.stage.id, true);
     else if (action === 'showStage' && arg) toggleStage(arg, false);
-    else if (action === 'showAllStages') setState({ ...state, hiddenStages: [] });
+    else if (action === 'showAllStages') showAllStages();
     else if (action === 'changeColor' && target?.kind === 'fixed') {
       const family = options.families.find((candidate) => candidate.key === options.columns.find((column) => column.code === target.code)?.family);
       if (family) promptColor(t('matrix.columns.familyTitle'), family.color ?? options.defaultColor, (color) => say(setFamilyColor(ctx, family.key, color, { label: t('matrix.gesture.familyColor') })));
@@ -249,7 +255,8 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
     } else if (action === 'addItem' && type) {
       // On a sheet of lines the items are added for several lines at once; on a sheet of roots, by the form of the row.
       if (ctx.root) openCell({ kind: 'item', rowId: activeRow.current ?? '', typeId: type.typeId }, activeRow.current ?? '');
-      else setOpen({ kind: 'batch', typeId: type.typeId, rowIds: model.rows.map((row) => row.id) });
+      // F-SCH-35 (Smx_HeaderMenu: RunWizard("", m_groupId, type)): only the line of the remembered row is ticked.
+      else setOpen({ kind: 'batch', typeId: type.typeId, rowIds: activeRow.current && model.rows.some((row) => row.id === activeRow.current) ? [activeRow.current] : [] });
     } else if (action === 'addSubItem' && type && activeRow.current) {
       const sub = work.options.subItems;
       const item = model.item(activeRow.current, type.typeId);
@@ -274,8 +281,12 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
         {hasTypes && options.modes.length > 1 ? (
           <Segmented
             label={t('matrix.mode')} value={model.mode.key} options={options.modes.map((mode) => ({ value: mode.key, label: mode.label }))}
-            // R-SMX-27: a mode that excludes the sub-item columns turns them off.
-            onChange={(key) => { const next = chooseMode(options.modes, key, state.subItems); setState({ ...state, mode: next.mode, subItems: next.subItems }); }}
+            // R-SMX-27: a mode that excludes the sub-item columns turns them off, and says so.
+            onChange={(key) => {
+              const next = chooseMode(options.modes, key, state.subItems);
+              setState({ ...state, mode: next.mode, subItems: next.subItems });
+              if (next.subItemsTurnedOff) notifier.note(t('matrix.mode.subItemsOff', { mode: modeByKey(options.modes, next.mode).label, subItems: subWord }), { level: 'warning' });
+            }}
           />
         ) : null}
         {model.mode.legend ? <span class="muted" data-testid="matrix-legend">{model.mode.legend}</span> : null}
@@ -286,11 +297,11 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
           <MenuButton
             label={t('matrix.stages')} text={t('matrix.stages')} size="sm" testId="matrix-stages"
             items={() => [
-              { kind: 'command', id: 'all', label: t('matrix.stages.showAll'), enabled: state.hiddenStages.length > 0 },
+              menuLine('all', t('matrix.stages.showAll'), state.hiddenStages.length > 0 ? true : t('matrix.stages.allShown')),
               { kind: 'separator' },
               ...model.stages.map((stage) => ({ kind: 'command' as const, id: stage.id, label: t(hasStage(state.hiddenStages, stage.id) ? 'matrix.stages.show' : 'matrix.stages.hide', { stage: stage.name }), enabled: true })),
             ]}
-            onRun={(id) => (id === 'all' ? setState({ ...state, hiddenStages: [] }) : toggleStage(id, !hasStage(state.hiddenStages, id)))}
+            onRun={(id) => (id === 'all' ? showAllStages() : toggleStage(id, !hasStage(state.hiddenStages, id)))}
           />
         ) : null}
         <Button size="sm" onClick={() => setOpen({ kind: 'chooser' })} data-testid="matrix-columns">{t('matrix.columns')}</Button>
@@ -364,7 +375,7 @@ function Matrix({ ctx, label, projectId, version }: { ctx: MatrixContext; label:
       {open?.kind === 'notes' ? <NotesDialog notes={state.notes} onClose={() => setOpen(null)} onSave={(notes) => { setState({ ...state, notes }); setOpen(null); }} /> : null}
       {open?.kind === 'prompt' ? <ValuePrompt {...open.props} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'mass' ? <MassUpdateDialog model={model} selection={open.selection} onClose={() => setOpen(null)} /> : null}
-      {open?.kind === 'batch' ? <BatchDialog model={model} rowIds={open.rowIds} typeId={open.typeId} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'batch' ? <BatchDialog model={model} rowIds={open.rowIds} rootId={projectId} typeId={open.typeId} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 }

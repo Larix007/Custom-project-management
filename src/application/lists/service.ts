@@ -12,6 +12,7 @@ import {
   activeValues, checkAddValue, checkDeactivateValue, displayLabel, hasRole, listValueProblem, matchValue,
   offeredValues, renumber, resolveValue, sortValues, validateList, valuesWithRole,
 } from '../../domain/lists/rules';
+import { listUsage, roleChangeProblem, transitionProblem } from '../../domain/lists/workflow';
 
 function fromDef(listId: string, def: ListValueDef, index: number): ListValue {
   return {
@@ -64,6 +65,13 @@ export function seedList(w: Writer, def: ListDef): number {
   return def.values.length;
 }
 
+/** One value of a list, and what a gesture changes in it: what describes it, or whether it is offered. */
+export interface ListValueChange {
+  value: string;
+  patch?: Partial<Omit<ListValueDef, 'value'>>;
+  active?: boolean;
+}
+
 export interface ListEditor extends ListService {
   /** Adds a value at the end of the list, active. */
   addValue(listId: string, value: string, extra?: Partial<ListValueDef>): Result<ListValue>;
@@ -71,18 +79,44 @@ export interface ListEditor extends ListService {
   setActive(listId: string, value: string, active: boolean): Result<void>;
   /** Changes label, roles, colour, note or former spellings; the value itself is never renamed. */
   editValue(listId: string, value: string, patch: Partial<Omit<ListValueDef, 'value'>>): Result<void>;
+  /**
+   * Several values changed in ONE gesture (a block pasted in the table of the list, a fill down):
+   * one history entry. One answer per change — its refusal, or null when it is written; a change
+   * refused leaves the others written.
+   */
+  editMany(listId: string, changes: readonly ListValueChange[]): (Refusal | null)[];
   /** The values in their new order; sort orders are rewritten 10, 20, 30… */
   reorder(listId: string, orderedValues: string[]): Result<void>;
   /** Replaces the whole list after the checks of R-CFG-15; nothing is written when one fails. */
   save(listId: string, values: ListValueDef[]): Result<void>;
 }
 
+/**
+ * The stored values of a list in the words of its reader (§ 8 bis D): a label
+ * nobody changed — it is still the one the pack wrote — reads as the pack
+ * says it in the language of the user; a label a user typed is left alone.
+ */
+export function wordedValues<V extends ListValue>(values: V[], written: ListDef | undefined, read: ListDef | undefined): V[] {
+  if (!written || !read || written === read || written.values === read.values) return values;
+  const labelOf = (def: ListDef, value: string): string | undefined => def.values.find((item) => normalizeCode(item.value) === normalizeCode(value))?.label;
+  return values.map((value) => {
+    const reference = labelOf(written, value.value);
+    const worded = labelOf(read, value.value);
+    return reference !== undefined && worded !== undefined && worded !== reference && (value.label ?? undefined) === reference ? { ...value, label: worded } : value;
+  });
+}
+
 export function createListService(
   store: Store, listDefs: () => readonly ListDef[], name: GestureNamer = plainGestureNames,
+  /** The lists as the pack wrote them, when `listDefs` gives them in another language: what is stored stays in the reference wording. */
+  writtenDefs: () => readonly ListDef[] = listDefs,
 ): ListEditor {
-  const findDef = (listId: string): ListDef | undefined =>
-    listDefs().find((def) => normalizeCode(def.id) === normalizeCode(listId));
-  const values = (listId: string): (ListValue & { id?: string })[] => readListValues(store, findDef(listId), listId);
+  const among = (defs: readonly ListDef[], listId: string): ListDef | undefined => defs.find((def) => normalizeCode(def.id) === normalizeCode(listId));
+  const findDef = (listId: string): ListDef | undefined => among(listDefs(), listId);
+  /** The definition a write stores from: the reference wording of a delivered list, the list itself when the workspace made it. */
+  const writtenDef = (listId: string): ListDef | undefined => among(writtenDefs(), listId) ?? findDef(listId);
+  const values = (listId: string): (ListValue & { id?: string })[] =>
+    wordedValues(readListValues(store, findDef(listId), listId), among(writtenDefs(), listId), findDef(listId));
   const gesture = (label: string): GestureInfo =>
     ({ label: name(`gesture.list.${label.replace(/\s+/g, '')}`, label) });
 
@@ -95,7 +129,7 @@ export function createListService(
 
   /** The stored rows of a list, written from the delivered values when the list was never stored. */
   const materialise = (w: Writer, listId: string): (ListValue & { id: string })[] => {
-    const def = findDef(listId);
+    const def = writtenDef(listId);
     if (def) seedList(w, def);
     return sortValues(
       w.table(LIST_VALUE_ENTITY).find('list', normalizeCode(def?.id ?? listId), { includeDeleted: true }).map(fromRec),
@@ -163,10 +197,28 @@ export function createListService(
       for (const key of ['label', 'roles', 'color', 'aliases', 'note'] as const) {
         if (patch[key] !== undefined) changes[key] = patch[key];
       }
+      // In-use protection: while records hold the value, it stays the carrier of a role the engine reads
+      // when no other active value carries that role (their state would no longer mean anything).
+      const def = findDef(listId);
+      if (def && patch.roles !== undefined && (listUsage(store, store.schema(), def.id).get(listKey(item.value)) ?? 0) > 0) {
+        const lost = roleChangeProblem(def, values(listId), item.value, patch.roles);
+        if (lost) return refused(lost);
+      }
       return store.tryTx(gesture('Edit List Value'), (w) => {
         const row = materialise(w, listId).find((r) => listKey(r.value) === listKey(item.value));
         if (row) w.update(LIST_VALUE_ENTITY, row.id, changes);
       });
+    },
+
+    editMany(listId, changes) {
+      const one = (change: ListValueChange): Refusal | null => {
+        const described = change.patch ? service.editValue(listId, change.value, change.patch) : null;
+        if (described && !described.ok) return described.refusal;
+        const offered = change.active !== undefined ? service.setActive(listId, change.value, change.active) : null;
+        return offered && !offered.ok ? offered.refusal : null;
+      };
+      if (changes.length === 1) return [one(changes[0]!)];
+      return store.group(gesture('Edit List Values'), () => changes.map(one));
     },
 
     reorder(listId, orderedValues) {
@@ -235,7 +287,9 @@ export function listFieldRule(listDefs: () => readonly ListDef[]): StoreRule {
           const outcome = listValueProblem(field.label, candidate, accepted);
           if (outcome.resolved !== undefined) return { value: outcome.resolved };
           if (def.strict === false) return { value: candidate };
-          return { value: candidate, refusal: { ...outcome.refusal!, entity: ctx.entity, id: ctx.after.id, field: field.key } };
+          // A pack may word the refusal of ONE field in its own sentence ("refusal.LIST_VALUE_UNKNOWN.<entity>.<field>").
+          const refused = outcome.refusal!;
+          return { value: candidate, refusal: { ...refused, params: { ...refused.params, variant: `${ctx.entity}.${field.key}` }, entity: ctx.entity, id: ctx.after.id, field: field.key } };
         };
         if (Array.isArray(raw)) {
           const resolved: unknown[] = [];
@@ -249,6 +303,9 @@ export function listFieldRule(listDefs: () => readonly ListDef[]): StoreRule {
           const outcome = resolveOne(raw);
           if (outcome.refusal) return outcome.refusal;
           ctx.set(field.key, outcome.value);
+          // The workflow of the list: a value only becomes one it may become (form, grid, paste and import alike).
+          const step = ctx.before ? transitionProblem(def, field.label, before, outcome.value) : null;
+          if (step) return { ...step, entity: ctx.entity, id: ctx.after.id, field: field.key };
         }
       }
       return undefined;

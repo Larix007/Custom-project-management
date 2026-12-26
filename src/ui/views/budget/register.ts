@@ -5,7 +5,7 @@
 // them, with the rules application/budget installs on the store.
 import { budgetContext } from '../../../application/budget/context';
 import { itemDeletionWarning, orderImpacts } from '../../../application/budget/order-report';
-import { derivedOrderFields } from '../../../application/budget/orders';
+import { derivedOrderFields, reopenQuestion } from '../../../application/budget/orders';
 import type { Register } from '../../shell/plugins';
 import { BudgetDialogs } from './BudgetDialogs';
 import { budgetCommands } from './commands';
@@ -14,8 +14,10 @@ import { ItemBudgetPanel, hasItemBudget } from './ItemBudgetPanel';
 import { itemBudgetPart, orderPart, rootCurrencyPart } from './form-part';
 import { PIVOT_VIEW, servicesOf } from './state';
 import './pivot.css';
+import { BUDGET_OPTION_SCHEMA } from '../../../domain/budget/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('budget', BUDGET_OPTION_SCHEMA);
   plugins.overlays.register('budget.dialogs', BudgetDialogs);
   plugins.commands.register('budget', budgetCommands);
   // The pivot tree with a time axis: any pack shows a ledger with it (the Tracker calls it "Budget").
@@ -37,6 +39,8 @@ export const register: Register = (plugins) => {
   });
   // R-BUD-87: the amount of an order that has lines is their sum: locked, with the reason, wherever the order is edited.
   plugins.fieldLocks.register('budget.orders', (app, entity, record) => derivedOrderFields(servicesOf(app), entity, record));
+  // R-BUD-87: the same question wherever the status of a closed order is written: its form, a cell typed in the list, a block pasted.
+  plugins.writeQuestions.register('budget.orders', (app, entity, write) => reopenQuestion(servicesOf(app), entity, write.before, write.values));
   // R-BUD-88: after an order changed its amount, its status or its project, the entries that cite its number are counted; none is changed.
   plugins.saveReports.register('budget.orders', (app, change) =>
     orderImpacts(servicesOf(app), change).map((text) => ({ text, title: app.t('budget.order.impact.title') })));

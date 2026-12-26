@@ -60,11 +60,14 @@ export const varianceLabels: Record<string, string> = {
   'variance.note.unknown': 'No forecast date (out of PV, EV, AC counted): {count} activities, baseline {baseline}, actuals {actuals}.',
   'variance.note.unlinked': 'Baseline tied to no activity (adjustments, amounts above an activity) is earned as planned: {amount}.',
   'variance.legend.off': 'monthly alerts: off (Settings...)',
+  // "Oct 2026": the months of the Tracker whatever the language of the interface, as the Budget names them (budget.monthNames).
+  'variance.monthNames': 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec',
   'variance.info.noRate': 'NOT COUNTED (no rate): {names}{others}. Set the rates in Setup > Settings > Currencies...',
   'variance.comment.notMonth': 'Select a month of the Monthly variance (below the report), then Comment Variance...',
   'variance.toolbar.filters': 'Variance Filters...', 'variance.toolbar.events': 'Project Events...', 'variance.toolbar.comment': 'Comment Variance...',
   'variance.filters.title': 'Variance Filters', 'variance.filters.version': 'Baseline Version', 'variance.filters.total': 'Show the project total',
-  'variance.filters.statusMonth': 'Status Month',
+  // Var_Filters: the caption of the field says how the month is typed.
+  'variance.filters.statusMonth': 'Status Month (yyyy-mm; empty = the last full month)',
   'variance.filters.versionHelp': 'The baseline version is the one of the Budget sheet: changed here, it changes there too.',
   'variance.filters.statusMonthHelp': 'The status month is the Variance\'s own (earned value); the Budget does not use it.',
   'variance.menu.openOrder': 'Edit Purchase Order...', 'variance.menu.openProject': 'Edit Project...', 'variance.menu.comment': 'Comment Variance...',

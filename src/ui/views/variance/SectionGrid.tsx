@@ -30,12 +30,12 @@ export function SectionGrid({ section, signs, onOpen, onActive, menu, onMenu }: 
   const app = useApp();
   const { t } = app;
   const columns = useMemo((): GridColumn<ReportRow>[] => [
-    { id: LABEL, title: section.labelTitle, kind: 'text', width: 300, pin: 'left', sortable: false, value: (row) => row.label, indent: (row) => row.depth },
+    { id: LABEL, title: section.labelTitle, kind: 'text', width: 300, pin: 'left', value: (row) => row.label, indent: (row) => row.depth },
     ...section.columns.map((column): GridColumn<ReportRow> => {
       const numeric = column.format !== 'text';
       return {
         id: column.id, title: column.title, kind: numeric ? 'number' : 'text', width: widthOf(column.title, numeric),
-        align: numeric ? 'right' : 'left', aggregate: false, sortable: false,
+        align: numeric ? 'right' : 'left', aggregate: false,
         // A text in a column of numbers (a status in place of an amount) stays a text.
         value: (row) => (cellFormat(column, row.cells[column.id]) === 'text' ? cellText(column, row.cells[column.id], signs) : cellNumber(row.cells[column.id])),
         text: (row) => cellText(column, row.cells[column.id], signs),
@@ -59,7 +59,9 @@ export function SectionGrid({ section, signs, onOpen, onActive, menu, onMenu }: 
     <div class="variance-section__grid" style={{ height: `calc(var(--row-height) * ${Math.max(section.rows.length, 1) + 1} + 64px)` }}>
       <DataGrid<ReportRow>
         testId={`variance-grid-${section.id}`} label={section.title} columns={columns} rows={section.rows} rowId={(row) => row.key}
-        selectable={false} features={{ fill: false, group: false }} format={format} rowClass={(row) => (row.italic ? 'variance-row--italic' : undefined)}
+        selectable={false} stateKey={`variance.${section.id}`} features={{ group: false }} format={format}
+        // The levels keep their shape under a sort or a filter; a grand total keeps its place.
+        outline={{ depth: (row) => row.depth, pinned: (row) => (row.kind !== 'total' ? undefined : section.rows[0] === row ? 'top' : 'bottom') }} rowClass={(row) => (row.italic ? 'variance-row--italic' : undefined)}
         emptyText={t('variance.empty.section')}
         onOpenRow={onOpen}
         onActiveCellChange={(rowId) => onActive(rowId ? byKey.get(rowId) ?? null : null)}

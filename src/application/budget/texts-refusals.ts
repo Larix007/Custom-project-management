@@ -67,6 +67,8 @@ export const BUDGET_REFUSALS_FR: Record<string, string> = {
   'refusal.BUD_CUR_RATE': "Le taux doit être un nombre supérieur à zéro (1.35, 0.74...), ou vide pour aucun taux : '{value}' n'en est pas un.",
   'refusal.BUD_CUR_MISSING_RATE': "{codes} : pas de taux vers la devise par défaut, rien ne peut être converti. Réglez le taux dans les devises d'abord.",
   'refusal.BUD_CUR_DEFAULT_NO_RATE': "{code} n'a pas de taux : donnez-lui en un avant d'en faire la devise par défaut.",
+  'refusal.BUD_CUR_DEFAULT_UNKNOWN': "« {code} » n'est pas une des devises : la devise par défaut se choisit parmi elles, dans les devises.",
+  'refusal.BUD_CUR_DEFAULT_BY_COMMAND': "La devise par défaut ne se saisit pas : choisissez {code} dans les devises et faites-en la devise par défaut. Ce geste demande son taux et recalcule ceux des autres ; rien n'a été modifié.",
   'refusal.BUD_CUR_IS_DEFAULT': '{code} est la devise par défaut : choisissez une autre devise par défaut avant de la supprimer.',
   'refusal.BUD_CUR_PROTECTED': "{code} est livrée avec l'application et ne peut pas être supprimée.",
   'refusal.BUD_CUR_IN_USE': '{code} est utilisée par {places} : elle ne peut pas être supprimée.',

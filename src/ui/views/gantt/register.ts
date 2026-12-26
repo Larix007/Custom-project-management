@@ -5,8 +5,10 @@ import type { Register } from '../../shell/plugins';
 import { ganttCommands } from './commands';
 import { GanttView } from './GanttView';
 import './gantt.css';
+import { GANTT_OPTION_SCHEMA } from '../../../domain/gantt/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('gantt', GANTT_OPTION_SCHEMA);
   plugins.views.register('gantt', GanttView);
   plugins.commands.register('gantt', ganttCommands);
 };

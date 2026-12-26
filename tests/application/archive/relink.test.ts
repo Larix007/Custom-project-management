@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { archiveCandidates, archiveProjects, archiveQuestion, buildArchive } from '../../../src/application/archive/export';
 import { applyImport, planImport, readArchiveFile } from '../../../src/application/archive/import';
 import type { ArchiveDocument } from '../../../src/domain/archive/format';
+import { MemoryAdapter } from '../../../src/infrastructure/storage/adapters';
 import { trackerPack } from '../../../src/packs/tracker';
 import { archiveFeature } from '../../../src/packs/tracker/features/archive';
+import { openWorkspace } from '../../support/workspace';
 import { docFixture, type DocFixture } from '../documents/support';
 
 async function world(): Promise<{ f: DocFixture; doc: ArchiveDocument; other: DocFixture }> {
@@ -71,22 +73,52 @@ describe('Import Archive: the file itself (R-GAP-03, Set_Archive.ReadTextFile)',
 });
 
 describe('Import Archive: the parts the PN Levels name (R-DAT-49, Dat_Archive.MissingParts)', () => {
-  it('R-DAT-49: the parts this tracker does not hold are named before anything is written; once created, the PN Levels and their activities come back', async () => {
+  it('R-DAT-49: the parts this tracker does not hold are named before anything is written, and come back WITH the project in the same gesture (Set_ArchiveImport: the import goes on)', async () => {
     const { f, doc, other } = await world();
     const numbers = at(doc, 'tb_transition', 'Part Number');
     numbers.rows[0]![numbers.i] = 'ZZ-404';
-    // Dat_Archive.MissingParts lists them; a PN Level of this application always names a part, so they are asked for first.
-    expect(refusal(other, doc)).toBe(`PN Levels of this archive name parts this tracker does not hold: ZZ-404. Create the part(s) ZZ-404 first (Setup > Referentials > Parts, New or Paste a list...), then import again.${NOTHING}`);
-    expect(other.ws.store.table('project').get(f.project)).toBeUndefined();
-    const part = other.insert('part', { number: 'zz-404', description: 'Created for the archive' });
+    // VBA: "Parts the PN Levels name that this tracker does not hold: ... The PN Levels come back without a link to a part". Here a
+    // PN Level always names a part (the expectation of this test was a refusal, which the VBA source contradicts): the part is created with the import.
     const planned = plan(other, doc);
     if (!planned.ok) throw new Error(planned.refusal.message);
+    expect(planned.value.notes.join('\n')).toContain('Parts the PN Levels name that this tracker does not hold: ZZ-404. They are created with this import (Part Number only: complete them in Setup > Referentials > Parts); Undo takes them back with the project.');
+    expect(planned.value.notes.join('\n')).not.toContain('emptied');
+    // Nothing is written by the plan.
+    expect(other.ws.store.table('project').get(f.project)).toBeUndefined();
+    expect(other.ws.store.table('part').all().some((rec) => rec.number === 'ZZ-404')).toBe(false);
+    const before = other.ws.store.undoStack().length;
     const written = await applyImport(other.ws, other.library, planned.value);
     expect(written.ok ? '' : written.refusal.message).toBe('');
+    expect(written.ok && written.value.text).toContain('ZZ-404');
+    const part = other.ws.store.table('part').all().find((rec) => rec.number === 'ZZ-404')!;
+    expect(part).toMatchObject({ number: 'ZZ-404', description: '(created by Import Archive)', status: 'Active' });
     expect(other.ws.store.table('transition').where((rec) => rec.project === f.project)).toHaveLength(2);
     expect(other.ws.store.table('transition').get(f.x1)!.part).toBe(part.id);
-    // The activity of that PN Level follows it, though the tracker knew its part under another id.
+    // The activity of that PN Level follows it.
     expect(other.ws.store.table('activity').all().find((rec) => rec.project === f.project)!.transition).toBe(f.x1);
+    // ONE gesture: Undo takes the project and the part back together.
+    expect(other.ws.store.undoStack().length).toBe(before + 1);
+    expect(other.ws.store.undo().ok).toBe(true);
+    expect(other.ws.store.table('project').get(f.project)).toBeUndefined();
+    expect(other.ws.store.table('part').all({ includeDeleted: true }).some((rec) => rec.number === 'ZZ-404')).toBe(false);
+  });
+
+  it('R-DAT-49: the archive of an old project whose parts were purged comes back in one gesture, each part under the id the archive kept', async () => {
+    const { f, doc } = await world();
+    // A tracker that holds none of its parts (the one it came from, after the project left it and its parts were removed).
+    const ws = await openWorkspace({ pack: trackerPack, adapter: new MemoryAdapter(), persist: false });
+    const planned = planImport(ws, { fileName: 'P100.json', doc, files: [] });
+    if (!planned.ok) throw new Error(planned.refusal.message);
+    expect(planned.value.brought.map((target) => target.number).sort()).toEqual(['0332417130', '0332417131']);
+    const written = await applyImport(ws, undefined, planned.value);
+    expect(written.ok ? '' : written.refusal.message).toBe('');
+    const purged = { ws };
+    const parts = purged.ws.store.table('part').all();
+    expect(parts.map((rec) => rec.number).sort()).toEqual(['0332417130', '0332417131']);
+    // The ids of the archive are kept: its other rows, and a later archive, still agree with them.
+    const original = f.ws.store.table('transition').get(f.x1)!.part;
+    expect(purged.ws.store.table('transition').get(f.x1)!.part).toBe(original);
+    expect(parts.some((rec) => rec.id === original)).toBe(true);
   });
 
   it('R-DAT-49: a LIVING archived PN Level that names a part deleted here refuses the import; a deleted PN Level does not', async () => {
@@ -175,6 +207,9 @@ describe('Import Archive: an older file (R-DAT-48, Dat_Archive.InsertRows)', () 
     doc.schemaVersion = 16;
     const estimate = at(doc, 'tb_activities', 'Estimated Cost');
     estimate.rows[0]![estimate.i] = 1200;
+    // A file of before schema 17 has no cost of its own (today a new activity is written with 0, R-SCH-87).
+    const cost = at(doc, 'tb_activities', 'Forecasted Total Cost');
+    cost.rows[0]![cost.i] = null;
     const planned = plan(other, doc);
     if (!planned.ok) throw new Error(planned.refusal.message);
     expect(planned.value.notes.join('\n')).toContain('1 row(s) of tb_activities written under an older version: Forecasted Total Cost taken from Estimated Cost.');

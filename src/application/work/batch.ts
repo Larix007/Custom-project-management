@@ -2,12 +2,12 @@
 // draft, then created in ONE gesture (R-SCH-126..131). The checks of a draft
 // are those of the form and of the store rules: the same functions.
 import type { Rec, Refusal, Result } from '../../domain/model/records';
-import { parseDate } from '../../domain/util/dates';
+import { parseDate, type IsoDate } from '../../domain/util/dates';
 import { readField } from '../../domain/records/validate';
 import { parseNumber } from '../../domain/util/numbers';
 import { clean, isBlank } from '../../domain/util/text';
 import { duplicateProblem, isToCreate, verdictOf, verdictOrder, type Verdict } from '../../domain/work/batch';
-import { parseLeadTime, resolveEntry, sameLead, type EntryResult } from '../../domain/work/dates';
+import { derivedStart, parseLeadTime, resolveEntry, sameLead, type EntryResult } from '../../domain/work/dates';
 import { checkNewItem } from '../../domain/work/items';
 import { workRefusal } from '../../domain/work/messages';
 import { defaultLeadOf, itemOfType, lineChain, lineLabel, statusContext, typeName, type LineRef, type WorkContext } from '../../domain/work/model';
@@ -44,7 +44,45 @@ export function buildDraft(ctx: WorkContext, line: LineRef, type: Rec, common: B
   };
 }
 
-export interface DraftReview { draft: Draft; label: string; verdict: Verdict; problem?: Refusal; dates?: EntryResult; values?: Record<string, unknown> }
+/** R-SCH-130: what the review and the row editor show of a draft: its dates as the creation will write them. */
+export interface DraftShown {
+  start: string;
+  end: string;
+  /** The lead time that applies: the own one, else the default of the type; '' when neither reads. */
+  lead: string;
+  /** The deadline of the new item: its end; null while it has none ("Missing"). */
+  deadline: IsoDate | null;
+  /** The default lead time of the type, as a text: a blank lead time is this one again. */
+  typeLead: string;
+}
+
+export interface DraftReview { draft: Draft; label: string; verdict: Verdict; problem?: Refusal; dates?: EntryResult; values?: Record<string, unknown>; shown: DraftShown }
+
+const typedText = (value: unknown): string => (value === null || value === undefined ? '' : clean(value));
+
+/**
+ * R-SCH-130 (Sch_Batch.DraftDates): the start, the end and the lead time of a draft as the creation will
+ * write them - the end resolved, the start typed when it is stored, else the end minus the lead time; a
+ * draft whose dates are refused shows them as typed.
+ */
+export function draftShown(draft: Draft, dates: EntryResult | undefined, defaultLead: unknown): DraftShown {
+  const typeLead = typedText(defaultLead);
+  const typed = { start: typedText(draft.start), end: typedText(draft.end), lead: typedText(draft.leadTime) };
+  if (!dates || dates.problem !== '') return { ...typed, deadline: parseDate(draft.end), typeLead };
+  const start = dates.writeStart ? dates.start : derivedStart(dates.end, dates.lead, defaultLead);
+  return { start: start ?? '', end: dates.end ?? '', lead: dates.lead === null ? typeLead : String(dates.lead), deadline: dates.end, typeLead };
+}
+
+/**
+ * R-SCH-130 (Sch_Batch.PutEditedDates): the dates of the row editor back into the draft, as the screen shows
+ * them: the end and the lead time as shown (a blank lead time is the one of the type again), the start only
+ * when the user typed it - one the engine showed is the end minus the lead time, which the creation gives back.
+ */
+export function editedDates(shown: DraftShown, draft: Draft, typed: { start: unknown; end: unknown; leadTime: unknown }): Pick<Draft, 'start' | 'end' | 'leadTime'> {
+  const startShown = isBlank(draft.start) ? shown.start : '';
+  const startTyped = typedText(typed.start) !== startShown;
+  return { start: startTyped && !isBlank(typed.start) ? typed.start : null, end: isBlank(typed.end) ? null : typed.end, leadTime: isBlank(typed.leadTime) ? (shown.typeLead === '' ? null : shown.typeLead) : typed.leadTime };
+}
 
 const dateProblem = (value: unknown, field: string): Refusal | null => (isBlank(value) || parseDate(value) ? null : workRefusal('WORK_DATE_UNREADABLE', { field }, { field }));
 
@@ -104,7 +142,7 @@ export function reviewDrafts(services: WorkServices, drafts: readonly Draft[], c
       if (item.fields.completedOn && !isBlank(draft.completedOn)) values[item.fields.completedOn] = parseDate(draft.completedOn);
       if (item.fields.comments && !isBlank(draft.comments)) values[item.fields.comments] = clean(draft.comments);
     }
-    return { draft, label: text, verdict: verdictOf(exists, problem !== null, draft.edited), problem: problem ?? undefined, dates, values: problem ? undefined : values };
+    return { draft, label: text, verdict: verdictOf(exists, problem !== null, draft.edited), problem: problem ?? undefined, dates, values: problem ? undefined : values, shown: draftShown(draft, dates, defaultLead) };
   });
 }
 

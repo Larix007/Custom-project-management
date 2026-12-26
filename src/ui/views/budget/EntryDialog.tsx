@@ -2,7 +2,9 @@
 // one line and one month, through the same plan as a typed cell, a paste or
 // an import. Opened on a cell, it shows the entry the cell holds — or lets
 // the user pick one when it holds several (R-BUD-16) —, changes it, moves it
-// to another line or month, or deletes it. The form asks what the plan asks:
+// to another line, or deletes it (an entry of the scenario typed one month at a
+// time keeps its month, and its line in a closed month: R-BUD-19, R-BUD-24).
+// The form asks what the plan asks:
 // the reason of a change in a closed month (R-BUD-25), the amount under a
 // purchase order (R-BUD-90), whether an amount is added beside the entry a
 // month already holds, and whether an entry may leave its item (R-BUD-18).
@@ -12,7 +14,7 @@ import { budgetContext, monthText } from '../../../application/budget/context';
 import type { EntryAnswers, EntryStep, PlanOutcome } from '../../../application/budget/entries';
 import { dimensionEntity, dimensionLabel, natureOf, type StoredEntry } from '../../../application/budget/ledger';
 import { citedOrderWarning } from '../../../application/budget/order-report';
-import { cellEntries, deleteEntry, entryComment, isMove, leaveQuestion, saveForm } from '../../../application/budget/pivot-cell';
+import { cellEntries, deleteEntry, entryComment, entryReference, formRefusal, isMove, leaveQuestion, openedEntries, saveForm } from '../../../application/budget/pivot-cell';
 import { reasonPrompt } from '../../../application/budget/pivot-edit';
 import { entryChoices, entryText } from '../../../domain/budget/actuals';
 import { totalOf } from '../../../domain/budget/entries';
@@ -28,12 +30,13 @@ import { servicesOf, type EntryPreset } from './state';
 
 const NEW_ENTRY = '';
 
-export function EntryDialog({ projectId, preset, onClose }: { projectId: string; preset?: EntryPreset; onClose(): void }): JSX.Element | null {
+export function EntryDialog({ projectId, preset, create, onClose }: { projectId: string; preset?: EntryPreset; create?: boolean; onClose(): void }): JSX.Element | null {
   const app = useApp();
   const ctx = budgetContext(app.ws);
   const scenarios = ctx ? ctx.lists.offered(ctx.options.scenarios.list, preset?.scenario ?? '').filter((value) => natureOf(ctx, value.value) !== 'computed') : [];
   // F-BUD-15: the entries the cell held when the form opened; the first is shown, the others are picked.
-  const [held] = useState<StoredEntry[]>(() => (ctx && preset && isMonthKey(preset.month) ? cellEntries(ctx, projectId, { scenario: preset.scenario, dims: preset.dims, month: preset.month }) : []));
+  // F-BUD-13 (Add Entry): none is opened — the form is a new entry on the line and the month of the cell, and Save asks about what the month holds (R-BUD-16).
+  const [held] = useState<StoredEntry[]>(() => (ctx ? openedEntries(ctx, projectId, preset, create === true) : []));
   const [picked, setPicked] = useState(held[0]?.id ?? NEW_ENTRY);
   const original = held.find((entry) => entry.id === picked);
   const amountOf = (entry: StoredEntry | undefined): string => (entry ? formatCents(entry.amount) : '');
@@ -42,6 +45,7 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
   const [month, setMonth] = useState(preset?.month ?? '');
   const [amount, setAmount] = useState(amountOf(original));
   const [order, setOrder] = useState(original?.order ?? '');
+  const [reference, setReference] = useState(ctx && original ? entryReference(ctx, original) : '');
   const [comments, setComments] = useState(ctx && original ? entryComment(ctx, original) : '');
   const [reason, setReason] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
@@ -55,6 +59,7 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
     setPicked(id);
     setAmount(amountOf(entry));
     setOrder(entry?.order ?? '');
+    setReference(entry ? entryReference(ctx, entry) : '');
     setComments(entry ? entryComment(ctx, entry) : '');
     if (entry) { setScenario(entry.scenario); setDims(entry.dims); setMonth(entry.month ?? ''); }
   };
@@ -71,7 +76,8 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
       return !level?.parentField || rec[level.parentField] === projectId;
     }).map((rec) => ({ value: rec.id, label: dimensionLabel(ctx, dimension, rec.id) }));
   };
-  const title = app.t('budget.entry.title');
+  // frm_budget_entry: the caption says whether an entry is added or the one opened is edited.
+  const title = app.t(original ? 'budget.entry.title.edit' : 'budget.entry.title.add');
   /** Runs a plan until it is written or refused, asking what it asks. */
   const run = async (perform: (answers: EntryAnswers) => PlanOutcome): Promise<void> => {
     const answers: EntryAnswers = reason === null ? {} : { reason };
@@ -92,13 +98,16 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
         return;
       }
       // R-BUD-90: an amount typed on a line a purchase order covers.
-      if (!(await app.notifier.confirm(app.t('budget.order.under', { count: outcome.coverage.count, amounts: outcome.coverage.amounts, line: outcome.line }), { title: app.t('budget.order.under.title') }))) return;
+      if (!(await app.notifier.confirm(app.t('budget.order.under', { count: outcome.coverage.count, amounts: outcome.coverage.amounts, line: outcome.coverage.label }), { title: app.t('budget.order.under.title') }))) return;
       answers.underOrder = true;
     }
   };
   const save = async (): Promise<void> => {
     if (!isMonthKey(month)) return void app.notifier.inform(app.say(budgetRefusal('BUD_MONTH_REQUIRED')), { level: 'warning', title });
-    const step: EntryStep = { project: projectId, scenario, dims, month: month as MonthKey, amount, ...(ledger.fields.order ? { order } : {}), ...(ledger.fields.comments ? { comments } : {}) };
+    const step: EntryStep = { project: projectId, scenario, dims, month: month as MonthKey, amount, ...(ledger.fields.order ? { order } : {}), ...(ledger.fields.sourceReference ? { sourceReference: reference } : {}), ...(ledger.fields.comments ? { comments } : {}) };
+    // R-BUD-19, R-BUD-24: what the form refuses of the entry it was opened on is said before any question is asked.
+    const refused = formRefusal(services, ctx, { original, step });
+    if (refused) return void app.notifier.inform(refused.message, { level: 'warning', title });
     const moving = isMove(ctx, { original, step });
     let beside = false;
     if (original && moving) {
@@ -133,14 +142,14 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
   const field = (label: string, control: JSX.Element): JSX.Element => <label class="field__label" style={{ display: 'block' }}>{label}{' '}{control}</label>;
   return (
     <Dialog
-      title={app.t('budget.entry.title')} onClose={onClose} testId="budget-entry"
+      title={title} onClose={onClose} testId="budget-entry"
       footer={<>
         {original ? <Button onClick={() => void remove()} data-testid="budget-entry-delete">{app.t('budget.entry.delete')}</Button> : null}
         <Button onClick={onClose}>{app.t('kit.cancel')}</Button>
         <Button variant="primary" onClick={() => void save()}><span data-autofocus data-testid="budget-entry-save">{app.t('budget.entry.save')}</span></Button>
       </>}
     >
-      <div class="stack">
+      <div class="stack" data-testid="budget-entry-form" data-mode={original ? 'edit' : 'add'}>
         {held.length > 1 ? (
           <>
             <p class="muted" data-testid="budget-entry-note">{app.t('budget.choice.note', { month: held[0]!.month ? monthText(app.ws, held[0]!.month) : '', count: held.length, total: formatCents(totalOf(held), { group: ',' }) })}</p>
@@ -166,7 +175,8 @@ export function EntryDialog({ projectId, preset, onClose }: { projectId: string;
         {field(app.t('budget.entry.month'), <input type="month" class="input" value={month} onInput={(event) => setMonth(text(event))} data-testid="budget-entry-month" />)}
         {field(app.t('budget.entry.amount'), <input class="input input--numeric" value={amount} onInput={(event) => setAmount(text(event))} data-testid="budget-entry-amount" />)}
         {ledger.fields.order ? field(app.t('budget.entry.order'), <input class="input" value={order} onInput={(event) => setOrder(text(event))} data-testid="budget-entry-order" />) : null}
-        {ledger.fields.comments ? field(app.t('budget.entry.comments'), <input class="input" value={comments} onInput={(event) => setComments(text(event))} />) : null}
+        {ledger.fields.sourceReference ? field(app.t('budget.entry.reference'), <input class="input" value={reference} onInput={(event) => setReference(text(event))} data-testid="budget-entry-reference" />) : null}
+        {ledger.fields.comments ? field(app.t('budget.entry.comments'), <input class="input" value={comments} onInput={(event) => setComments(text(event))} data-testid="budget-entry-comments" />) : null}
         {reason === null ? null : (
           <>
             <p role="alert">{prompt}</p>

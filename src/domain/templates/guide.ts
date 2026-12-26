@@ -87,6 +87,15 @@ export interface AllResult {
 
 const firstLine = (text: string): string => text.split('\n')[0]!.trim();
 
+/** C-CFG-51 (Dom_GuideTemplates.MAX_NAMED): the projects named in the summary of the step, then "...". */
+export const MAX_NAMED_PROJECTS = 3;
+
+/** Dom_GuideTemplates.JoinNames: the values joined by ", "; `limit` at most, then ", ...". */
+export function joinNames(values: readonly string[], limit = MAX_NAMED_PROJECTS): string {
+  const shown = values.slice(0, limit).map((value) => value.trim()).join(', ');
+  return values.length > limit ? `${shown}, ...` : shown;
+}
+
 function totals(results: readonly AllResult[], named: boolean, say: Say): string {
   const projects = (count: number): string => plural(say, 'templates.guide.projects', count);
   const done = results.filter((result) => result.done);
@@ -98,7 +107,7 @@ function totals(results: readonly AllResult[], named: boolean, say: Say): string
   if (created.length > 0) parts.push(say('templates.guide.totals.created', { items: plural(say, 'templates.guide.items', created.reduce((sum, result) => sum + result.created, 0)), projects: projects(created.length) }));
   if (nothing > 0) parts.push(say('templates.guide.totals.nothing', { projects: projects(nothing) }));
   if (skipped > 0) parts.push(say('templates.guide.totals.skipped', { projects: projects(skipped) }));
-  if (refused.length > 0) parts.push(say('templates.guide.totals.refused', { projects: projects(refused.length) }) + (named ? ` (${refused.map((result) => result.project).join(', ')})` : ''));
+  if (refused.length > 0) parts.push(say('templates.guide.totals.refused', { projects: projects(refused.length) }) + (named ? ` (${joinNames(refused.map((result) => result.project))})` : ''));
   return parts.length === 0 ? say('templates.guide.totals.empty') : parts.join('; ');
 }
 

@@ -237,6 +237,8 @@ function writeAmount(live: Live, item: Rec | undefined, modeField: string, typed
   // The amount is read by the rule of its field (the same as in the form): it is stored the way the field stores it.
   const read = def && !blank ? readField(def, modeField, clean(typed), { lists: work.lists, monthFirst: live.options.monthFirst }) : { ok: true as const, value: 0 };
   const unreadable = !read.ok || (!typedNumber.ok && typedNumber.reason !== 'empty');
+  // R-SMX-48 (Dom_CostView.FormatRefusal): a percentage, then a date, is no amount - whatever a number reader would make of it.
+  if (clean(typed).includes('%')) return refuse(matrixRefusal('MX_AMOUNT_PERCENT'));
   if (unreadable && classifyEntry(typed, () => undefined, live.options.monthFirst).kind === 'date') return refuse(matrixRefusal('MX_AMOUNT_DATE'));
   if (!item) return blank ? undefined : missing(mode.label);
   const amount = read.ok && typeof read.value === 'number' ? read.value : 0;

@@ -39,6 +39,9 @@ type Open =
 
 const NO_DISPLAY: GridDisplay = { rowIds: [], rowHeight: ROW_HEIGHTS.normal, headerHeight: 34 };
 
+/** The rows are a tree (project, line, item, sub-item): a sort or a filter of a column keeps it, the bars follow. */
+const GANTT_OUTLINE = { depth: (row: GanttRow): number => row.depth };
+
 export function GanttView({ view, projectId }: ViewProps): JSX.Element {
   const app = useApp();
   const { t } = app;
@@ -203,7 +206,7 @@ export function GanttView({ view, projectId }: ViewProps): JSX.Element {
           <div class="gantt__table">
             <DataGrid<GanttRow>
               columns={columns} rows={rows} rowId={(row) => row.id} label={view.label} testId="gantt-grid" selectable={false}
-              rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]} features={{ fill: false, group: false }}
+              rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]} features={{ group: false }} outline={GANTT_OUTLINE}
               viewState={gridState} onViewStateChange={(next) => gridViews.onChange({ ...next, groupBy: [], frozenRows: 0 })}
               onDisplay={follow} onOpenRow={(row) => openRow(app, model, row)}
               rowClass={(row) => `gantt__row gantt__row--${row.level}`}

@@ -7,7 +7,10 @@ import type { CellLine, CellList } from '../../../application/budget/pivot-cell'
 import { formatCents } from '../../../domain/util/money';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp } from '../../shell/app-context';
+
+type ListRow = CellLine & { index: number };
 
 export function ReasonDialog({ prompt, onAnswer }: { prompt: string; onAnswer(reason: string | null): void }): JSX.Element {
   const app = useApp();
@@ -19,7 +22,7 @@ export function ReasonDialog({ prompt, onAnswer }: { prompt: string; onAnswer(re
       title={app.t('budget.correction.title')} onClose={() => onAnswer(null)} testId="pivot-reason"
       footer={<>
         <Button onClick={() => onAnswer(null)}>{app.t('kit.cancel')}</Button>
-        <Button variant="primary" onClick={save}><span data-testid="pivot-reason-save">{app.t('kit.ok')}</span></Button>
+        <Button variant="primary" onClick={save}><span data-testid="pivot-reason-save">{app.t('budget.correction.save')}</span></Button>
       </>}
     >
       <p style={{ whiteSpace: 'pre-wrap' }}>{prompt}</p>
@@ -54,6 +57,15 @@ export function CellListDialog({ list, title, onOpen, onOwned, onDetails, onClos
     onOpen(held.open);
   };
   const open = (): void => openLine(line);
+  const rows: ListRow[] = list.lines.map((held, index) => ({ ...held, index }));
+  // The columns the list names: the dimensions of a line, its month, its amount, and a note when the list carries one.
+  const dimensions = Math.max(0, ...list.lines.map((held) => held.values.length));
+  const columns: GridColumn<ListRow>[] = list.columns.map((name, at): GridColumn<ListRow> => {
+    if (at < dimensions) return { id: `d${at}`, title: name, kind: 'text', width: 180, value: (row) => row.values[at] ?? '' };
+    if (at === dimensions) return { id: 'month', title: name, kind: 'text', width: 110, value: (row) => row.month };
+    if (at === dimensions + 1) return { id: 'amount', title: name, kind: 'money', width: 130, value: (row) => row.amount, text: (row) => formatCents(row.amount, { group: formats.group, decimal: formats.decimal }) };
+    return { id: `n${at}`, title: name, kind: 'text', width: 220, value: (row) => row.note ?? '' };
+  });
   return (
     <Dialog
       title={title} onClose={onClose} wide testId="pivot-list"
@@ -64,26 +76,13 @@ export function CellListDialog({ list, title, onOpen, onOwned, onDetails, onClos
     >
       <p class="muted" data-testid="pivot-list-context">{list.context}</p>
       {list.lines.length === 0 ? <p data-testid="pivot-list-empty">{app.t('budget.pivot.list.empty')}</p> : (
-        <div class="pivot-list">
-          <table class="pivot-list__table">
-            <thead><tr>{list.columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
-            <tbody>
-              {list.lines.map((held, index) => (
-                <tr
-                  key={index} class={index === selected ? 'pivot-list__row pivot-list__row--on' : 'pivot-list__row'} aria-selected={index === selected} tabIndex={0} data-testid="pivot-list-line"
-                  onClick={() => setSelected(index)} onDblClick={() => { setSelected(index); openLine(held); }}
-                  data-owned={held.owned ? 'true' : undefined}
-                  onKeyDown={(event) => { if (event.key === 'Enter') openLine(held); }}
-                >
-                  {held.values.map((value, at) => <td key={at}>{value}</td>)}
-                  <td>{held.month}</td>
-                  <td class="pivot-list__amount">{formatCents(held.amount, { group: formats.group, decimal: formats.decimal })}</td>
-                  {list.columns.length > held.values.length + 2 ? <td>{held.note}</td> : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        // What a cell adds up is a table like another (principle B): the active row is the line "Open" shows; a double click opens it.
+        <DataGrid<ListRow>
+          testId="pivot-list-lines" label={title} columns={columns} rows={rows} rowId={(row) => String(row.index)} selectable={false}
+          embedded stateKey="budget.pivot.list" features={{ fill: false }} activeRowId={selected >= 0 ? String(selected) : undefined}
+          rowAttributes={(row) => ({ 'data-testid': 'pivot-list-line', 'data-owned': row.owned ? 'true' : undefined })}
+          onActiveCellChange={(rowId) => { if (rowId !== null) setSelected(Number(rowId)); }} onOpenRow={openLine}
+        />
       )}
     </Dialog>
   );

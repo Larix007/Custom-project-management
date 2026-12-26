@@ -21,6 +21,7 @@ export function TopBar(): JSX.Element {
   useDataVersion();
   const route = useUi((state) => state.route);
   const saveState = useUi((state) => state.saveState);
+  const saveProblem = useUi((state) => state.saveProblem);
   const historyOpen = useUi((state) => state.history);
   const menuOpen = useUi((state) => state.menu === true);
   const hasSurface = surfaceOf(app) !== undefined;
@@ -88,6 +89,8 @@ export function TopBar(): JSX.Element {
       : saveState === 'saved' ? { icon: 'check' as const, text: t('save.saved'), tone: 'ok' }
         : { icon: 'save' as const, text: t('save.saving'), tone: 'busy' };
 
+  const saveWhy = saveProblem ? t('save.errorWhy', { problem: saveProblem }) : t('save.errorPlain');
+
   return (
     <header class="topbar" role="banner">
       <div class="topbar__project">
@@ -103,10 +106,18 @@ export function TopBar(): JSX.Element {
         <Shortcut keys="Ctrl+K" />
       </button>
       <div class="topbar__end">
-        <span class={`topbar__save topbar__save--${save.tone}`} role="status" data-testid="save-state" data-state={durable ? saveState : 'memory'} title={!durable ? t('shell.memoryOnlyText') : undefined}>
-          <Icon name={save.icon} size="sm" />
-          <span>{save.text}</span>
-        </span>
+        {durable && saveState === 'error' ? (
+          // A failed save says why and is tried again at a click (it is also retried by itself).
+          <button type="button" class={`topbar__save topbar__save--${save.tone}`} data-testid="save-state" data-state={saveState} title={saveWhy} aria-label={saveWhy} onClick={() => void app.ws.persistence?.flush()}>
+            <Icon name={save.icon} size="sm" />
+            <span role="status">{save.text}</span>
+          </button>
+        ) : (
+          <span class={`topbar__save topbar__save--${save.tone}`} role="status" data-testid="save-state" data-state={durable ? saveState : 'memory'} title={!durable ? t('shell.memoryOnlyText') : undefined}>
+            <Icon name={save.icon} size="sm" />
+            <span>{save.text}</span>
+          </span>
+        )}
         <IconButton icon="undo" label={app.registry.label('core.undo', app.ctx())} disabled={undo.enabled ? false : undo.reason ?? true} onClick={() => void app.run('core.undo')} data-testid="undo" />
         <IconButton icon="redo" label={app.registry.label('core.redo', app.ctx())} disabled={redo.enabled ? false : redo.reason ?? true} onClick={() => void app.run('core.redo')} data-testid="redo" />
         <IconButton

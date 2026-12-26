@@ -63,6 +63,32 @@ export function spreadOf(ctx: BudgetContext, itemId: string): SpreadView | undef
 
 export { convertedLines, evenLines, spreadTotals, percentValue };
 
+/** The months of an item already above an amount typed for it: what they add up to as the budget counts them, and the amount. */
+export interface RaisedTotal {
+  months: Cents;
+  typed: Cents;
+  currency: string;
+}
+
+/**
+ * R-SMX-49 (Smx_CostView.AdjustSpread, V-285): an amount typed in a locked cost cell is handed to the spread tool as
+ * its Total; when the months of the item, typed in amounts, already add up to more, the tool will open with THEIR
+ * total (Dom_ManualSpread.BudgetTotal), which is said and asked first. Undefined when nothing is raised: no amount
+ * typed, no month, months in percentages, or months within the amount.
+ */
+export function raisedTotal(ctx: BudgetContext, itemId: string, typed: unknown): RaisedTotal | undefined {
+  const work = ctx.work;
+  const item = work ? ctx.reader.table(work.options.item.entity).get(itemId) : undefined;
+  if (!work || !ctx.options.forecast || !item) return undefined;
+  const entry = typedEntry(typed, false);
+  if (entry.blank || !('cents' in entry)) return undefined;
+  const lines: ManualLine[] = manualLines(ctx, itemId).map(({ month, value, percent }) => ({ month, value, percent }));
+  // Dom_ManualSpread.TryAmountTotal: at least one month, and none in percentages.
+  if (lines.length === 0 || hasPercentLine(lines)) return undefined;
+  const months = spreadTotals(lines, Math.max(0, entry.cents)).total;
+  return months > entry.cents ? { months, typed: entry.cents, currency: itemCurrency(ctx, item, rootIdOf(work, item)) } : undefined;
+}
+
 /** Replaces the lines of an item: a row kept is updated in place, the others added or removed (R-DAT-77). */
 function writeLines(ctx: BudgetContext, w: Writer, item: Rec, lines: readonly ManualLine[]): void {
   const spread = ctx.options.forecast!.spread!;

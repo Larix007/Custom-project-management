@@ -31,7 +31,7 @@ const en: Record<string, string> = {
   'planning.preview.apply': 'Update',
   'planning.preview.cancel': 'Cancel',
   'planning.dependencies': 'Dependencies...',
-  'planning.dependencies.select': 'Select the cell of an activity first.',
+  'planning.dependencies.select': 'Select the cell of an item first.',
   'planning.deps.window': 'Dependencies',
   'planning.deps.chooseLine': 'Choose a line',
   'planning.deps.chooseLine.text': 'A line is the items of a project itself, or of one of the lines under it. Select it, then open it.\nThe window only reads: it changes nothing.',

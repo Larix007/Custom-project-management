@@ -99,10 +99,16 @@ try {
   await page.click(`${GRID} thead th[data-column="t:DEV_NRE"]`, { button: 'right' });
   await page.click('[role="menuitem"]:has-text("Add")');
   await page.waitForSelector(testId('matrix-batch'));
-  await page.waitForSelector(testId('batch-step-2'));
-  await page.click(testId('batch-back'));
+  // F-SCH-35 (Smx_HeaderMenu: RunWizard("", m_groupId, type); Frm_BatchWizard): the wizard opens on its first step, the PN Level
+  // of the remembered row ticked alone, every living PN Level offered behind the Project filter and Search.
+  await page.waitForSelector(testId('batch-step-1'));
+  if ((await page.locator(`${testId('batch-lines')} input:checked`).count()) !== 1) throw new Error('step 1 of the batch: exactly the PN Level of the remembered row is ticked');
+  await page.fill(testId('batch-search'), 'no such part');
+  await shows(testId('batch-no-line'), "Nothing matches 'no such part'.");
+  await page.fill(testId('batch-search'), '0332417130');
   await page.waitForSelector(`${testId('batch-lines')} input:checked`);
   await page.click(testId('batch-next'));
+  await page.waitForSelector(testId('batch-step-2'));
   await page.fill(testId('batch-end'), 'not a date');
   await shows(testId('batch-problem'), 'Forecasted Completion Date is not a valid date.');
   await page.fill(testId('batch-end'), '2027-09-30');
@@ -113,6 +119,9 @@ try {
   await page.click(testId('batch-next'));
   await page.waitForSelector(testId('batch-step-3'));
   await shows(testId('batch-summary'), '1 to create');
+  // F-SCH-37, R-SCH-130: the review is the shared grid, with the dates as the creation will write them.
+  await shows(`${testId('batch-review')} [role="columnheader"]:has-text("Deadline")`, 'Deadline');
+  await shows(testId('batch-review'), '2027-09-30');
   await page.click(testId('batch-edit'));
   await page.fill(testId('batch-edit-comments'), 'Edited in Review');
   await page.click(testId('batch-edit-apply'));

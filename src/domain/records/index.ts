@@ -5,3 +5,4 @@ export * from './policy';
 export * from './restore';
 export * from './refs';
 export * from './cascade';
+export * from './pick-many';

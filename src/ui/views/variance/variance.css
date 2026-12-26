@@ -16,11 +16,6 @@
 .variance-row--italic td { font-style: italic; }
 .variance-hint { text-decoration: underline dotted; cursor: help; }
 .variance-check { display: flex; align-items: center; gap: 6px; }
-.variance-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; cursor: pointer; }
-.variance-link:hover { text-decoration: underline; }
-.variance-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.variance-table th, .variance-table td { padding: 4px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
-.variance-table td { font-variant-numeric: tabular-nums; }
 
 /* Charts: three series in a fixed order (planned, earned, actual) and a
    diverging pair (under budget, overrun), each with its own step in the dark. */

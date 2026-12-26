@@ -78,7 +78,8 @@ describe('matrix entries (Tracker pack)', () => {
     expect(mixed.refusals.map((refused) => refused.refusal.code)).toEqual(['MX_AMOUNT_APART', 'MX_AMOUNT_APART']);
     const half = fx.type('line', 'cost', [{ target: item(fx.x1.id, a), value: '1250.50' }, { target: item(fx.x1.id, b), value: '10' }]);
     expect(half).toMatchObject({ written: 0 });
-    expect(fx.get('activity', made.id).forecastedTotalCost ?? null).toBeNull();
+    // Nothing of the gesture was written: the cost is still the 0 the activity was created with (R-SCH-87, Sch_Activities.AddRowWith).
+    expect(fx.get('activity', made.id).forecastedTotalCost).toBe(0);
     expect(fx.type('line', 'cost', [{ target: item(fx.x1.id, a), value: '2027-03-01' }]).refusals[0]!.refusal.code).toBe('MX_AMOUNT_DATE');
     expect(fx.type('line', 'cost', [{ target: item(fx.x1.id, a), value: '-5' }]).refusals[0]!.refusal.code).toBe('MX_AMOUNT_INVALID');
     expect(fx.type('line', 'cost', [{ target: { kind: 'total', rowId: fx.x1.id }, value: '5' }]).refusals[0]!.refusal.code).toBe('MX_TOTAL');

@@ -42,6 +42,8 @@ export const ganttViews: ViewDef[] = [
 
 /** The wording of the Tracker (Dom_GanttBar.InfoLine and LegendText, Gnt_Render, Gnt_Menu, Gnt_Baseline, frm_gantt_settings). */
 export const ganttLabels: Record<string, string> = {
+  // Dom_Gates.STATE_NO_MILESTONE, shown "No Closing Activity" (V-114).
+  'gantt.marker.nomilestone': 'No Closing Activity',
   'gantt.title': 'Gantt Chart',
   'gantt.empty': 'No activity in this scope.',
   'gantt.info.closedShown': 'Closed activities shown',

@@ -165,6 +165,14 @@ describe('"Open" on the line of an adjustment in the list of a cell (R-BUD-46, B
     const lines = cellList(f.services, model, model.rows.find((candidate) => candidate.role === 'total')!, col(model)).lines;
     const owned = lines.find((line) => line.owned);
     expect(owned).toMatchObject({ amount: 35000, open: null });
+    // R-BUD-46 (Bmx_CellList.CellRows, LIST_ADJUSTMENT): an adjustment is listed as a line "Adjustment", never under the mark of its place in the rows.
+    expect(owned!.values.join('|')).not.toContain('~');
+    expect(owned!.values).toContain('Adjustment');
+    // The list of an ACTUAL cell is not the list of a forecast: it says so, and the screen titles it "Entries of this Cell".
+    expect(cellList(f.services, model, model.rows.find((candidate) => candidate.role === 'total')!, col(model)).computed).toBe(false);
+    const forecast = pivot({ layout: 'FORECAST' });
+    expect(cellList(f.services, forecast, forecast.rows[0]!, null).computed).toBe(true);
+    expect([f.ws.i18n.t('budget.pivot.list.title'), f.ws.i18n.t('budget.pivot.list.title.entered')]).toEqual(['Forecast of the Cell', 'Entries of this Cell']);
     expect(lines.filter((line) => !line.owned).every((line) => line.open?.entity === 'budgetEntry')).toBe(true);
     expect(entryOpenedInExtension(f.services, model, owned!.owned!)).toBe(true);
     expect(said[said.length - 1]).toContain('Unknown PN Level / UNKNOWN / Adjustment (ACTUAL), Nov 2026: 350.00 USD.\nTotal typed: 6,350.00 USD.');

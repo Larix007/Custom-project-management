@@ -49,6 +49,12 @@ export interface Store extends Reader {
   /** As `tx`, a business refusal being returned as a value. */
   tryTx<R>(gesture: GestureInfo, fn: (w: Writer) => R): Result<R>;
   /**
+   * Would a transaction that writes this be accepted? Runs `fn` and every rule as `tx` does, then takes everything
+   * back: nothing stays written, nothing enters the history, no change is announced. Null when it would be accepted,
+   * else the refusal the write would get, word for word (the working copy of a window is checked this way).
+   */
+  probe(fn: (w: Writer) => void): Refusal | null;
+  /**
    * Runs a use case made of several transactions as ONE gesture: one history entry holds what
    * they all wrote. `fn` may return a promise: the group closes when it settles. What was
    * committed before a failure stays written, and stays one entry.

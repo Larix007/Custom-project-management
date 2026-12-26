@@ -20,5 +20,6 @@
 .mx-mass__row { display: grid; grid-template-columns: 240px 1fr; gap: 10px; align-items: start; margin-bottom: 6px; }
 .mx-mass__comment { display: flex; flex-direction: column; gap: 4px; }
 .mx-batch__type { display: block; padding: 2px 6px; }
-.mx-batch__review { max-height: 190px; overflow: auto; margin: 0; padding-left: 18px; font-size: 12px; }
-.mx-batch__review li[data-verdict="refused"] { color: var(--red); }
+.mx-batch__filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.mx-batch__filters input[type="search"] { flex: 1 1 180px; min-width: 0; }
+.mx-batch__refused { color: var(--red); }

@@ -121,6 +121,19 @@
 .grid__row--selected .grid__actions { background: var(--accent-tint) !important; }
 .grid__row:hover .grid__actions-inner, .grid__row--current .grid__actions-inner, .grid__actions-inner:focus-within { visibility: visible; }
 .grid__actions--always, .grid__actions--always .grid__actions-inner { visibility: visible; background: var(--surface) !important; }
+.grid__row:hover .grid__actions--always, .grid__row:hover .grid__actions--always .grid__actions-inner { background: var(--line-soft) !important; }
+/* Embedded in a window or a panel: as tall as its rows (the scroll area carries the limit), no fill of the parent. */
+/* Embedded (a dialog, a section, a panel): as high as its rows up to a limit, as wide as its place - its columns never widen what holds it, they scroll. */
+.grid--embedded { height: auto; flex: none; width: 100%; min-width: 0; contain: inline-size; }
+/* Texts over several lines: the hosting view gives the rows the height they need. */
+.grid--wrap .grid__table tbody td { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; vertical-align: top; padding-top: 5px; }
+.grid--embedded .grid__scroll { flex: 0 1 auto; }
+.grid--embedded .grid__empty { padding: 14px 16px; }
+.grid--embedded .grid__report { bottom: 8px; }
+/* A control drawn inside a cell (a button, a link): it takes the clicks, the cell keeps the selection. */
+.grid__control { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.grid__link { padding: 0; border: 0; background: transparent; color: var(--accent-dark); font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.grid__link:hover { text-decoration: underline; }
 .grid__spacer td { padding: 0 !important; border: 0 !important; }
 
 .grid__editor { display: block; width: 100%; height: 100%; }

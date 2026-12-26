@@ -13,9 +13,12 @@ import { usageTotal } from '../../../domain/referentials/usage';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { referentialDialogs, type ReferentialDialogState } from './state';
+
+type UsageLine = ReturnType<typeof recordUsage>[number];
 
 const close = (): void => referentialDialogs.set({});
 
@@ -23,19 +26,24 @@ function UsageList({ entity, id }: { entity: string; id: string }): JSX.Element 
   const app = useApp();
   const lines = recordUsage(app.ws, entity, id);
   if (lines.length === 0) return <p class="dialog__text" data-testid="usage-none">{app.t('referentials.usage.none')}</p>;
+  const columns: GridColumn<UsageLine>[] = [
+    { id: 'where', title: app.t('referentials.usage.col.where'), kind: 'text', width: 180, value: (line) => line.entityLabel },
+    { id: 'field', title: app.t('referentials.usage.col.field'), kind: 'text', width: 160, value: (line) => line.fieldLabel },
+    {
+      id: 'count', title: app.t('referentials.usage.col.count'), kind: 'integer', width: 110, value: (line) => line.ids.length,
+      text: (line) => `${line.ids.length}${line.hidden > 0 ? ` ${app.t('referentials.usage.deleted', { count: line.hidden })}` : ''}`,
+    },
+    {
+      id: 'records', title: app.t('referentials.usage.col.records'), kind: 'text', width: 320,
+      value: (line) => `${line.titles.join(', ')}${line.ids.length > line.titles.length ? ` ${app.t('referentials.usage.more', { count: line.ids.length - line.titles.length })}` : ''}`,
+    },
+  ];
   return (
-    <table class="guide-table" data-testid="usage-table">
-      <thead><tr><th>{app.t('referentials.usage.col.where')}</th><th>{app.t('referentials.usage.col.field')}</th><th>{app.t('referentials.usage.col.count')}</th><th>{app.t('referentials.usage.col.records')}</th></tr></thead>
-      <tbody>
-        {lines.map((line) => (
-          <tr key={`${line.entity}.${line.field}`}>
-            <td>{line.entityLabel}</td><td>{line.fieldLabel}</td>
-            <td>{line.ids.length}{line.hidden > 0 ? ` ${app.t('referentials.usage.deleted', { count: line.hidden })}` : ''}</td>
-            <td>{line.titles.join(', ')}{line.ids.length > line.titles.length ? ` ${app.t('referentials.usage.more', { count: line.ids.length - line.titles.length })}` : ''}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    // Where a record is used is a table like another (principle B): sorted, filtered, searched, copied, exported.
+    <DataGrid<UsageLine>
+      testId="usage-table" label={app.t('referentials.usage.col.where')} columns={columns} rows={lines} rowId={(line) => `${line.entity}.${line.field}`}
+      selectable={false} embedded={{ maxRows: 8 }} stateKey="referentials.usage" features={{ fill: false }}
+    />
   );
 }
 

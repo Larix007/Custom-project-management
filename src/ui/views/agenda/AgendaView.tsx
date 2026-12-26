@@ -8,7 +8,8 @@ import { agendaOptions, closeLineItem, lineRecordOf, readAgenda, saveComments, t
 import { contextOf } from '../../../application/work/context';
 import { csvOptionsFor } from '../../../application/tables/csv';
 import { exportTable } from '../../../application/tables/export';
-import { horizonDaysForWeeks, tryWeeksField } from '../../../domain/agenda/agenda';
+import { firstReason, menuLine } from '../../../application/commands';
+import { cellUrgency, horizonDaysForWeeks, tryWeeksField } from '../../../domain/agenda/agenda';
 import { bandLabel, displayLabel, flagText, infoLine } from '../../../domain/agenda/wording';
 import { firstWeekday } from '../../../domain/personal/formats';
 import { Button } from '../../kit/Button';
@@ -64,8 +65,9 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
 
   const format = (line: AgendaLine, column: GridColumn<AgendaLine>): CellFormat | undefined => {
     if (column.id === 'due' || column.id === 'next') {
-      const tone = column.id === 'due' ? line.urgency : line.band === 'overdue' ? 'overdue' : 'normal';
-      return tone === 'overdue' ? { tone: 'bad', label: t('agenda.band.overdue') } : tone === 'near' && column.id === 'due' ? { tone: 'warn' } : undefined;
+      // R-PLN-70: each date cell is coloured on its OWN value (Agd_View.ApplyDeadlineRules on both columns); an empty cell never is.
+      const tone = cellUrgency(column.id === 'due' ? line.due : line.next, agenda.today, agenda.result.warningDays);
+      return tone === 'overdue' ? { tone: 'bad', label: t('agenda.band.overdue') } : tone === 'near' ? { tone: 'warn' } : undefined;
     }
     if (column.id === 'label') return line.blocked ? { tone: 'bad', bold: line.indent === 0 } : line.indent === 0 ? { bold: true } : { tone: 'muted' };
     if (column.id === 'flag' && line.flags.length > 0) return { tone: 'warn' };
@@ -75,8 +77,9 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
   const targetOf = (line: AgendaLine) => ({ target: { kind: line.indent === 0 ? 'item' as const : 'sub' as const, id: line.id }, label: displayLabel({ ...line, indent: 0 }, t as never), current: line.followUp });
   const setWeeks = (text: string): void => {
     const read = tryWeeksField(text, options.weeks);
-    if (!read.ok) { app.notifier.note(t('agenda.weeksProblem', { ...options.weeks }), { level: 'warning' }); return; }
+    // C-PLN-57: a refused value leaves the field on the number in force (the page was not rebuilt on anything else).
     setWeeksText(null);
+    if (!read.ok) { app.notifier.note(t('agenda.weeksProblem', { ...options.weeks }), { level: 'warning' }); return; }
     if (options.weeksSetting) {
       const written = ws.settings.set(options.weeksSetting, read.weeks);
       if (!written.ok) app.notifier.note(app.say(written.refusal), { level: 'warning' });
@@ -128,17 +131,22 @@ export function AgendaView({ view, projectId }: ViewProps): JSX.Element {
         menuItems={(target) => {
           // F-PLN-57: the entries of a line; what writes is greyed while the workspace is read-only.
           const line = target.rowIds[0] ? byId.get(target.rowIds[0]) : undefined;
-          const writable = !ws.store.readOnly().on;
+          // F-PLN-58: a greyed entry says why (no line under the pointer, read-only workspace, an item of the project itself).
+          const locked = ws.store.readOnly();
+          const noLine: readonly [boolean, string] = [line === undefined, t('agenda.postpone.select')];
+          const readOnly: readonly [boolean, string] = [locked.on, t('readOnly.banner', { reason: locked.reason ?? '' })];
+          const reads = firstReason(noLine);
+          const writes = firstReason(noLine, readOnly);
           return [
-            { kind: 'command', id: 'open', label: t('agenda.open'), enabled: line !== undefined },
-            { kind: 'command', id: 'postpone', label: t('agenda.postpone'), enabled: line !== undefined && writable },
-            ...(subItems ? [{ kind: 'command' as const, id: 'addSub', label: t('agenda.addSub'), enabled: line !== undefined && writable }] : []),
-            { kind: 'command', id: 'close', label: t('agenda.close'), enabled: line !== undefined && writable },
+            menuLine('open', t('agenda.open'), reads),
+            menuLine('postpone', t('agenda.postpone'), writes),
+            ...(subItems ? [menuLine('addSub', t('agenda.addSub'), writes)] : []),
+            menuLine('close', t('agenda.close'), writes),
             { kind: 'separator' },
-            ...(options.scheduleView ? [{ kind: 'command' as const, id: 'schedule', label: t('agenda.showInSchedule'), enabled: line !== undefined }] : []),
+            ...(options.scheduleView ? [menuLine('schedule', t('agenda.showInSchedule'), reads)] : []),
             // F-PLN-57: the line of the item (its PN Level), greyed for an item of the project itself.
-            { kind: 'command', id: 'line', label: t('agenda.openLine'), enabled: line !== undefined && lineRecordOf(services, line.itemId) !== undefined },
-            { kind: 'command', id: 'project', label: t('agenda.openProject'), enabled: line !== undefined && line.projectId !== '' },
+            menuLine('line', t('agenda.openLine'), firstReason(noLine, [line !== undefined && lineRecordOf(services, line.itemId) === undefined, t('agenda.noLine')])),
+            menuLine('project', t('agenda.openProject'), firstReason(noLine, [line?.projectId === '', t('agenda.noProject')])),
             // F-PLN-57: the commands the pack adds to this menu (Open Budget), on the project of the line.
             ...(line && line.projectId !== '' ? app.menu(packMenu, packScope(line)) : []),
             { kind: 'separator' },

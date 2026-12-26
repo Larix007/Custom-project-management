@@ -1,0 +1,31 @@
+{
+ "Dom_BudgetAnnual": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried.",
+ "Dom_Spread": {
+  "Equal split (start -> end)": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried.",
+  "All on the start date": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried.",
+  "All on the end date": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried."
+ },
+ "Bud_EntryForm": {
+  "(Yearly allocation": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried.",
+  "Amount spread over": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried.",
+  "The activity has nothing to spread over: it needs a forecasted completion date AND a lead time.": "Unreachable code of the Tracker (R-BUD-97, inventaire 11 § 7): the gesture is refused before this text can be shown; not carried.",
+  "The Budget sheet was out of date and has been redrawn.": "Only for the workbook: the sheet of the Budget is redrawn when it is out of date; a view of the application is always computed from the data.",
+  "Select the line to delete again.": "Only for the workbook: the sheet of the Budget is redrawn when it is out of date; a view of the application is always computed from the data."
+ },
+ "Dom_BudgetTree": {
+  "Budget Type is required.": "Rendered word for word from the engine template (BUD_DIM_REQUIRED \"{label} is required.\", BUD_DIM_INVALID \"Invalid {label} value: '{value}'.\") with the label of the dimension.",
+  "Invalid Budget Type value: '": "Rendered word for word from the engine template (BUD_DIM_REQUIRED \"{label} is required.\", BUD_DIM_INVALID \"Invalid {label} value: '{value}'.\") with the label of the dimension.",
+  "Invalid Expense Category value: '": "Rendered word for word from the engine template (BUD_DIM_REQUIRED \"{label} is required.\", BUD_DIM_INVALID \"Invalid {label} value: '{value}'.\") with the label of the dimension."
+ },
+ "Bud_Orders": {
+  "Stored Project": "Internal key of the form (the values the order held when it opened), never shown.",
+  "Stored Status": "Internal key of the form (the values the order held when it opened), never shown.",
+  "Stored Amount": "Internal key of the form (the values the order held when it opened), never shown.",
+  "The project of an order with lines cannot change: its lines cover PN Levels of project": "Rendered word for word from the engine template BUD_PO_PROJECT_LOCKED (\"... its lines cover {lines} of project {project}. Delete the lines first.\") with the plural label of the level."
+ },
+ "Bmx_Menu": {
+  "The Budget sheet was out of date and has been redrawn.": "Only for the workbook: the sheet of the Budget is redrawn when it is out of date; a view of the application is always computed from the data.",
+  "Right-click the row again.": "Only for the workbook: the sheet of the Budget is redrawn when it is out of date; a view of the application is always computed from the data.",
+  "Right-click the cell again.": "Only for the workbook: the sheet of the Budget is redrawn when it is out of date; a view of the application is always computed from the data."
+ }
+}

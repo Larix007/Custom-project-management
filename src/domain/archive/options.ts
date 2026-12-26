@@ -5,6 +5,7 @@
 // no table, no column and no status.
 import type { EntityDef } from '../model/schema';
 import type { ArchiveShape, Rename } from './format';
+import type { WorkbookRepair } from './repairs';
 
 export const ARCHIVE_FEATURE = 'archive';
 
@@ -14,6 +15,12 @@ export interface RelinkDef {
   numberField: string;
   /** A living row that names a deleted target refuses the import (the parts of the PN Levels). */
   refuseDeleted?: boolean;
+  /**
+   * R-DAT-49: a row that cannot come back without a target the workspace does not hold brings it along — the target is
+   * created in the gesture of the import, under the number the file names, with these other values (`{number}` is replaced).
+   * Without it, such a file is refused and names what to create first.
+   */
+  create?: Record<string, string>;
 }
 
 /** A value an older file does not carry, taken from another column (schema < `below`). */
@@ -61,6 +68,8 @@ export interface WorkbookDef {
   warnings?: { table: string; column?: string; text: string }[];
   /** Where a workbook says the schema it was written under: the table, and the key of the row. */
   schema?: { table: string; key: string };
+  /** R-IMP-94: the one-off repairs an older file may still need, replayed on its rows in this order. */
+  repairs?: WorkbookRepair[];
 }
 
 export interface ArchiveFeature {

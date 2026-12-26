@@ -9,8 +9,10 @@ import { CheckpointOverlays } from './GateDrawer';
 import { GatesBoard, GateStrip } from './GatesBoard';
 import { MilestonesView } from './MilestonesView';
 import { CheckpointsWidget, GatesWidget } from './widgets';
+import { CHECKPOINT_OPTION_SCHEMA } from '../../../domain/checkpoints/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('checkpoints', CHECKPOINT_OPTION_SCHEMA);
   plugins.views.register('checkpoints', MilestonesView);
   plugins.views.register('gates', GatesBoard);
   plugins.projectStrips.register('checkpoints.gates', GateStrip);

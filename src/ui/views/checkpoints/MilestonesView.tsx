@@ -4,6 +4,7 @@
 // view on the shared grid: the pack names the columns and the Show choices.
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
+import { firstReason, menuLine } from '../../../application/commands';
 import { addMissing, addMissingText, creatableTypes, detailText, missingWithTemplate, readDerived, type CheckpointRow } from '../../../application/checkpoints/derived';
 import { csvOptionsFor } from '../../../application/tables/csv';
 import { exportTable } from '../../../application/tables/export';
@@ -128,15 +129,24 @@ export function MilestonesView({ view, projectId }: ViewProps): JSX.Element {
         onExport={(table, kind) => app.notifier.note(t('records.exported', { file: exportTable(app.env, table, kind, { csv: csvOptionsFor(ws.config.pack().locale) }) }))}
         menuItems={(target) => {
           const row = target.rowIds[0] ? byKey.get(target.rowIds[0]) : undefined;
-          const canAdd = row !== undefined && !ws.store.readOnly().on && creatableTypes(services, row).length > 0;
+          // F-PLN-58: a greyed entry says why (no row, read-only workspace, nothing missing, nothing creatable here, a checkpoint of the project itself).
+          const locked = ws.store.readOnly();
+          const noRow: readonly [boolean, string] = [row === undefined, app.say({ code: 'CHECKPOINT_SELECT_PROJECT', message: '' })];
+          const reads = firstReason(noRow);
+          const named = { name: row?.def.name ?? '' };
+          const canAdd = firstReason(
+            noRow, [locked.on, t('readOnly.banner', { reason: locked.reason ?? '' })],
+            [row !== undefined && row.missing.length === 0, app.say({ code: 'CHECKPOINT_NOTHING_MISSING', message: '', params: named })],
+            [row !== undefined && creatableTypes(services, row).length === 0, app.say({ code: 'CHECKPOINT_NOT_CREATABLE', message: '', params: named })],
+          );
           return [
-            { kind: 'command', id: 'detail', label: t('checkpoints.detail'), enabled: row !== undefined },
-            { kind: 'command', id: 'add', label: t('checkpoints.addMissing'), enabled: canAdd },
-            { kind: 'command', id: 'check', label: t('checkpoints.check'), enabled: row !== undefined },
+            menuLine('detail', t('checkpoints.detail'), reads),
+            menuLine('add', t('checkpoints.addMissing'), canAdd),
+            menuLine('check', t('checkpoints.check'), reads),
             { kind: 'separator' },
             // F-PLN-47: the records of the row; the line is greyed on a checkpoint of the project itself.
-            { kind: 'command', id: 'line', label: t('checkpoints.openLine'), enabled: row !== undefined && lineEntity(row) !== undefined },
-            { kind: 'command', id: 'project', label: t('checkpoints.openProject'), enabled: row !== undefined },
+            menuLine('line', t('checkpoints.openLine'), firstReason(noRow, [row !== undefined && lineEntity(row) === undefined, t('checkpoints.noLine')])),
+            menuLine('project', t('checkpoints.openProject'), reads),
             // F-PLN-47: the commands the pack adds to this menu (Open Budget), on the project of the row.
             ...(row ? app.menu(packMenu, { project: row.projectId }) : []),
             { kind: 'separator' },

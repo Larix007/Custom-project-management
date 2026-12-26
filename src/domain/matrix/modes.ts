@@ -71,7 +71,7 @@ export function normalMode(modes: readonly MatrixMode[], text: string, subItemsW
  */
 export function modeLabel(modes: readonly MatrixMode[], mode: MatrixMode, subItems: boolean, showing: string, subItemsWord: string): string {
   if (mode.key === baseMode(modes).key && !subItems) return '';
-  return `${showing} ${mode.label}${subItems ? ` + ${subItemsWord}` : ''}`;
+  return `${showing} ${mode.infoLabel ?? mode.label}${subItems ? ` + ${subItemsWord}` : ''}`;
 }
 
 export interface ModeChoice {

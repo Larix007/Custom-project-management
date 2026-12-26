@@ -82,6 +82,8 @@ export function startBefore(due: IsoDate, ownLead: unknown, defaultLead?: unknow
 export const earlierOf = (a: IsoDate, b: IsoDate): IsoDate => (a <= b ? a : b);
 /** R-PLN-70: before today is overdue; up to `warningDays` ahead is near. */
 export const urgencyOf = (date: IsoDate, asOf: IsoDate, warningDays: number): Urgency => (date < asOf ? 'overdue' : day(date) - day(asOf) <= warningDays ? 'near' : 'normal');
+/** R-PLN-70: the colour of a date CELL (due date, next action), each on its own value: red before the day of the agenda, yellow from that day to `warningDays` after, nothing beyond; an empty cell is never coloured. */
+export const cellUrgency = (date: IsoDate | null, asOf: IsoDate, warningDays: number): Urgency | null => (date === null ? null : urgencyOf(date, asOf, warningDays));
 /** R-PLN-67: everything late is in, then up to the horizon. */
 export const isWithinHorizon = (date: IsoDate, asOf: IsoDate, horizonDays: number): boolean => day(date) - day(asOf) <= horizonDays;
 /** The first day of the week of a date; weeks start on `firstWeekday` (1 = Monday … 7 = Sunday): Monday as in the Tracker, else the day the user chose. */

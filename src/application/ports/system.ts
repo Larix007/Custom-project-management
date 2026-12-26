@@ -15,6 +15,8 @@ export interface DeviceMemory {
   get(key: string): string | null;
   /** Keeps the text; a device that refuses keeps it for the session at most. */
   set(key: string, value: string): void;
+  /** The keys kept, where the device can list them: what a profile takes along when it is duplicated or exported. */
+  keys?(): string[];
 }
 
 /** The identity of the user of this device: a name, asked once. */

@@ -272,6 +272,23 @@ describe('the report of a project (F-VAR-01, R-VAR-45)', () => {
     expect(result.data.months.map((month) => month.flagged)).toEqual([true, false, false, false, false]);
   });
 
+  it('C-VAR-43 (Dom_VarianceAlert.IsEligible) a month is judged once it is past, or when it is the current month AND carries an actual; a month to come never is', () => {
+    seed();
+    // Today is 2026-12-10. December carries a forecast only: not judged yet, however large its gap.
+    f.activity({ transition: f.x1.id, type: f.partTypes[1]!.id, forecastedTotalCost: 900, forecastedCompletionDate: '2026-12-20', leadTime: 0 });
+    const judged = (): [string, boolean, boolean][] => report().data.months.filter((month) => month.month >= '2026-11' && month.month <= '2027-01').map((month) => [month.month, month.eligible, month.flagged]);
+    expect(judged()).toEqual([['2026-11', true, false], ['2026-12', false, false], ['2027-01', false, false]]);
+    expect(rowOf(section(report(), 'monthly'), 'Dec 2026').cells.gap?.tone).toBe('muted');
+    // An actual typed in the current month: December is judged, and its gap (900.00 against 10.00) is over 10 % of the forecast.
+    f.entry('ACTUAL', 'MANAGED', 'OTHER', '2026-12', 1000);
+    expect(judged()).toEqual([['2026-11', true, false], ['2026-12', true, true], ['2027-01', false, false]]);
+    expect(rowOf(section(report(), 'monthly'), 'Dec 2026').cells.gap?.tone).toBe('alert');
+    // The month after stays muted whatever it carries: an actual cannot be typed there, and a forecast alone is not judged.
+    expect(rowOf(section(report(), 'monthly'), 'Jan 2027').muted).toBe(true);
+    // The months are named as the Budget names them, whatever the language of the interface: words of the pack.
+    expect(f.ws.config.pack().labels?.['variance.monthNames']).toBe(f.ws.config.pack().labels?.['budget.monthNames']);
+  });
+
   it('F-VAR-18, R-VAR-41, C-VAR-05, C-VAR-06 the thresholds are settings of the workspace; 0 turns one off, both off is said', () => {
     seed();
     expect(f.ws.settings.set('Tracker_VarianceAlertPercent', 0).ok).toBe(true);

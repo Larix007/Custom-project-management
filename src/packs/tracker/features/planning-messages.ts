@@ -60,6 +60,9 @@ export const TRACKER_PLAN_MESSAGES: Partial<Record<PlanCode, string>> = {
   BL_TAKE_ALL_Q: 'Take a Schedule baseline of all {count} open projects? Each project gets its own version, named "{name}", with the same reason and approver. A version can never be changed or deleted.',
   BL_GONE: 'A version compared no longer exists: Compare Baselines... again.',
   RV_CHOSEN: 'A chosen baseline version is on display, read-only.\nClear Baseline Version in Budget Filters... to work on the active version.',
+  // Bud_Baseline (StartQuestion): the draft takes every activity of the forecast (the engine says "item").
+  RV_START_FIRST: 'This project has no baseline yet. Its first version, draft v{next}, starts from the forecast of today (every activity and adjustment copied month by month, the not dated included) or blank (its amounts typed in the Budget). Apply Revision approves it.',
+  RV_START_NEXT: 'Start a revision of version {active}: the draft v{next} takes the forecast of today (every activity and adjustment, month by month, the not dated included) or starts blank (its amounts typed in the Budget). Version {active} stays in force until the revision is applied.',
   Q_REPLACED: '{count} forecast date(s) will be replaced.',
   Q_BOTH: 'Both levels change: {upper} project step date(s) and {lower} date(s) in {lines} PN Level(s).',
   Q_UPPER: '{upper} project step date(s) change; no PN Level date changes.',
@@ -91,4 +94,5 @@ export const planningLabels: Record<string, string> = {
   'planning.baseline.take': 'Take Schedule Baseline...',
   'planning.baseline.list': 'Schedule Baselines...',
   'planning.selectFirst': 'Select the cell of an activity first.',
+  'planning.dependencies.select': 'Select the cell of an activity first.',
 };

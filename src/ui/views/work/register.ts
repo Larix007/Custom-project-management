@@ -6,8 +6,10 @@ import type { Register } from '../../shell/plugins';
 import { workCommands } from './commands';
 import { datesPart, sourcingListPart, sourcingPart, eventsPart, labelsListPart } from './form-parts';
 import { WorkDialogs } from './LevelChangeDialog';
+import { WORK_OPTION_SCHEMA } from '../../../domain/work/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('work', WORK_OPTION_SCHEMA);
   plugins.overlays.register('work.dialogs', WorkDialogs);
   plugins.commands.register('work', workCommands);
   // What the windows of the pack ask of this feature, by name (`features.forms`).

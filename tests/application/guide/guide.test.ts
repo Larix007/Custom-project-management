@@ -160,6 +160,25 @@ describe('lead times and start date of a project (F-SCH-23, F-CFG-35, R-CFG-43)'
     expect(projectDates(ws, project.id).rows[0]!.cell).toBe('12');
   });
 
+  it('R-CFG-43 the After column names the predecessor TYPES by their name - never the activity of one line, never a code (Tst_Guide.TestLeadTimes, LT_AFTER)', async () => {
+    const { ws, project, x1, x2, activity, partTypes } = await trackerFixture();
+    const [first, second, third] = partTypes;
+    ws.store.tx({ label: 't' }, (w) => { w.update('activityType', second!.id, { predecessors: [first!.id] }); w.update('activityType', third!.id, { predecessors: [first!.id, second!.id] }); });
+    // The predecessor exists on one line only, and not at all for the third type: the row still names the types.
+    activity({ transition: x1.id, type: first!.id });
+    activity({ transition: x1.id, type: second!.id });
+    activity({ transition: x2.id, type: second!.id });
+    activity({ transition: x2.id, type: third!.id });
+    const rows = projectDates(ws, project.id).rows;
+    const after = (code: string): string => rows.find((row) => row.code === code)!.after;
+    expect(after(second!.id)).toBe(String(first!.name));
+    expect(after(third!.id)).toBe(`${String(first!.name)}, ${String(second!.name)}`);
+    for (const row of rows) {
+      expect(row.after).not.toContain('P-100');
+      expect(row.after).not.toContain(first!.id);
+    }
+  });
+
   it('writes the start date on the anchor and calculates the project from it, as ONE gesture (F-SCH-23, C-CFG-45)', async () => {
     const { ws, project, activity, projectTypes } = await trackerFixture();
     const anchor = projectTypes.find((type) => type.id === 'LAUNCH_GATE_A') ?? projectTypes[0]!;

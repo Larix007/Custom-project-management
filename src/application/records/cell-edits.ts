@@ -28,6 +28,13 @@ export interface CellWriteReport {
   gestureId?: string;
 }
 
+/** What the cells of a gesture change, record by record (the last value given to a cell wins). */
+export function cellPatches(cells: readonly CellWrite[]): Map<string, Record<string, unknown>> {
+  const patches = new Map<string, Record<string, unknown>>();
+  for (const cell of cells) patches.set(cell.id, { ...patches.get(cell.id), [cell.field]: cell.value });
+  return patches;
+}
+
 /**
  * Writes the cells in one gesture. Each refusal names its record (and its
  * field, when the kernel knows it): the gesture is tried again without that

@@ -92,8 +92,12 @@ export interface CommandRegistry {
   menu(ids: readonly string[], ctx: Ctx): MenuItem[];
 }
 
-/** Said of a command the workspace has no use for, to whoever runs it by its id. */
+/**
+ * Said of a command the workspace has no use for, to whoever runs it by its id. The interface says it in its
+ * language under `refusal.COMMAND_UNAVAILABLE` (the code of the refusal a run of such a command gets).
+ */
 export const UNAVAILABLE = 'This workspace has nothing this command applies to.';
+export const UNAVAILABLE_CODE = 'COMMAND_UNAVAILABLE';
 
 const isAvailable = (command: Command): boolean => command.available === undefined || command.available();
 
@@ -179,7 +183,7 @@ export function createCommandRegistry(): CommandRegistry {
       const state = registry.state(id, ctx);
       if (!state.enabled) {
         return refused({
-          code: command.writes && ctx.services.store.readOnly().on ? 'READ_ONLY' : 'COMMAND_DISABLED',
+          code: !isAvailable(command) ? UNAVAILABLE_CODE : command.writes && ctx.services.store.readOnly().on ? 'READ_ONLY' : 'COMMAND_DISABLED',
           message: state.reason ?? '', params: { id },
         });
       }

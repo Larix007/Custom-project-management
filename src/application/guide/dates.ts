@@ -33,6 +33,18 @@ function openItems(ctx: WorkContext, projectId: string): { item: Rec; root: bool
   return linesOf(ctx, projectId).flatMap((line, index) => itemsOfLine(ctx, line).filter((item) => !isClosed(statusContext(ctx), item[fields.status])).map((item) => ({ item, root: index === 0 })));
 }
 
+/**
+ * R-CFG-43 (Set_GuideDates.NamesOf, Tst_Guide.TestLeadTimes LT_AFTER): "Name, Name" - the TYPES an item comes after, each by
+ * its name: its own predecessors, else those of its type. A row stands for every line of the project, so it never names the
+ * item of one line; the step an item only follows for want of a predecessor (the first of the line, the order of the
+ * columns) is not one it was given, and is not named. Without a catalogue of types, the items it names itself.
+ */
+function afterNames(ctx: WorkContext, services: DateServices, itemId: string): string {
+  const names = predecessorsOf(services, itemId).filter((link) => link.source !== 'first' && link.source !== 'order')
+    .map((link) => (link.type ? typeName(ctx, link.type) : link.label)).filter((name) => name !== '');
+  return [...new Set(names)].join(', ');
+}
+
 /** One row per type of the open items of the project, in the order of the catalogue. */
 export function leadRows(services: DateServices, projectId: string): LeadRow[] {
   const ctx = contextOf(services);
@@ -47,7 +59,7 @@ export function leadRows(services: DateServices, projectId: string): LeadRow[] {
     const lead = isBlank(own) ? defaultLeadOf(ctx, item) : own;
     return {
       code, name: typeName(ctx, types?.get(code)) || code, lead: typeof lead === 'number' && lead >= 0 ? lead : -1,
-      after: predecessorsOf(services, item.id).map((link) => link.label).join(', '), root, date: textOf(item[fields.end]),
+      after: afterNames(ctx, services, item.id), root, date: textOf(item[fields.end]),
     };
   });
   entries.sort((a, b) => rank(a.code) - rank(b.code));

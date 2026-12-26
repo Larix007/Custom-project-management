@@ -36,6 +36,8 @@ const en: Record<string, string> = {
   "imports.mapping.column": "Column of the profile",
   "imports.mapping.header": "Column of the file",
   "imports.mapping.none": "(none)",
+  "imports.estimate.answer": "Answer",
+  "imports.estimate.carried": "What the row carries",
   "imports.mapping.required": "required",
   "imports.mapping.missing": "Required columns without a column of the file: {columns}.",
   "imports.preview.rows": "{count} row(s) read, {eligible} eligible.",
@@ -183,8 +185,7 @@ const ENGINE_FR: Record<string, string> = {
 };
 
 const fr: Record<string, string> = {
-  // A structured import: the sentences not yet said in French keep their English wording.
-  ...engine(ESTIMATE_MESSAGES),
+  // A structured import: every sentence of the engine has its French wording (tests/application/imports/estimate-texts.test.ts).
   ...engine(ESTIMATE_TEXTS_FR),
   "imports.estimate.command": "Importer : {label}…",
   ...engine(ENGINE_FR),
@@ -210,6 +211,8 @@ const fr: Record<string, string> = {
   "imports.mapping.column": "Colonne du profil",
   "imports.mapping.header": "Colonne du fichier",
   "imports.mapping.none": "(aucune)",
+  "imports.estimate.answer": "Réponse",
+  "imports.estimate.carried": "Ce que porte la ligne",
   "imports.mapping.required": "obligatoire",
   "imports.mapping.missing": "Colonnes obligatoires sans colonne du fichier : {columns}.",
   "imports.preview.rows": "{count} ligne(s) lue(s), {eligible} retenue(s).",

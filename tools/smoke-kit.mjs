@@ -82,6 +82,38 @@ export async function openStage(name, options = {}) {
   return t;
 }
 
+/**
+ * The gestures on the cells of a grid (the shared table of the application), for a script that holds its own page:
+ * `page` gives the page in front.
+ */
+export function gridCells(page) {
+  /** A cell of a grid (the shared table of the application): by the id of its row and of its column. */
+  const cellAt = (grid, rowId, column) => `${testId(grid)} tr[data-row-id="${rowId}"] td[data-column="${column}"]`;
+  /** Types in a cell as in a spreadsheet: the cell is selected, the text replaces what it held, Enter keeps it ("" empties it). */
+  const typeCell = async (grid, rowId, column, text) => {
+    await page().click(cellAt(grid, rowId, column));
+    if (text === '') { await page().keyboard.press('Delete'); return; }
+    await page().keyboard.type(text);
+    await page().keyboard.press('Enter');
+  };
+  /** Picks a choice of a list cell by its value ("" for none): F2 opens the list, the choice is clicked. */
+  const pickCell = async (grid, rowId, column, value) => {
+    await page().click(cellAt(grid, rowId, column));
+    await page().keyboard.press('F2');
+    await page().click(`[role="listbox"] [role="option"][data-value="${value}"]`);
+  };
+  /** The choices a list cell offers: [value, label] each; the list is closed again. */
+  const cellChoices = async (grid, rowId, column) => {
+    await page().click(cellAt(grid, rowId, column));
+    await page().keyboard.press('F2');
+    await page().waitForSelector('[role="listbox"] [role="option"]');
+    const choices = await page().$$eval('[role="listbox"] [role="option"]', (options) => options.map((option) => [option.getAttribute('data-value'), option.textContent]));
+    await page().keyboard.press('Escape');
+    return choices;
+  };
+  return { cellAt, typeCell, pickCell, cellChoices };
+}
+
 /** The gestures of a user on the page in front of the stage. */
 function gestures(t) {
   const textOf = async (selector) => (await t.page.innerText(selector)).replace(/\s+/g, ' ').trim();
@@ -134,9 +166,10 @@ function gestures(t) {
   const selectRow = async (within, text) => {
     await t.page.locator(`${within} tbody tr[data-row-id]`).filter({ hasText: text }).first().locator('input[type="checkbox"]').check();
   };
+  const { cellAt, typeCell, pickCell, cellChoices } = gridCells(() => t.page);
   /** With SMOKE_SHOTS: the station in light and dark at full width, then in light at the width of a phone. */
   const next = async (title) => { await t.page.click(testId('guide-next')); await expectText(testId('guide-title'), title); };
-  return { textOf, expectText, expectNoText, gone, go, saved, command, choose, pick, answer, dismissNotes, openRow, selectRow, next };
+  return { textOf, expectText, expectNoText, gone, go, saved, command, choose, pick, answer, dismissNotes, openRow, selectRow, cellAt, typeCell, pickCell, cellChoices, next };
 }
 
 /** "All commands" and the palette. */

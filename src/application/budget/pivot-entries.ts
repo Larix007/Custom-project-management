@@ -8,7 +8,7 @@ import { formatCents } from '../../domain/util/money';
 import { clean } from '../../domain/util/text';
 import type { BudgetServices } from './context';
 import { dimensionLabel, projectEntries, type StoredEntry } from './ledger';
-import { entryComment, type CellList } from './pivot-cell';
+import { entryComment, entryReference, type CellList } from './pivot-cell';
 import type { PivotModel } from './pivot-model';
 
 const scenarioOf = (model: PivotModel, entry: StoredEntry): string => model.ctx.lists.label(model.ctx.options.scenarios.list, entry.scenario) || entry.scenario;
@@ -31,6 +31,7 @@ export function entryList(services: BudgetServices, model: PivotModel): CellList
   const { dimensions } = ctx.options.ledger;
   const entries = listed(model);
   return {
+    computed: false,
     context: i18n.t('budget.pivot.entries.context', { count: entries.length, currency: model.display?.project ?? model.currency }),
     columns: [i18n.t('budget.entry.scenario'), ...dimensions.map((dimension) => dimension.label), i18n.t('budget.pivot.entries.period'), i18n.t('budget.entry.amount')],
     lines: entries.map((entry) => ({
@@ -54,6 +55,7 @@ export function entryDetails(services: BudgetServices, model: PivotModel, entryI
     [i18n.t('budget.pivot.entries.period'), periodOf(services, entry)],
     [i18n.t('budget.entry.amount'), `${formatCents(entry.amount)} ${model.display?.project ?? model.currency}`],
     [i18n.t('budget.entry.order'), order],
+    [i18n.t('budget.entry.reference'), entryReference(ctx, entry)],
     [i18n.t('budget.entry.comments'), entryComment(ctx, entry)],
   ];
   return `${parts.filter(([, value]) => value !== '').map(([label, value]) => `${label}: ${value}`).join('\n')}\n\n${i18n.t('budget.pivot.entries.readOnly')}`;

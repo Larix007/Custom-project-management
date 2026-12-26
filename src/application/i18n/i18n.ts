@@ -3,11 +3,13 @@
 // label. The messages of a pack (the Tracker's, in English) come as they are.
 import type { Refusal } from '../../domain/model/records';
 import type { I18n } from '../ports/services';
+import { DESIGN_TEXTS_EN, DESIGN_TEXTS_FR } from './design-texts';
 
 export type Locale = 'fr' | 'en';
 export type Dictionary = Record<string, string>;
 
 const en: Dictionary = {
+  ...DESIGN_TEXTS_EN,
   'app.name': 'Jalons',
   'app.loading': 'Loading…',
   'common.ok': 'OK',
@@ -61,6 +63,7 @@ const en: Dictionary = {
   'gesture.list.ActivateListValue': 'Activate List Value',
   'gesture.list.DeactivateListValue': 'Deactivate List Value',
   'gesture.list.EditListValue': 'Edit List Value',
+  'gesture.list.EditListValues': 'Edit List Values',
   'gesture.list.ReorderList': 'Reorder List',
   'gesture.list.EditList': 'Edit List',
   'gesture.view.saveAs': 'Save View: {label}',
@@ -99,6 +102,7 @@ const en: Dictionary = {
 };
 
 const fr: Dictionary = {
+  ...DESIGN_TEXTS_FR,
   'app.name': 'Jalons',
   'app.loading': 'Chargement…',
   'common.ok': 'OK',
@@ -139,6 +143,7 @@ const fr: Dictionary = {
   'restore.stayed': '{count} élément(s) supprimé(s) en même temps restent supprimés, avec ce qui en dépend : ils ne sont plus à leur place ({labels}).',
   'command.unknown': 'Commande inconnue « {id} ».',
   'command.readOnly': 'Lecture seule : {reason}',
+  'refusal.COMMAND_UNAVAILABLE': 'Cet espace de travail n’a rien à quoi cette commande s’applique.',
   'gesture.setting': 'Réglage : {label}',
   'gesture.seed': 'Données livrées',
   'gesture.packUpdate': 'Mise à jour du pack {number} : {description}',
@@ -155,6 +160,7 @@ const fr: Dictionary = {
   'gesture.list.ActivateListValue': 'Activation d’une valeur de liste',
   'gesture.list.DeactivateListValue': 'Désactivation d’une valeur de liste',
   'gesture.list.EditListValue': 'Modification d’une valeur de liste',
+  'gesture.list.EditListValues': 'Modification de valeurs de liste',
   'gesture.list.ReorderList': 'Réordonnancement d’une liste',
   'gesture.list.EditList': 'Modification d’une liste',
   'gesture.view.saveAs': 'Enregistrement de la vue : {label}',

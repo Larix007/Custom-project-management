@@ -9,6 +9,7 @@ import { CommandPalette } from './CommandPalette';
 import { HISTORY_KEY_COMMANDS, keepsNativeUndo } from './history-model';
 import { ProjectPage } from './ProjectPage';
 import { LAST_ROUTE_KEY } from './personalise';
+import { leavingLosesWork } from './save-follow';
 import { parseRoute, railEntry, routeHash, sameRoute, type Route } from './routing';
 import { TopBar } from './TopBar';
 
@@ -95,11 +96,21 @@ export function Shell(): JSX.Element {
     const onHide = (): void => {
       if (document.visibilityState === 'hidden') flush();
     };
+    // Leaving while something is not stored (a save that failed, or one a slow storage has not answered yet) is asked first (§ 10.4).
+    const onLeave = (event: BeforeUnloadEvent): void => {
+      const state = ws.persistence?.state() ?? 'saved';
+      if (!leavingLosesWork(state)) return;
+      flush();
+      event.preventDefault();
+      event.returnValue = '';
+    };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', onLeave);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', onLeave);
     };
   }, [ws]);
 

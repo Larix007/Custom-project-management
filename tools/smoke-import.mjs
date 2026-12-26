@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gridCells } from './smoke-kit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const file = resolve(root, 'dist/jalons.html');
@@ -79,6 +80,7 @@ const problems = [];
 const scratch = mkdtempSync(join(tmpdir(), 'jalons-smoke-import-'));
 let step = 'start';
 let page;
+const { cellAt, typeCell, pickCell, cellChoices } = gridCells(() => page);
 
 const textOf = async (selector) => (await page.innerText(selector)).replace(/\s+/g, ' ').trim();
 const expectText = async (selector, text) => {
@@ -140,13 +142,14 @@ try {
   await expectText(testId('import-source'), '3 ligne(s)');
   await next();
   await page.waitForSelector(testId('import-mapping'));
-  if (await page.inputValue(testId('import-map-title')) !== 'Titre') throw new Error('the Titre header is not mapped to the title column');
-  if (await page.inputValue(testId('import-map-due')) !== 'Échéance') throw new Error('the Échéance header is not mapped to the due column');
+  // The mapping is the shared grid: a header is read in its cell and chosen in the list of the cell.
+  await expectText(cellAt('import-mapping', 'title', 'header'), 'Titre');
+  await expectText(cellAt('import-mapping', 'due', 'header'), 'Échéance');
   // A required column unmapped stops the wizard; mapped again, it goes on.
-  await page.selectOption(testId('import-map-title'), '');
+  await pickCell('import-mapping', 'title', 'header', '');
   await expectText(testId('import-missing'), 'Titre');
   if (!(await page.isDisabled(`button:has(${testId('import-next')})`))) throw new Error('Next is offered with a required column unmapped');
-  await page.selectOption(testId('import-map-title'), 'Titre');
+  await pickCell('import-mapping', 'title', 'header', 'Titre');
   await next();
 
   step = 'the preview: every line with its outcome, the refusal with its reason, the counters of the choices';
@@ -213,12 +216,14 @@ try {
   await page.fill(testId('import-profile-label'), 'Importer des personnes');
   await page.selectOption(testId('import-profile-entity'), 'person');
   await page.click(testId('import-col-add'));
-  await page.fill(testId('import-col-label-0'), 'Nom');
-  await page.selectOption(testId('import-col-field-0'), 'name');
-  await page.check(testId('import-col-key-0'));
+  // The columns of a profile are the shared grid: typed, chosen in the list of the cell, a box ticked by a click.
+  await typeCell('import-profile-columns', '0', 'label', 'Nom');
+  await pickCell('import-profile-columns', '0', 'field', 'name');
+  await page.click(`${cellAt('import-profile-columns', '0', 'isKey')} input`);
+  await page.waitForSelector(`${cellAt('import-profile-columns', '0', 'isKey')} input:checked`);
   await page.click(testId('import-col-add'));
-  await page.fill(testId('import-col-label-1'), 'Courriel');
-  await page.selectOption(testId('import-col-field-1'), 'email');
+  await typeCell('import-profile-columns', '1', 'label', 'Courriel');
+  await pickCell('import-profile-columns', '1', 'field', 'email');
   await page.click(testId('import-profile-save'));
   await expectText(testId('import-profile-list'), 'Importer des personnes');
   await page.click(`${testId('import-profiles')} .dialog__footer .btn:first-child`);
@@ -282,15 +287,39 @@ try {
   await page.click(testId('estimate-next'));
   step = 'tracker: ECE columns are mapped to activity types; an unmapped file is refused';
   await page.waitForSelector(testId('estimate-columns'));
-  const typeOptions = await page.$$eval(`${testId('estimate-map-0')} option`, (options) => options.map((option) => [option.value, option.textContent]));
+  // The columns of the file are the shared grid: the type of a column is chosen in the list of its cell.
+  const columnKeys = await page.$$eval(`${testId('estimate-columns')} tr[data-row-id]`, (rows) => rows.map((row) => row.getAttribute('data-row-id')));
+  const mapTo = (at, type) => pickCell('estimate-columns', columnKeys[at], 'type', type);
+  const typeOptions = await cellChoices('estimate-columns', columnKeys[0], 'type');
   const partStep = typeOptions.find(([, name]) => name === 'CR / CRAM Created') ?? typeOptions[1];
   const projectStep = typeOptions.find(([, name]) => name === 'SSRB Sourcing Strategy') ?? typeOptions[2];
-  for (const at of [0, 1, 2, 3]) await page.selectOption(testId(`estimate-map-${at}`), '');
+  for (const at of [0, 1, 2, 3]) await mapTo(at, '');
   await page.click(testId('estimate-next'));
   await expectText(testId('estimate-notice'), 'Map at least one ECE column to a tracker activity before going on.');
-  await page.selectOption(testId('estimate-map-0'), partStep[0]);
-  await page.selectOption(testId('estimate-map-2'), projectStep[0]);
-  await page.selectOption(testId('estimate-map-3'), projectStep[0]);
+  // F-IMP-07: New Activity Type... opens the form of the catalogue filled in from the column; saved, the type is mapped to the column.
+  const typesBefore = (await cellChoices('estimate-columns', columnKeys[1], 'type')).length;
+  await page.click(testId('estimate-new-type-1'));
+  await page.waitForSelector(testId('form-activityType'));
+  await page.waitForSelector(testId('estimate-wizard'), { state: 'detached' });
+  if ((await page.getAttribute(testId('form-activityType'), 'data-mode')) !== 'create') throw new Error('New Activity Type... does not open the form of a new type');
+  const seededName = await page.inputValue(`${testId('form-activityType')} input[type="text"]`);
+  if (seededName.trim() === '') throw new Error('the form of the new type is not filled in from the column');
+  await page.click(testId('form-submit'));
+  await page.waitForSelector(testId('estimate-columns'));
+  await page.waitForFunction((id) => (document.querySelector(id)?.getAttribute('data-mapped') ?? '') !== '', testId('estimate-map-1'));
+  if ((await cellChoices('estimate-columns', columnKeys[1], 'type')).length !== typesBefore + 1) throw new Error('the type created from the column is not offered');
+  // Edit type... opens the form of the type the column is mapped to; closed without change, the mapping stays.
+  const mappedNew = await page.getAttribute(testId('estimate-map-1'), 'data-mapped');
+  await page.click(testId('estimate-edit-type-1'));
+  await page.waitForSelector(testId('form-activityType'));
+  if ((await page.inputValue(`${testId('form-activityType')} input[type="text"]`)) !== seededName) throw new Error('Edit type... does not open the type of the column');
+  await page.click(testId('drawer-close'));
+  await page.waitForSelector(testId('estimate-columns'));
+  if ((await page.getAttribute(testId('estimate-map-1'), 'data-mapped')) !== mappedNew) throw new Error('closing the form of the type changed the mapping');
+  await mapTo(1, '');
+  await mapTo(0, partStep[0]);
+  await mapTo(2, projectStep[0]);
+  await mapTo(3, projectStep[0]);
   await page.click(testId('estimate-next'));
   await expectText(testId('estimate-notice'), 'Several ECE columns target the same tracker activity:');
   await page.click(testId('estimate-next'));
@@ -318,7 +347,7 @@ try {
   await page.selectOption(testId('estimate-project'), 'P-900');
   await page.click(testId('estimate-next'));
   await page.waitForSelector(testId('estimate-columns'));
-  if ((await page.inputValue(testId('estimate-map-0'))) !== partStep[0]) throw new Error('the mapping of the first import is not proposed again');
+  if ((await page.getAttribute(testId('estimate-map-0'), 'data-mapped')) !== partStep[0]) throw new Error('the mapping of the first import is not proposed again');
   await expectText(testId('estimate-columns'), '[saved]');
   await page.click(testId('estimate-next'));
   await page.click(testId('estimate-next'));

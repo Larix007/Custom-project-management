@@ -16,20 +16,43 @@ import type { EstimateImportSpec } from '../../domain/imports/estimate-spec';
 import type { Reader } from '../../domain/model/reading';
 import type { Rec } from '../../domain/model/records';
 import { fromCents } from '../../domain/util/money';
+import { nounOf } from '../../domain/records';
 import { clean, fillTemplate, normalizeCode } from '../../domain/util/text';
 import type { KernelServices } from '../ports/services';
 
 export type EstimateServices = Pick<KernelServices, 'store' | 'lists' | 'i18n' | 'clock' | 'config'>;
 
+/**
+ * The nouns the sentences of the engine take from the model (architecture § 4: no noun of a pack in the engine):
+ * `{partNoun}` and `{itemNoun}` are the labels of the entities the spec names, `{costField}` the label of the
+ * field the estimate feeds; each also comes plural (`{partsNoun}`) and capitalised (`{PartNoun}`).
+ */
+export function estimateNouns(config: KernelServices['config'] | undefined, spec: Partial<Pick<EstimateImportSpec, 'model'>>): Record<string, string> {
+  const model = spec.model;
+  const part = model ? config?.entity(model.level.partEntity) : undefined;
+  const item = model ? config?.entity(model.item.entity) : undefined;
+  const cost = model && item ? item.fields.find((field) => field.key === model.item.cost)?.label : undefined;
+  const lower = (label: string | undefined, fallback: string): string => (label && label.trim() !== '' ? nounOf(label) : fallback);
+  const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+  const nouns: Record<string, string> = {
+    partNoun: lower(part?.label, 'row'), partsNoun: lower(part?.labelPlural, 'rows'),
+    itemNoun: lower(item?.label, 'item'), itemsNoun: lower(item?.labelPlural, 'items'), costField: cost ?? 'cost',
+  };
+  for (const [key, text] of Object.entries({ ...nouns })) nouns[upper(key)] = upper(text);
+  return nouns;
+}
+
 /** The sentences of an estimate: the words of the pack, else the language of the interface, else the English table of the engine. */
-export function estimateSay(services: Pick<KernelServices, 'i18n'>, spec: Pick<EstimateImportSpec, 'messages'>): Say {
-  return sayWith(spec.messages, (code, params) => {
+export function estimateSay(services: Pick<KernelServices, 'i18n'> & Partial<Pick<KernelServices, 'config'>>, spec: Pick<EstimateImportSpec, 'messages'> & Partial<Pick<EstimateImportSpec, 'model'>>): Say {
+  const nouns = estimateNouns(services.config, spec);
+  return sayWith(spec.messages, (code, given) => {
+    const params = { ...nouns, ...given };
     const text = services.i18n.t(`imports.msg.${code}`, params);
     return text === `imports.msg.${code}` ? fillTemplate(ESTIMATE_MESSAGES[code] ?? ENGINE_MESSAGES[code] ?? code, params) : text;
   });
 }
 
-export const estimateSetup = (services: Pick<KernelServices, 'i18n'>, spec: EstimateImportSpec): EstimateSetup =>
+export const estimateSetup = (services: Pick<KernelServices, 'i18n'> & Partial<Pick<KernelServices, 'config'>>, spec: EstimateImportSpec): EstimateSetup =>
   ({ layout: spec.layout, attributes: spec.attributes, say: estimateSay(services, spec), generatedPrefix: spec.generatedPrefix });
 
 const numberOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -164,9 +187,10 @@ export class EstimateWorld implements EstimateWorkspace {
     const folders = new Map<string, FolderInfo>();
     for (const entry of this.entries(project)) {
       const key = folderKey(entry.folder);
-      if (!folders.has(key)) folders.set(key, { folder: entry.folder, rows: 0, cost: 0 });
+      if (!folders.has(key)) folders.set(key, { folder: entry.folder, rows: 0, cost: 0, imported: '' });
       const info = folders.get(key)!;
       info.rows += 1;
+      if (entry.importedOn > (info.imported ?? '')) info.imported = entry.importedOn;
       if (countsInEstimate(entryCostCategory(entry, this.spec.layout), this.spec.layout)) info.cost += entryCost(entry, this.spec.layout);
     }
     return [...folders.values()];

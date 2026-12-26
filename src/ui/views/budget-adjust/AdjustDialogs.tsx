@@ -5,12 +5,13 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { saveSubtotal } from '../../../application/budget-adjust/group';
-import { adjustmentList, offTargetNoticeOf, recalculate, recalculateAll } from '../../../application/budget-adjust/overview';
+import { adjustmentList, offTargetNoticeOf, recalculate, recalculateAll, type AdjustmentLine } from '../../../application/budget-adjust/overview';
 import { editQuestion, removeTotal, saveEdit, type AdjustOutcome } from '../../../application/budget-adjust/total';
 import { formatCents } from '../../../domain/util/money';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { TextInput } from '../../kit/inputs';
 import { Select } from '../../kit/Select';
 import { useApp } from '../../shell/app-context';
@@ -106,6 +107,20 @@ function ListDialog({ projectId, onClose }: { projectId: string; onClose(): void
   const notice = offTargetNoticeOf(services, projectId);
   const money = (cents: number | null): string => (cents === null ? '' : formatCents(cents, { group: ',' }));
   const run = (outcome: AdjustOutcome<unknown>): void => { tell(app, outcome.kind === 'done' && outcome.changed && !outcome.note ? { ...outcome, note: t('adjust.list.recalculated') } : outcome, t('adjust.list.title')); };
+  const amount = (id: string, pick: (line: AdjustmentLine) => number | null): GridColumn<AdjustmentLine> =>
+    ({ id, title: t(`adjust.list.${id}`), kind: 'money', width: 120, value: pick, text: (line) => money(pick(line)) });
+  const columns: GridColumn<AdjustmentLine>[] = [
+    { id: 'month', title: t('adjust.list.month'), kind: 'text', width: 110, value: (line) => line.month, text: (line) => line.monthLabel },
+    { id: 'where', title: t('adjust.list.where'), kind: 'text', width: 260, value: (line) => (line.kind === 'total' ? line.where : `${line.where} (${line.scenario})`) },
+    amount('amount', (line) => line.amount), amount('target', (line) => line.target), amount('now', (line) => line.now),
+    {
+      id: 'drift', title: t('adjust.list.drift'), kind: 'money', width: 120, value: (line) => line.drift,
+      text: (line) => (line.drift === 0 ? t('adjust.list.onTarget') : `${line.drift > 0 ? '+' : ''}${money(line.drift)}`),
+      render: (_line, text) => <span data-testid="adjust-drift">{text}</span>,
+    },
+    { id: 'reason', title: t('adjust.list.reason'), kind: 'text', width: 200, value: (line) => line.reason },
+    { id: 'by', title: t('adjust.list.by'), kind: 'text', width: 130, value: (line) => line.by },
+  ];
   return (
     <Dialog
       title={t('adjust.list.title')} onClose={onClose} wide testId="adjust-list"
@@ -119,29 +134,19 @@ function ListDialog({ projectId, onClose }: { projectId: string; onClose(): void
       <div class="stack">
         {notice ? <p class="adjust-drift" role="status" data-testid="adjust-notice">{notice}</p> : null}
         {lines.length === 0 ? <p class="muted" data-testid="adjust-list-empty">{t('adjust.list.empty')}</p> : (
-          <table class="adjust-table" data-testid="adjust-table">
-            <thead>
-              <tr>{['month', 'where', 'amount', 'target', 'now', 'drift', 'reason', 'by'].map((key) => <th key={key} scope="col">{t(`adjust.list.${key}`)}</th>)}<th /></tr>
-            </thead>
-            <tbody>
-              {lines.map((line) => (
-                <tr key={line.id} class={line.drift !== 0 ? 'adjust-row adjust-row--off' : 'adjust-row'}>
-                  <td>{line.monthLabel}</td>
-                  <td>{line.kind === 'total' ? line.where : `${line.where} (${line.scenario})`}</td>
-                  <td class="adjust-num">{money(line.amount)}</td>
-                  <td class="adjust-num">{money(line.target)}</td>
-                  <td class="adjust-num">{money(line.now)}</td>
-                  <td class="adjust-num" data-testid="adjust-drift">{line.drift === 0 ? t('adjust.list.onTarget') : `${line.drift > 0 ? '+' : ''}${money(line.drift)}`}</td>
-                  <td>{line.reason}</td>
-                  <td>{line.by}</td>
-                  <td class="row">
-                    {line.drift !== 0 ? <Button size="sm" onClick={() => run(recalculate(services, projectId, line.id))} data-testid="adjust-recalculate">{t('adjust.list.recalculate')}</Button> : null}
-                    {line.kind === 'total' ? <Button size="sm" onClick={() => adjustDialogs.set({ edit: { projectId, id: line.id, fromList: true } })} data-testid="adjust-open">{t('adjust.list.open')}</Button> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          // The adjustments are a table like another (principle B): sorted, filtered, searched, copied, exported; the gestures stay on each row.
+          <DataGrid<AdjustmentLine>
+            testId="adjust-table" label={t('adjust.list.title')} columns={columns} rows={lines} rowId={(line) => line.id} selectable={false}
+            embedded stateKey="budget.adjustments" features={{ fill: false }} rowClass={(line) => (line.drift !== 0 ? 'adjust-row adjust-row--off' : 'adjust-row')}
+            format={(line, column) => (column.id === 'drift' && line.drift !== 0 ? { tone: 'warn', label: t('adjust.list.drift') } : undefined)}
+            rowActionsShown="always" rowActionsWidth={190}
+            rowActions={(line) => (
+              <>
+                {line.drift !== 0 ? <Button size="sm" onClick={() => run(recalculate(services, projectId, line.id))} data-testid="adjust-recalculate">{t('adjust.list.recalculate')}</Button> : null}
+                {line.kind === 'total' ? <Button size="sm" onClick={() => adjustDialogs.set({ edit: { projectId, id: line.id, fromList: true } })} data-testid="adjust-open">{t('adjust.list.open')}</Button> : null}
+              </>
+            )}
+          />
         )}
         <p class="muted">{t('adjust.list.hint')}</p>
       </div>

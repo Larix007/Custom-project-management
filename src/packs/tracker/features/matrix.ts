@@ -42,15 +42,17 @@ export const matrixFeature: Partial<MatrixOptions> = {
     { key: 'DERIVED', label: 'Computed', color: '#305496', rank: 5 },
   ],
   defaultColor: '#305496',
-  // R-SMX-26: Comments > Lead Time > Forecasted Cost > Next Deadline > Dates; Next Deadline never with the task columns.
+  // R-SMX-26: Comments > Lead Time > Forecasted Cost > Next Deadline > Dates (the priorities); Next Deadline never with the task columns.
+  // R-SMX-84 (Smx_Menu.Smx_RibbonContent): the buttons in the order of the View menu - Dates, Next Deadline, Comments, Lead Time, Forecasted Cost.
   modes: [
     { key: 'dates', label: 'Dates', kind: 'end', priority: 0 },
-    { key: 'deadline', label: 'Next Deadline', kind: 'deadline', priority: 1, withoutSubItems: true },
+    // Smx_Logic.ModeLabel: the information line says "Showing: Next Deadline date".
+    { key: 'deadline', label: 'Next Deadline', infoLabel: 'Next Deadline date', kind: 'deadline', priority: 1, withoutSubItems: true },
+    { key: 'comments', label: 'Comments', kind: 'text', field: 'comments', priority: 4 },
+    { key: 'lead', label: 'Lead Time', kind: 'lead', priority: 3, noDeadlineColors: true },
     { key: 'cost', label: 'Forecasted Cost', kind: 'amount', field: 'forecastedTotalCost', priority: 2, noDeadlineColors: true, total: 'Total Forecasted Cost',
       // C-SMX-53 (Dom_CostView.LEGEND).
       legend: 'grey: locked, yellow: converted' },
-    { key: 'lead', label: 'Lead Time', kind: 'lead', priority: 3, noDeadlineColors: true },
-    { key: 'comments', label: 'Comments', kind: 'text', field: 'comments', priority: 4 },
   ],
   // C-SMX-44: a deadline is "soon" from today to today + 14 days.
   soonDays: 14,

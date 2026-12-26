@@ -5,10 +5,10 @@
 // of the session and of the pack; a folder imported earlier is opened again
 // through the same steps, without its file.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
-  createTypeFromColumn, estimateProjects, estimateReportText, estimateSpec, exportEstimateReport, mappingLines, readEstimateSource, reopenEstimate, startEstimate, storedFolders,
-  unchangedMessage,
+  adoptCreatedType, afterTypeEdited, estimateProjects, estimateReportText, estimateSpec, exportEstimateReport, mappingLines, readEstimateSource, reopenEstimate, startEstimate, storedFolders,
+  typeSeedOfColumn, unchangedMessage,
 } from '../../../application/imports/estimate';
 import { commitEstimate, type EstimateOutcome } from '../../../application/imports/estimate-commit';
 import { estimateSay } from '../../../application/imports/estimate-world';
@@ -22,13 +22,18 @@ import {
 import type { Result } from '../../../domain/model/records';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
-import { useApp, useDataVersion } from '../../shell/app-context';
+import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { ColumnsScreen, PartsScreen, StepsScreen, UncheckedScreen } from './EstimateScreens';
 import { servicesOf } from './state';
 
 const OPTIONS: OptionName[] = ['add', 'replace', 'remove'];
 
-export function EstimateWizard({ specId, edit, onClose }: { specId: string; edit?: boolean; onClose(): void }): JSX.Element | null {
+/** F-IMP-07: the form of a type opened from the steps - a new one for a column, or the one a column is mapped to. */
+type TypeForm =
+  | { kind: 'new'; columnKey: string; projectStep: boolean; known: string[] }
+  | { kind: 'edit'; columnKey: string; typeId: string; version: number };
+
+export function EstimateWizard({ specId, edit, project, folder, onClose }: { specId: string; edit?: boolean; project?: string; folder?: string; onClose(): void }): JSX.Element | null {
   const app = useApp();
   useDataVersion();
   const services = servicesOf(app);
@@ -36,6 +41,28 @@ export function EstimateWizard({ specId, edit, onClose }: { specId: string; edit
   const [session, setSession] = useState<EstimateSession | null>(null);
   const [outcome, setOutcome] = useState<EstimateOutcome | null>(null);
   const [, redraw] = useState(0);
+  const [typeForm, setTypeForm] = useState<TypeForm | null>(null);
+  const drawer = useUi((snapshot) => snapshot.drawer);
+  // The form of the type was closed: what it saved comes back to the steps.
+  useEffect(() => {
+    if (!spec || !session || !typeForm) return;
+    const entity = spec.model.type.entity;
+    const created = typeForm.kind === 'new' ? app.ws.store.table(entity).all().find((rec) => !typeForm.known.includes(rec.id)) : undefined;
+    // Once saved, the form of a new record shows the record: the steps take over again.
+    if (created && drawer?.mode === 'record' && drawer.entity === entity && drawer.id === created.id) { app.closeDrawer(); return; }
+    if (drawer !== null) return;
+    const note = typeForm.kind === 'new'
+      ? (created ? adoptCreatedType(spec, session, typeForm.columnKey, created, typeForm.projectStep) : '')
+      : app.ws.store.version(entity, typeForm.typeId) !== typeForm.version || !app.ws.store.table(entity).get(typeForm.typeId) ? afterTypeEdited(session, typeForm.typeId) : '';
+    if (note !== '') session.notice = note;
+    setTypeForm(null);
+  }, [drawer, typeForm]);
+  // R-CFG-45: asked on the file of a project (Edit of a line of the setup guide), the folder is opened again at once.
+  useEffect(() => {
+    if (!spec || !edit || !project || !folder) return;
+    const started = reopenEstimate(services, spec, project, folder);
+    if (started.ok) setSession(started.value); else app.notifier.note(started.refusal.message, { level: 'warning' });
+  }, []);
   if (!spec) return null;
   const say = estimateSay(services, spec);
   const changed = (): void => redraw((n) => n + 1);
@@ -47,7 +74,10 @@ export function EstimateWizard({ specId, edit, onClose }: { specId: string; edit
     if (!file) return;
     const read = readEstimateSource(app.plugins, services, spec, { fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
     if (!read.ok) { warn(read.refusal.message); return; }
-    open(startEstimate(services, spec, read.value));
+    const started = startEstimate(services, spec, read.value);
+    // R-CFG-45: the project the import was asked on is chosen first; the Source screen may still change it.
+    if (started.ok && project) started.value.setProject(project);
+    open(started);
   };
   const cancel = (): void => {
     if (session && !outcome) app.notifier.note(say(session.catalogChanged ? 'EST_CANCELLED_KEPT' : 'EST_CANCELLED'));
@@ -66,10 +96,19 @@ export function EstimateWizard({ specId, edit, onClose }: { specId: string; edit
     }
     changed();
   };
+  // F-IMP-07 (Imp_EceSource.NewTypeForColumn, EditTypeOfColumn): the form of the type is the one of the catalogue, opened filled in
+  // from the column; the steps step aside while it is open and come back with what was saved (mapped, or said when inactive).
   const newType = (projectStep: boolean) => (columnKey: string): void => {
-    const created = createTypeFromColumn(services, spec, session!, columnKey, projectStep);
-    if (!created.ok) warn(created.refusal.message);
-    changed();
+    const seeded = typeSeedOfColumn(services, spec, session!, columnKey, projectStep);
+    if (!seeded.ok) { warn(seeded.refusal.message); return; }
+    const entity = spec.model.type.entity;
+    setTypeForm({ kind: 'new', columnKey, projectStep, known: app.ws.store.table(entity).all({ includeDeleted: true }).map((rec) => rec.id) });
+    app.openCreate(entity, seeded.value.values);
+  };
+  const editType = (columnKey: string, typeId: string): void => {
+    const entity = spec.model.type.entity;
+    setTypeForm({ kind: 'edit', columnKey, typeId, version: app.ws.store.version(entity, typeId) });
+    app.openRecord(entity, typeId);
   };
   const copy = (text: string): void => { void navigator.clipboard?.writeText(text).then(() => app.notifier.note(app.t('imports.report.copied'))); };
 
@@ -87,6 +126,9 @@ export function EstimateWizard({ specId, edit, onClose }: { specId: string; edit
       </Dialog>
     );
   }
+
+  // The form of a type is open: the steps wait behind it, with their answers.
+  if (typeForm) return null;
 
   if (!session) {
     const folders = edit ? storedFolders(services, spec) : [];
@@ -174,7 +216,7 @@ export function EstimateWizard({ specId, edit, onClose }: { specId: string; edit
       {(screen === 'columns' || screen === 'unchecked' || screen === 'parts' || screen === 'steps') && (
         <div>
           <p>{screenText(screen, session.project, hasRows, say)}</p>
-          {screen === 'columns' && <ColumnsScreen session={session} changed={changed} newType={spec.seed ? newType(false) : undefined} />}
+          {screen === 'columns' && <ColumnsScreen session={session} changed={changed} newType={spec.seed ? newType(false) : undefined} editType={editType} />}
           {screen === 'unchecked' && <UncheckedScreen session={session} changed={changed} />}
           {screen === 'parts' && <PartsScreen session={session} changed={changed} />}
           {screen === 'steps' && <StepsScreen session={session} changed={changed} newType={spec.seed ? newType(true) : undefined} />}

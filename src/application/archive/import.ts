@@ -14,7 +14,7 @@ import type { Library } from '../documents/library';
 import { offLevelNotice } from '../work/off-level';
 import { archiveContext, refusalOf, say, wordsOf, type ArchiveContext, type ArchiveServices } from './context';
 import { ARCHIVE_MEMBER, FILES_FOLDER } from './export';
-import { readTables, readerOver, resolveLinks, type ReadTable } from './reading';
+import { readTables, readerOver, resolveLinks, type ReadTable, type WaitingLink } from './reading';
 import { applyUpgrades } from './upgrades';
 
 const MAX_LISTED = 5;
@@ -34,10 +34,42 @@ export interface ImportPlan {
   files: BundleEntry[];
   /** Ids of the file already used here: the rows that carry them come back under new ids. */
   renumbered: Set<string>;
+  /** R-DAT-49: the records the rows cannot come back without and the workspace does not hold: created first, in the same gesture. */
+  brought: BroughtTarget[];
   notes: string[];
   counts: { table: string; rows: number }[];
   rowCount: number;
   question: string;
+}
+
+/** A target created with the import: its values, the id the file gave it (kept when free), and the rows that name it. */
+export interface BroughtTarget {
+  entity: string;
+  number: string;
+  id: string;
+  values: Record<string, unknown>;
+  rows: { rec: Rec; field: string }[];
+}
+
+/** R-DAT-49: one target per number the waiting rows name, with the values the pack gives a record created this way. */
+function broughtTargets(context: ArchiveContext, waiting: readonly WaitingLink[]): BroughtTarget[] {
+  const byNumber = new Map<string, BroughtTarget>();
+  for (const link of waiting) {
+    const relink = context.options.relink.find((item) => item.entity === link.entity);
+    if (!relink?.create) continue;
+    const key = `${link.entity}\u0000${normalizeCode(link.number)}`;
+    let target = byNumber.get(key);
+    if (!target) {
+      const values: Record<string, unknown> = { [relink.numberField]: link.number };
+      for (const [field, text] of Object.entries(relink.create)) values[field] = text.split('{number}').join(link.number);
+      target = { entity: link.entity, number: link.number, id: link.id, values, rows: [] };
+      byNumber.set(key, target);
+    }
+    // Two ids for one number in the file: the target is created once, under an id of its own.
+    if (target.id !== link.id) target.id = '';
+    target.rows.push({ rec: link.rec, field: link.field });
+  }
+  return [...byNumber.values()];
 }
 
 const failure = (services: ArchiveServices, context: ArchiveContext | null, code: string, params: Record<string, unknown>, fileName: string): Refusal => {
@@ -151,6 +183,12 @@ export function planImport(services: ArchiveServices, source: ArchiveSource): Re
   if (reading.ignored.length > 0) notes.push(say(services.i18n, 'archive.note.ignoredTables', { tables: reading.ignored.join(', ') }));
   notes.push(...applyUpgrades(services, context, reading.tables, doc.schemaVersion));
   for (const [entity, list] of links.missing) notes.push(say(services.i18n, 'archive.note.missing', { entities: labelOf(services, entity), list: [...list].join(', ') }));
+  // R-DAT-49: what the rows cannot come back without is created with them, and said before anything is written.
+  const brought = broughtTargets(context, links.waiting);
+  for (const entity of new Set(brought.map((target) => target.entity))) {
+    const list = brought.filter((target) => target.entity === entity).map((target) => target.number);
+    notes.push(say(services.i18n, 'archive.note.brought', { count: list.length, entities: labelOf(services, entity), list: list.join(', ') }));
+  }
   const sum = (map: Map<string, number>): number => [...map.values()].reduce((total, count) => total + count, 0);
   const names = (map: Map<string, unknown>): string => [...map.keys()].map((entity) => labelOf(services, entity)).join(', ');
   if (sum(links.relinked) > 0) notes.push(say(services.i18n, 'archive.note.relinked', { count: sum(links.relinked), entities: names(links.relinked) }));
@@ -174,7 +212,7 @@ export function planImport(services: ArchiveServices, source: ArchiveSource): Re
   const rowCount = counts.reduce((total, item) => total + item.rows, 0);
   const label = doc.projectName.trim().length > 0 ? `${number} - ${doc.projectName.trim()}` : number;
   return ok({
-    fileName: source.fileName, label, tables: reading.tables, comments, files: source.files, renumbered, notes, counts, rowCount,
+    fileName: source.fileName, label, tables: reading.tables, comments, files: source.files, renumbered, brought, notes, counts, rowCount,
     question: say(services.i18n, 'archive.import.question', { project: label, file: source.fileName, rows: rowCount || rowCountOf(doc), tables: counts.length }),
   });
 }
@@ -196,10 +234,18 @@ export async function applyImport(services: ArchiveServices, library: Library | 
   const refFields = (def: EntityDef) => def.fields.filter((field) => (field.kind === 'ref' || field.kind === 'multiref') && field.ref);
   const done = services.store.tryTx({ label: say(services.i18n, 'archive.gesture.import', { project: plan.label }), command: 'archive.import', asStored: true }, (w) => {
     const pending: { def: EntityDef; id: string; rec: Rec }[] = [];
+    // R-DAT-49: the targets the rows cannot come back without, first; a row that waited for one names it.
+    const waited = new Map<Rec, Record<string, string>>();
+    for (const target of plan.brought) {
+      const free = target.id !== '' && !w.table(target.entity).get(target.id);
+      const made = w.insert(target.entity, free ? { ...target.values, id: target.id } : target.values);
+      for (const row of target.rows) waited.set(row.rec, { ...waited.get(row.rec), [row.field]: made.id });
+    }
     const mapped = (def: EntityDef, rec: Rec): { values: Record<string, unknown>; complete: boolean } => {
       const values: Record<string, unknown> = {};
       let complete = true;
       for (const [key, value] of Object.entries(rec)) if (!SYSTEM.has(key)) values[key] = value;
+      Object.assign(values, waited.get(rec));
       for (const field of refFields(def)) {
         const value = values[field.key];
         const one = (id: unknown): unknown => {

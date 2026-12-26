@@ -9,8 +9,10 @@ import { OutlineDialogs } from './Dialogs';
 import './outline.css';
 import { TasksView } from './TasksView';
 import { WbsView } from './WbsView';
+import { OUTLINE_OPTION_SCHEMA } from '../../../domain/outline/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('outline', OUTLINE_OPTION_SCHEMA);
   plugins.views.register('tree', TasksView);
   plugins.views.register('wbs', WbsView);
   plugins.overlays.register('outline.dialogs', OutlineDialogs);

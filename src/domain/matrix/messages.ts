@@ -32,6 +32,7 @@ export const MATRIX_MESSAGES = {
   MX_TOTAL: 'The total is the sum of the row: type the amounts of the items. Nothing was changed.',
   MX_AMOUNT_APART: 'In this mode, type the amounts apart from the other columns: nothing was changed.',
   MX_AMOUNT_DATE: 'A date is not an amount. Nothing was changed.',
+  MX_AMOUNT_PERCENT: 'A percentage is not an amount: type the amount itself. Nothing was changed.',
   MX_AMOUNT_INVALID: 'The amount must be a number, 0 or more. Nothing was changed.',
   MX_AMOUNT_AMBIGUOUS: "'{value}' is ambiguous: type 1250 for one thousand two hundred fifty, or 1.25 for the decimal. Nothing was changed.",
   MX_AMOUNT_CLOSED: 'This item is {state}: its amount is not changed here. Nothing was changed.',

@@ -3,7 +3,8 @@
 // read by its layout, the five steps, the piles Add / Replace / Remove, the
 // estimates recalculated, the folder opened again without its file.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createTypeFromColumn, estimateSpec, estimateSpecs, reopenEstimate, startEstimate, storedFolders, unchangedMessage } from '../../src/application/imports/estimate';
+import { adoptCreatedType, afterTypeEdited, createTypeFromColumn, estimateSpec, estimateSpecs, reopenEstimate, startEstimate, storedFolders, typeSeedOfColumn, unchangedMessage } from '../../src/application/imports/estimate';
+import { createRecord } from '../../src/application/records/actions';
 import { commitEstimate } from '../../src/application/imports/estimate-commit';
 import { estimateSetup } from '../../src/application/imports/estimate-world';
 import { keyOfColumn, type EstimateSheet } from '../../src/domain/imports/estimate-content';
@@ -337,6 +338,62 @@ describe('ECE import: the five steps and what they write', () => {
     // A name already taken gets a free one.
     const again = createTypeFromColumn(services(), SPEC, session, 'ENGINEERING|TESTING');
     expect(again.ok && again.value.name).toBe('Testing (2)');
+  });
+
+  it('F-IMP-07 (Imp_EceSource.NewTypeForColumn) the form of the catalogue opens filled in from the column BEFORE anything is created; the type saved is mapped when active, said when inactive', () => {
+    const session = start('ECE-A.xlsx');
+    session.next();
+    const before = all('activityType').length;
+    const seeded = typeSeedOfColumn(services(), SPEC, session, 'ENGINEERING|TESTING');
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok) return;
+    // The seed is what the form starts with: nothing is written, the mapping has not moved.
+    expect(seeded.value).toMatchObject({ name: 'Testing', values: { name: 'Testing', level: 'TRANSITION', isActive: true } });
+    expect([all('activityType').length, session.catalogChanged]).toEqual([before, false]);
+    const mappedBefore = session.mappings['ENGINEERING|TESTING'];
+    // The user changes the name in the form and saves: the type saved, active, is mapped to the column.
+    const saved = createRecord(fx.ws.store, 'activityType', { ...seeded.value.values, name: 'Bench testing' });
+    if (!saved.ok) throw new Error(saved.refusal.message);
+    expect(adoptCreatedType(SPEC, session, 'ENGINEERING|TESTING', saved.value)).toBe('');
+    expect([session.mappings['ENGINEERING|TESTING'], session.sources['ENGINEERING|TESTING'], session.catalogChanged]).toEqual([saved.value.id, '', true]);
+    // Saved inactive: it is not offered, the column keeps its mapping, and the note says so in the words of Dom_EceWizard.
+    const off = createRecord(fx.ws.store, 'activityType', { ...seeded.value.values, name: 'Not yet', isActive: false });
+    if (!off.ok) throw new Error(off.refusal.message);
+    expect(adoptCreatedType(SPEC, session, 'ENGINEERING|DESIGN', off.value)).toBe('The new activity type is inactive: it is not offered on the right, and the column keeps its mapping.');
+    expect(session.mappings['ENGINEERING|DESIGN']).not.toBe(off.value.id);
+    expect(session.mappings['ENGINEERING|TESTING']).toBe(saved.value.id);
+    expect(mappedBefore).not.toBe(saved.value.id);
+    // A column that is not one of the file seeds nothing.
+    expect(typeSeedOfColumn(services(), SPEC, session, 'NO|SUCH').ok).toBe(false);
+    // A project step: the type saved answers the step of the column instead of mapping it.
+    const step = typeSeedOfColumn(services(), SPEC, session, 'ENGINEERING|TESTING', true);
+    expect(step.ok && step.value.values.level).toBe('PROJECT');
+  });
+
+  it('F-IMP-07 (Imp_EceSource.EditTypeOfColumn, ClearMappingsTo) a type made inactive from the import is no longer offered and unmaps its columns; one still active changes nothing', () => {
+    const session = start('ECE-A.xlsx');
+    mapAll(session);
+    const type = fx.partTypes[0]!;
+    // Two columns aim at the same type: both are cleared when it becomes inactive.
+    session.setMapping('ENGINEERING|TESTING', type.id);
+    expect([session.mappings['ENGINEERING|DESIGN'], session.mappings['ENGINEERING|TESTING']]).toEqual([type.id, type.id]);
+    // Edited and still active (renamed): nothing is unmapped, no note.
+    fx.ws.store.tx({ label: 'rename' }, (w) => { w.update('activityType', type.id, { name: 'Design reviewed' }); });
+    expect(afterTypeEdited(session, type.id)).toBe('');
+    expect(session.mappings['ENGINEERING|DESIGN']).toBe(type.id);
+    expect(session.catalogChanged).toBe(true);
+    // Made inactive in its form: the note counts the columns of the file that were mapped to it.
+    fx.ws.store.tx({ label: 'off' }, (w) => { w.update('activityType', type.id, { isActive: false }); });
+    expect(afterTypeEdited(session, type.id)).toBe('The activity type is inactive now: it is no longer offered, and 2 column(s) mapped to it are no longer mapped.');
+    expect([session.mappings['ENGINEERING|DESIGN'], session.mappings['ENGINEERING|TESTING']]).toEqual(['', '']);
+    expect(session.workspace.catalog().names.has(type.id)).toBe(false);
+    // The other columns keep their mapping; clearing again clears nothing.
+    expect(session.mappings['GENERIC|PROJECT MANAGEMENT'] ?? Object.values(session.mappings).find((id) => id === fx.projectTypes[0]!.id)).toBe(fx.projectTypes[0]!.id);
+    expect(session.clearMappingsTo(type.id)).toBe(0);
+    // The captions of the two commands and the note of a column not mapped, as the Tracker words them.
+    const say = estimateSetup(services(), SPEC).say;
+    expect([say('EST_WIZ_NEW_TYPE'), say('EST_WIZ_EDIT_TYPE')]).toEqual(['New Activity Type...', 'Edit type...']);
+    expect(say('EST_WIZ_NOT_MAPPED')).toBe('This column is not mapped: choose its activity type on the right, then < Map, or New Activity Type... to create one, filled in from this column.');
   });
 });
 

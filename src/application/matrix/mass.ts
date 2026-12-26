@@ -217,3 +217,24 @@ export function applyMass(model: MatrixModel, draft: MassDraft, gesture: Gesture
     return { records: draft.plan.counts.records, writes: draft.plan.counts.writes, created: draft.plan.counts.created };
   });
 }
+
+type Say = (key: string, params?: Record<string, unknown>) => string;
+
+/**
+ * R-SMX-69 (Smx_MassPlan.SelectionText): the line that heads the form - what is selected, each count with its noun in the
+ * singular or the plural, the cells without an item, the hidden rows ignored (said even when there is none).
+ */
+export function massHeadText(t: Say, family: MassFamily, counts: { records: number; empty: number; hiddenRows: number }): string {
+  return t(`matrix.mass.head.${family}`, {
+    count: counts.records,
+    without: family === 'item' && counts.empty > 0 ? t('matrix.mass.withoutItem', { count: counts.empty }) : '',
+    emptySubItems: family === 'subItem' && counts.empty > 0 ? t('matrix.mass.emptySubItems', { count: counts.empty }) : '',
+    hidden: t('matrix.mass.hiddenRows', { count: counts.hiddenRows }),
+  });
+}
+
+/** R-SMX-75 (Smx_MassPlan.ResultText): what was updated, with the noun of the family, every count in the singular or the plural. */
+export function massResultText(t: Say, family: MassFamily, done: { records: number; writes: number; created: number }): string {
+  return t(`matrix.mass.result.${family}`, { records: done.records, writes: done.writes, created: done.created > 0 ? t('matrix.mass.result.created', { count: done.created }) : '' });
+}
+

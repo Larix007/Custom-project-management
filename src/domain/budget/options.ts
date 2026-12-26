@@ -81,6 +81,8 @@ export interface ForecastOptions {
   modeRoles?: Partial<Record<SpreadKind, string>>;
   /** V-265: the first month weighs the days left from the start day (true), or its day number. */
   countsRemainingDays?: boolean;
+  /** R-SCH-87 (V-234): a new item without an estimate holds a cost of 0, written at its creation; absent: its cost stays empty. */
+  costStartsAtZero?: boolean;
   /** The manual lines of an item. */
   spread?: { entity: string; fields: { item: string; project?: string; month: string; amount: string; percent?: string } };
   /** A dimension whose value, when the item and its type give none, is suggested by the name of the type (R-BUD-04). */
@@ -100,6 +102,8 @@ export interface CurrencyOptions {
   displaySetting?: string;
   /** Codes that can never be deleted (the currencies the pack delivers). */
   protectedCodes?: string[];
+  /** R-VAR-60: the codes a form offers while the table holds no currency; without them, the protected codes. */
+  deliveredCodes?: string[];
   /** The currency field of the project (the budget currency). */
   projectField?: string;
   /** Where a currency is used: its deletion is refused while any does. */

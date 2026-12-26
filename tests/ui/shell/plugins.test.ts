@@ -37,7 +37,8 @@ describe('what the features plug in', () => {
     // Adapted: the shell now plugs in the history panel (architecture § 8 bis A).
     // Adapted with the templates lot: the feature brings its dialogs and its commands.
     // Adapted with the shell lot: the shell plugs in the panel of all the commands of the pack (inventory 10).
-    expect(plugins.overlays.ids()).toEqual(['history', 'surface', 'record.drawer', 'templates.dialogs']);
+    // Adapted with F-CFG-21: the records plug in the window that chooses several records at once.
+    expect(plugins.overlays.ids()).toEqual(['history', 'surface', 'record.drawer', 'record.pickMany', 'templates.dialogs']);
     expect(plugins.projectStrips.ids()).toEqual(['lifecycle']);
     // Adapted: the shell also plugs in the gestures of the grid (copy, paste, fill, export…).
     // Adapted with the shell lot: the shell brings the upkeep commands (reset, copy, backup, print, all commands).

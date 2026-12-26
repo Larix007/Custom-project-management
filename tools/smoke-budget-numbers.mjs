@@ -183,9 +183,13 @@ try {
   await page.click(cell(0, C), { button: 'right' });
   await page.click('[role="menuitem"][data-command="budget.spread"]');
   await page.waitForSelector(testId('budget-spread'));
-  if (plain(await page.inputValue(testId('budget-spread-2027-04'))) !== '289.90') throw new Error(`the Spread window opens April on ${await page.inputValue(testId('budget-spread-2027-04'))}, expected 289.90`);
-  if (plain(await page.inputValue(testId('budget-spread-2027-05'))) !== '510.10') throw new Error(`the Spread window opens May on ${await page.inputValue(testId('budget-spread-2027-05'))}, expected 510.10`);
-  await page.fill(testId('budget-spread-2027-04'), '250');
+  // The months are the shared grid: a cell is read as it shows, and written as in a spreadsheet (selected, typed, Enter).
+  const spreadMonth = (month) => `${testId('budget-spread-months')} tr[data-row-id="${month}"] td[data-column="value"]`;
+  if (plain(await page.innerText(spreadMonth('2027-04'))) !== '289.90') throw new Error(`the Spread window opens April on ${await page.innerText(spreadMonth('2027-04'))}, expected 289.90`);
+  if (plain(await page.innerText(spreadMonth('2027-05'))) !== '510.10') throw new Error(`the Spread window opens May on ${await page.innerText(spreadMonth('2027-05'))}, expected 510.10`);
+  await page.click(spreadMonth('2027-04'));
+  await page.keyboard.type('250');
+  await page.keyboard.press('Enter');
   for (const wanted of ['760.10 USD', '39.90']) await shows(testId('budget-spread-totals'), wanted);
   await shot('spread');
   await page.click(testId('budget-spread-save'));

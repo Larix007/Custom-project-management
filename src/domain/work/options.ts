@@ -36,6 +36,8 @@ export interface ItemFields {
 export interface LevelChangeOptions {
   /** Head of the notes written in the comments ("Change of level" by default). */
   noteHead?: string;
+  /** What ends the comments of a merge that are too long to be kept whole. */
+  noteOverflow?: string;
   /** Amount fields of an item that a merge adds up and a split shares in equal parts. */
   amounts?: string[];
   /** Fields the items of a merge must share for their amounts to add up (currency, category...). */

@@ -8,7 +8,9 @@ import { projectJournal } from '../../../application/budget/corrections';
 import { materializeForecast } from '../../../application/budget/export';
 import { checkOrders, fixOrderAmounts } from '../../../application/budget/orders';
 import { closeMonth, monthOffered, periodQuestion } from '../../../application/budget/periods';
+import { raisedTotal } from '../../../application/budget/spread-tool';
 import type { Command } from '../../../application/commands';
+import { amountWithCode } from '../../../domain/budget/manual';
 import { formatCents } from '../../../domain/util/money';
 import type { App } from '../../shell/app-model';
 import { budgetDialogs, PIVOT_VIEW, servicesOf } from './state';
@@ -30,7 +32,18 @@ export function budgetCommands(app: App): Command[] {
       id: 'budget.spread', label: () => app.t('budget.spread.open'), writes: false, group: 'budget',
       available: () => ctx()?.options.forecast?.spread !== undefined,
       enabled: (c) => (itemOf(c.selection) ? true : off('budget.spread.select')),
-      run: (c) => { const itemId = itemOf(c.selection); if (itemId) budgetDialogs.set({ spread: { itemId, total: c.args?.total } }); },
+      async run(c) {
+        const itemId = itemOf(c.selection);
+        const budget = ctx();
+        if (!itemId || !budget) return;
+        // R-SMX-49 (V-285): months already above the amount typed raise the Total of the window: said and asked before it opens.
+        const raised = raisedTotal(budget, itemId, c.args?.total);
+        if (raised) {
+          const said = { months: amountWithCode(raised.months, raised.currency), typed: amountWithCode(raised.typed, raised.currency) };
+          if (!await app.notifier.confirm(app.t('budget.spread.raisedQuestion', said), { title: app.t('budget.spread.open') })) return;
+        }
+        budgetDialogs.set({ spread: { itemId, total: raised ? formatCents(raised.months) : c.args?.total } });
+      },
     },
     {
       // F-SCH-05, C-SCH-49: Open Budget: the budget screen of the pack, on the project of what is selected (a line, a work item, a project).

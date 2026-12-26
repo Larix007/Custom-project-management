@@ -35,6 +35,11 @@
 .swatches__item[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface) inset; }
 
 /* Editors of the configuration: plain tables of rows with their controls. */
+/* A few named figures of one thing (a record, a panel): name on the left, value on the right. Not a table: a description list. */
+.figures { display: flex; flex-direction: column; margin: 0; font-size: 13px; }
+.figures__line { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 5px 8px; border-bottom: 1px solid var(--line-soft); }
+.figures__line dt { font-weight: 500; }
+.figures__line dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .table th, .table td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: middle; font-weight: 500; }
 .table thead th { font-size: 12px; font-weight: 650; color: var(--muted); border-bottom-color: var(--line); white-space: nowrap; }

@@ -261,6 +261,11 @@ export const ECE_WIZARD_TEXTS: Record<string, string> = {
   EST_WIZ_CLOSE: 'Close',
   EST_WIZ_COPY: 'Copy text',
   EST_WIZ_NEW_TYPE: 'New Activity Type...',
+  // F-IMP-07 (Dom_EceWizard.EDIT_TYPE_CAPTION, NEW_TYPE_INACTIVE_TEXT, EditInactiveText, NOT_MAPPED_TEXT).
+  EST_WIZ_EDIT_TYPE: 'Edit type...',
+  EST_WIZ_NEW_TYPE_INACTIVE: 'The new activity type is inactive: it is not offered on the right, and the column keeps its mapping.',
+  EST_WIZ_EDIT_INACTIVE: 'The activity type is inactive now: it is no longer offered, and {count} column(s) mapped to it are no longer mapped.',
+  EST_WIZ_NOT_MAPPED: 'This column is not mapped: choose its activity type on the right, then < Map, or New Activity Type... to create one, filled in from this column.',
   EST_WIZ_DO_NOT_MAP: '(Do not map)',
   EST_WIZ_PROJECT_LEVEL: 'Project level',
   EST_WIZ_IGNORE: 'Ignore',
@@ -341,6 +346,16 @@ export const ECE_WIZARD_TEXTS: Record<string, string> = {
   EST_WIZ_EDIT_TITLE: 'Edit ECE: choose the ECE file to open again',
   EST_WIZ_EDIT_NONE: 'No ECE file has rows in the tracker: import an ECE estimate first.',
   EST_WIZ_EDIT_LINE: '{project} -- {folder} ({rows} row(s))',
+  // R-CFG-45 (Dom_GuideEce.ListHeaders, NONE_TEXT, NO_FILE_NAME, FilesText, SelectFileFirst): the ECE files of the projects.
+  EST_FILES_PROJECT: 'Project',
+  EST_FILES_FILE: 'ECE file',
+  EST_FILES_ROWS: 'Rows',
+  EST_FILES_COST: 'Estimated cost',
+  EST_FILES_IMPORTED: 'Imported On',
+  EST_FILES_NONE: 'none',
+  EST_FILES_NO_NAME: '(no file name)',
+  EST_FILES_MORE: '(+{count} more)',
+  EST_FILES_NOT_A_FILE: 'Select the row of an imported ECE file first, then Edit ECE... (a project without ECE file has nothing to edit: Import ECE...).',
   EST_WIZ_FILE: 'Choose the ECE workbook...',
 };
 

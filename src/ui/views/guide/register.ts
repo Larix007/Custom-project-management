@@ -6,8 +6,10 @@ import { GuideDialogs } from './GuideDialogs';
 import { GuideChip, GuideWidget } from './GuideProgress';
 import { GuideWindow } from './GuideWindow';
 import './guide.css';
+import { GUIDE_OPTION_SCHEMA } from '../../../domain/guide/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('guide', GUIDE_OPTION_SCHEMA);
   plugins.overlays.register('guide.window', GuideWindow);
   plugins.overlays.register('guide.dialogs', GuideDialogs);
   plugins.overlays.register('guide.chip', GuideChip);

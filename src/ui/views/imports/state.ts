@@ -9,7 +9,7 @@ export interface ImportUiState {
   wizard?: { profileId?: string };
   profiles?: true;
   /** A structured import is open: its spec, and whether a folder imported earlier is opened again. */
-  estimate?: { specId: string; edit?: boolean };
+  estimate?: { specId: string; edit?: boolean; /** R-CFG-45: the project chosen first; with `edit`, the folder opened again at once. */ project?: string; folder?: string };
 }
 
 let state: ImportUiState = {};

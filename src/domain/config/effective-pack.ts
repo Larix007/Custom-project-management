@@ -42,6 +42,13 @@ function mergeViews(delivered: readonly ViewDef[], overrides: WorkspaceOverrides
   return views;
 }
 
+/** The entities of the pack, then those the workspace created (one the pack now delivers under the same key gives way). */
+function withCustomEntities(delivered: readonly EntityDef[], overrides: WorkspaceOverrides): EntityDef[] {
+  const taken = new Set(delivered.map((def) => def.key.toLowerCase()));
+  const added = (overrides.customEntities ?? []).filter((def) => !def.key.startsWith('_') && !taken.has(def.key.toLowerCase()) && taken.add(def.key.toLowerCase()));
+  return [...delivered, ...added.map((def) => ({ ...def, options: { ...def.options, custom: true } }))];
+}
+
 /** The delivered lists with what the user changed, then the lists he created (one the pack now delivers gives way). */
 function mergeLists(delivered: readonly ListDef[], overrides: WorkspaceOverrides): ListDef[] {
   const lists: ListDef[] = delivered.map((list) => ({ ...list, ...overrides.lists?.[list.id], id: list.id, values: list.values }));
@@ -49,7 +56,7 @@ function mergeLists(delivered: readonly ListDef[], overrides: WorkspaceOverrides
   for (const custom of overrides.customLists ?? []) {
     if (taken.has(custom.id.toUpperCase())) continue;
     taken.add(custom.id.toUpperCase());
-    lists.push({ ...custom, ...overrides.lists?.[custom.id], id: custom.id, values: [], options: { ...custom.options, custom: true } });
+    lists.push({ ...custom, ...overrides.lists?.[custom.id], id: custom.id, values: [], options: { ...custom.options, ...overrides.lists?.[custom.id]?.options, custom: true } });
   }
   return lists;
 }
@@ -116,7 +123,7 @@ export function applyOverrides(pack: ConfigPack, overrides: WorkspaceOverrides =
   return {
     ...pack,
     labels: { ...pack.labels, ...overrides.labels },
-    entities: pack.entities.map((def) => mergeEntity(def, overrides)),
+    entities: withCustomEntities(pack.entities, overrides).map((def) => mergeEntity(def, overrides)),
     lists: mergeLists(pack.lists, overrides),
     settings: withKernelSettings(pack).map((setting) => ({ ...setting, ...overrides.settings?.[setting.key], key: setting.key })),
     views: mergeViews(pack.views, overrides),

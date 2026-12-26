@@ -44,6 +44,8 @@
 .topbar__search { min-width: 40px; overflow: hidden; }
 .topbar__end { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .topbar__save { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+button.topbar__save { padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: none; font-family: inherit; cursor: pointer; }
+button.topbar__save:hover, button.topbar__save:focus-visible { border-color: var(--orange-dark); }
 .topbar__save--ok { color: var(--green-dark); }
 .topbar__save--warn { color: var(--orange-dark); font-weight: 600; }
 /* NARROW-WIDTH-TOP-BAR: in a narrow window the bar wraps onto more lines instead of pushing the page wider than the
@@ -175,11 +177,6 @@
 .history__record { border-top: 1px solid var(--line); padding-top: 6px; }
 .history__record-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 13px; }
 .history__op { padding: 0 6px; border-radius: 4px; background: var(--fill); font-size: 11px; font-weight: 650; }
-.history__fields { width: 100%; margin-top: 4px; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
-.history__fields th, .history__fields td { padding: 3px 6px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.history__fields thead th { border-top: 0; color: var(--muted); font-weight: 600; }
-.history__fields tbody th { font-weight: 500; color: var(--text-2); }
-.history__before { color: var(--muted); }
 .history__checkpoint { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
 .points { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 12px; }
 .points__title { margin: 0; font-size: 15px; }

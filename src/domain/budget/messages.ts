@@ -77,6 +77,8 @@ export const BUDGET_MESSAGES = {
   BUD_CUR_RATE: "The rate must be a number above zero (1.35, 0.74...), or blank for no rate: '{value}' is not one.",
   BUD_CUR_MISSING_RATE: '{codes} has no rate towards the default currency: nothing can be converted. Set its rate in the currencies first.',
   BUD_CUR_DEFAULT_NO_RATE: '{code} has no rate: give it one before making it the default currency.',
+  BUD_CUR_DEFAULT_UNKNOWN: "'{code}' is not one of the currencies: the default currency is chosen among them, in the currencies.",
+  BUD_CUR_DEFAULT_BY_COMMAND: 'The default currency is not typed: choose {code} in the currencies and make it the default there. That gesture needs its rate and recomputes the rates of the others; nothing was changed.',
   BUD_CUR_IS_DEFAULT: '{code} is the default currency: choose another default before deleting it.',
   BUD_CUR_PROTECTED: '{code} is delivered with the application and cannot be deleted.',
   BUD_CUR_IN_USE: '{code} is used by {places}: it cannot be deleted.',

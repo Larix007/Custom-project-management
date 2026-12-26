@@ -35,10 +35,7 @@
 .help-md__note > :last-child { margin-bottom: 0; }
 .help-md__note--warning { border-left-color: var(--amber, #b7791f); background: var(--amber-tint, rgba(183, 121, 31, 0.12)); }
 .help-md__note--tip { border-left-color: var(--green, #2f855a); background: var(--green-tint, rgba(47, 133, 90, 0.12)); }
-.help-md__table-wrap { margin: 0 0 10px; overflow-x: auto; }
-.help-md__table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.help-md__table th, .help-md__table td { padding: 5px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
-.help-md__table th { background: var(--bg); font-weight: 650; }
+.help-md__table-wrap { margin: 0 0 10px; }
 .help-md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--line); }
 .page__help { margin-left: auto; }
 @media print { .drawer[data-testid='help-panel'] { position: static; width: auto; box-shadow: none; border: 0; } }

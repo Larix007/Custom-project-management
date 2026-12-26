@@ -2,6 +2,8 @@
 // F-SMX-14..17): what the grid shows is kept for the visit, compared with the
 // view it applied ("(modified)", R-SMX-80), saved under a name, applied again
 // with the columns that no longer exist ignored and reported (R-SMX-79).
+// The arrangement of the visit is also remembered for the user on this device, like the one of a grid
+// without saved views: the page loaded again shows the list as he left it, "(modified)" included.
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { DELIVERED_VIEW, isViewModified } from '../../../domain/personal';
@@ -28,9 +30,25 @@ function liveOf(app: App): Map<string, Live> {
   return map;
 }
 
+/** Where the arrangement a screen was left on is remembered, for the user in use. */
+const leftKey = (app: App, target: string): string => `jalons.grid.${app.personal.profiles.current().id}.left:${target}`;
+
+/** The arrangement the user left the screen on, when it was made from the view it opens with. */
+function leftOn(app: App, target: string, viewId: string): GridViewState | undefined {
+  const text = app.env.memory.get(leftKey(app, target));
+  if (!text) return undefined;
+  try {
+    const left = JSON.parse(text) as Partial<Live> | null;
+    return left && left.viewId === viewId && typeof left.state === 'object' && left.state !== null ? left.state : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Makes a list open with a saved view the next time it is shown (a shortcut of the dashboard). */
 export function showSavedView(app: App, target: string, id: string): void {
   liveOf(app).delete(target);
+  app.env.memory.set(leftKey(app, target), '');
   app.personal.views.setActive(target, id);
 }
 
@@ -65,12 +83,14 @@ export function useGridViews(target: string, columnIds: readonly string[], colum
     // First showing: the view the user left this screen on, else the one he starts with. A view deleted
     // while it was shown gives way to the delivered one (R-SMX-83).
     const id = current ? DELIVERED_VIEW : views.active(target);
-    current = { viewId: id, state: read(id).state };
+    const left = current ? undefined : leftOn(app, target, id);
+    current = { viewId: id, state: left ? sanitizeViewState(left, columnIds).state : read(id).state };
     live.set(target, current);
   }
   const shown = current;
   const set = (next: Live): void => {
     live.set(target, next);
+    app.env.memory.set(leftKey(app, target), JSON.stringify(next));
     views.setActive(target, next.viewId);
     redraw((n) => n + 1);
   };

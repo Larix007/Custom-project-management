@@ -4,7 +4,7 @@
 // one writes through a use case when it is confirmed, never before.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { applyDrag, type DragPlan } from '../../../application/gantt/edits';
+import { applyDrag, type DownstreamRow, type DragPlan } from '../../../application/gantt/edits';
 import { scopeWordOf } from '../../../application/gantt/settings';
 import { baselineVersions } from '../../../application/planning/baselines';
 import { chooseGanttBaseline } from '../../../application/planning/gantt';
@@ -16,6 +16,7 @@ import { choiceOf } from '../../../domain/planning/gantt';
 import { textOf } from '../../../domain/util/text';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp } from '../../shell/app-context';
 import { servicesOf } from './state';
 
@@ -133,6 +134,13 @@ export function DragDialog({ plan, onClose }: { plan: DragPlan; onClose(): void 
   };
   const none = t('gantt.drag.none');
   const changes = Object.keys(plan.patch).length > 0;
+  const downstreamColumns: GridColumn<DownstreamRow>[] = [
+    { id: 'line', title: t('gantt.col.line'), kind: 'text', width: 200, value: (row) => row.line },
+    { id: 'item', title: t('gantt.col.item'), kind: 'text', width: 220, value: (row) => row.label },
+    { id: 'old', title: t('gantt.drag.old'), kind: 'text', width: 120, value: (row) => row.oldDate ?? none },
+    { id: 'new', title: t('gantt.drag.new'), kind: 'text', width: 120, value: (row) => row.newDate },
+    { id: 'shift', title: t('gantt.drag.shift'), kind: 'number', width: 90, value: (row) => row.shift, text: (row) => (row.shift === null ? '' : row.shift > 0 ? `+${row.shift}` : String(row.shift)) },
+  ];
   return (
     <Dialog
       title={t('gantt.drag.title')} level="question" onClose={onClose} wide testId="gantt-drag"
@@ -152,19 +160,11 @@ export function DragDialog({ plan, onClose }: { plan: DragPlan; onClose(): void 
       {plan.downstream.length === 0 && plan.note === '' ? <p data-testid="gantt-drag-none">{t('gantt.drag.noDownstream')}</p> : null}
       {plan.downstream.length > 0 ? <>
         <p>{t('gantt.drag.downstream', { count: plan.downstream.length })}</p>
-        <div style={{ maxHeight: '36vh', overflow: 'auto' }}>
-          <table class="table" data-testid="gantt-drag-rows">
-            <thead><tr><th>{t('gantt.col.line')}</th><th>{t('gantt.col.item')}</th><th>{t('gantt.drag.old')}</th><th>{t('gantt.drag.new')}</th><th>{t('gantt.drag.shift')}</th></tr></thead>
-            <tbody>
-              {plan.downstream.map((row) => (
-                <tr key={row.itemId}>
-                  <td>{row.line}</td><td>{row.label}</td><td>{row.oldDate ?? none}</td><td>{row.newDate}</td>
-                  <td>{row.shift === null ? '' : row.shift > 0 ? `+${row.shift}` : String(row.shift)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {/* The dates a calculation would replace are a table like another (principle B): sorted, filtered, searched, copied, exported. */}
+        <DataGrid<DownstreamRow>
+          testId="gantt-drag-rows" label={t('gantt.drag.title')} columns={downstreamColumns} rows={plan.downstream} rowId={(row) => row.itemId}
+          selectable={false} embedded={{ maxRows: 8 }} stateKey="gantt.drag" features={{ fill: false }}
+        />
         <label class="gantt__check"><input type="checkbox" checked={cascade} onChange={(event) => setCascade(checked(event))} data-testid="gantt-drag-cascade" /> {t('gantt.drag.cascade')}</label>
       </> : null}
     </Dialog>

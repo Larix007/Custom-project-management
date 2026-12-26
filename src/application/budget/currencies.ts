@@ -40,7 +40,7 @@ export function currencyRows(ctx: BudgetContext): CurrencyRow[] {
 export function offeredCurrencies(ctx: BudgetContext, held?: unknown): string[] {
   const currencies = ctx.options.currencies;
   const codes = currencies ? ctx.reader.table(currencies.entity).all().map((rec) => normalizedCode(rec.id)) : [];
-  const offered = [...new Set(codes.length > 0 ? codes : (currencies?.protectedCodes ?? []).map(normalizedCode))];
+  const offered = [...new Set(codes.length > 0 ? codes : (currencies?.deliveredCodes ?? currencies?.protectedCodes ?? []).map(normalizedCode))];
   const own = normalizedCode(held);
   if (own !== '' && !offered.includes(own)) offered.push(own);
   return offered;

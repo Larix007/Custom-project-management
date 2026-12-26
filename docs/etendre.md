@@ -52,6 +52,12 @@ Déclarer `derived: '<nom>'` sur le champ, et enregistrer le calcul sous ce nom 
 
 ## 2. Ajouter une entité
 
+### Sans code, dans l'application
+
+Configuration > Entités : un nom, un pluriel, le nom du champ titre et, au besoin, l'entité dont elle dépend. L'entité reçoit sa table, son champ titre et — sous les projets — son onglet sur la grille partagée ; on lui ajoute des champs dans Configuration > Champs personnalisés. Un geste, annulable, exporté avec le fichier de configuration.
+
+### Dans un pack
+
 1. Écrire sa définition dans le pack et l'ajouter à `entities` :
 
    ```ts
@@ -85,6 +91,10 @@ Déclarer `derived: '<nom>'` sur le champ, et enregistrer le calcul sous ce nom 
 
 ## 3. Ajouter une vue
 
+### Sans code, dans l'application
+
+Configuration > Vues et onglets : un nom, une sorte parmi celles que l'application connaît, l'entité montrée ; la vue se déplace, se renomme, se retire, et ses options sont des valeurs typées. Une vue livrée retirée se rétablit d'un clic.
+
 ### Une vue d'une sorte qui existe
 
 Ajouter une `ViewDef` aux `views` du pack. Les sortes livrées : `grid` (liste), `tree` (arbre de tâches), `wbs`, `matrix` (une ligne par conteneur, une colonne par type), `gantt`, `agenda`, `checkpoints` (jalons dérivés), `gates` (gates d'approbation), `dashboard` (vue d'ensemble), `pivot` (budget), `report` (écarts), `documents`.
@@ -115,7 +125,7 @@ Ajouter une `ViewDef` aux `views` du pack. Les sortes livrées : `grid` (liste),
    ```
 
 2. Dans `src/main.tsx` : `import { register as registerRiskMap } from './ui/views/<x>/register';` et l'ajouter à `FEATURES`. C'est le seul endroit qui nomme le dossier ; `tests/ui/views/removable.test.ts` vérifie qu'on peut le retirer de la même façon.
-3. Le composant lit par `useApp()` (services, traduction, navigation), calcule par des fonctions de `src/domain/<x>` et n'écrit que par des cas d'usage de `src/application/<x>`. Pour un tableau, utiliser `DataGrid` (`src/ui/kit/grid`) : décrire les colonnes (`GridColumn`), recevoir **un** `EditBatch` par geste dans `onEdit`, le confier à un cas d'usage. Tri, filtres, recopie, collage, export et vues enregistrées sont alors acquis.
+3. Le composant lit par `useApp()` (services, traduction, navigation), calcule par des fonctions de `src/domain/<x>` et n'écrit que par des cas d'usage de `src/application/<x>`. Pour un tableau, utiliser `DataGrid` (`src/ui/kit/grid`) : décrire les colonnes (`GridColumn`), recevoir **un** `EditBatch` par geste dans `onEdit`, le confier à un cas d'usage. Tri, filtres, recopie, collage, export et vues enregistrées sont alors acquis. **Aucun `<table>` écrit à la main** : un test (`tests/ui/kit/grid/one-shared-grid.test.ts`) le refuse. Dans une fenêtre ou une page de réglages, passer `embedded` (hauteur selon le contenu, `maxRows`) et un `stateKey` (l'arrangement est retenu pour l'utilisateur) ; pour une liste de choix ou une case à cocher, `choiceColumn` / `checkColumn` ; pour un tableau hiérarchique, `outline` (tri et filtres gardent le plan) ; `rowAttributes` pose les repères (`data-testid`, états) sur les lignes.
 4. Autres points de branchement du même `register.ts` : `pages` (page de la coquille), `overlays` (fenêtres), `widgets` (tableau de bord), `recordPanels` (onglet du tiroir), `projectStrips` (bandeau du projet), `formParts` et `listParts` (fenêtre d'un enregistrement), `deletionWarnings`, `fieldLocks`, `saveReports`.
 5. Textes : `src/application/<x>/texts.ts` avec les deux langues, enregistrés auprès du service `i18n` ; l'écran n'écrit aucune phrase en dur.
 6. Tests : règles dans `tests/domain/<x>`, cas d'usage dans `tests/application/<x>`, rendu dans `tests/ui/views/<x>` ; parcours `tools/smoke-<x>.mjs` ajouté au script `smoke` de `package.json` si le geste dépend du navigateur.
@@ -206,7 +216,25 @@ Tests : `tests/application/imports/` (plan, refus, compte rendu) et un test de p
 
 ---
 
+## 5 bis. Déclarer les options d'une fonction
+
+Une fonction qui lit des options du pack (`features.<fonction>`) déclare leur schéma dans `src/domain/<fonction>/option-schema.ts` et l'enregistre dans son `register` (`plugins.optionSchemas.register('<fonction>', X_OPTION_SCHEMA)`) :
+
+```ts
+export const X_OPTION_SCHEMA: FeatureOptions = {
+  specs: {
+    'alerts.percent': { type: 'number', min: 0, max: 100, label: both('Alert threshold (%)', 'Seuil d’alerte (%)'), help: both('…', '…') },
+    'levels.*': { type: 'choice', choices: choices('category', 'item'), label: both('Level', 'Niveau') },
+    'modes': { type: 'items', minItems: 1, unique: true, label: both('Modes', 'Modes') },
+  },
+};
+```
+
+Un chemin est relatif à la fonction ; `*` vaut pour un élément de liste ou une clé. Une option non déclarée reste éditable : son type est déduit de sa valeur (`…Entity`, `…List`, couleur `#rrggbb`…). L'éditeur de Configuration > Options est généré de ce schéma ; `tests/domain/config/option-schema.test.ts` refuse un schéma que les valeurs livrées ne respectent pas.
+
 ## 6. Ajouter un pack
+
+Un pack est écrit dans une langue (`locale`) ; pour qu'il se lise dans l'autre, il porte `translations: { en: { texts: { 'Tâche': 'Task', … }, keys: { 'views.gantt.label': '…' } } }` — par texte source, ou par clé de libellé quand un endroit veut ses propres mots. `tests/packs/bilingual.test.ts` échoue tant qu'un libellé n'a pas de mots dans les deux langues, et quand une traduction ne garde pas les `{paramètres}` de sa source.
 
 1. Créer `src/packs/<nom>/index.ts` qui exporte un `ConfigPack` (`src/domain/model/pack.ts`). Un pack n'importe que des **types** de `src/domain` : c'est une donnée.
 
@@ -223,9 +251,10 @@ Tests : `tests/application/imports/` (plan, refus, compte rendu) et un test de p
 2. Partir du pack générique (`src/packs/generic/`, quinze entités, court) plutôt que du pack Tracker (trente-sept entités, tout le vocabulaire du Tracker).
 3. `features` active les fonctionnalités : une clé absente = une fonctionnalité absente (ses commandes ne sont offertes nulle part). Les options de chacune sont décrites dans `src/domain/<x>/options.ts` : `work`, `planning`, `gantt`, `matrix`, `outline`, `overview`, `dashboard`, `checkpoints`, `agenda`, `budget`, `variance`, `documents`, `archive`, `imports`, `referentials`, `guide`, `help`, `forms`, `shell`.
 4. Dans `src/main.tsx`, ajouter le pack à la liste `packs` : l'écran de premier lancement le propose.
-5. Les phrases exactes d'un outil repris (messages, titres, refus) sont des données du pack : `labels` pour les clés de texte, `messages` d'une fonctionnalité pour les codes de refus.
+5. Les phrases exactes d'un outil repris (messages, titres, refus) sont des données du pack : `labels` pour les clés de texte, `messages` d'une fonctionnalité pour les codes de refus. `node tools/wording-audit.mjs --area <domaine>` (ou `--all`, `--modules "<globs>"`) extrait les littéraux des modules VBA du Tracker et liste ceux que les textes de l'application ne portent pas ; ce qui n'a pas d'équivalent voulu se range, avec sa raison, dans `tools/wording-accepted.json`.
 6. Tests, dans `tests/packs/<nom>/` : cohérence du schéma (chaque `ref`, `list`, vue, commande de surface nomme quelque chose qui existe), ouverture d'un espace neuf, chargement de la démonstration. S'inspirer de `tests/packs/generic/`.
 7. Faire évoluer un pack livré : nouvelle entité ou nouveau champ = le schéma suit à l'ouverture ; nouvelle donnée livrée ou correction = une entrée de plus dans `updates`, numérotée sans trou, jamais modifiée après livraison.
+8. Reprendre les fichiers d'une version antérieure de l'outil : `features.archive.workbook.repairs` liste, dans l'ordre, les réparations rejouées sur les lignes LUES du fichier avant la résolution des liens (`src/domain/archive/repairs.ts` : `fill` une colonne vide, `lostZeros` un numéro dont le fichier a perdu les zéros de tête et les clés qui le citent, `sideLines` / `sideColumns` des colonnes à plat devenues des lignes) ; chacune dit ce qu'elle a fait dans le compte rendu de la reprise (`labels` : `workbook.repair.<id>`), et ne dit rien sur un fichier courant.
 
 ---
 
@@ -251,8 +280,20 @@ const env: Environment = {
      save(snapshot: Snapshot, changes: ChangeSet): Promise<void>;
      clear(): Promise<void>;
    }
-   interface StorageGateway { open(): Promise<{ adapter: StorageAdapter; durable: boolean }> }
+   interface WorkspaceStorage { adapter: StorageAdapter; durable: boolean }
+   interface StorageGateway { open(): Promise<{ storage: WorkspaceStorage; stored: Snapshot | null }> }
    ```
+
+   `open()` rend l'adaptateur (`storage.adapter`), dit s'il garde durablement (`storage.durable`) et rend l'instantané qu'il vient de lire (`stored`, `null` quand rien n'est encore enregistré) : c'est lui qui nomme le pack de l'espace. Un adaptateur HTTP minimal :
+
+   ```ts
+   export function httpWorkspaceStorage(baseUrl: string): StorageGateway {
+     const adapter: StorageAdapter = { load, save, clear };      // trois requêtes
+     return { open: async () => ({ storage: { adapter, durable: true }, stored: await adapter.load() }) };
+   }
+   ```
+
+   Un `save` qui rejette n'est pas perdu : le client le retente seul (5 s, puis le double, 1 min au plus ; `retryMs` de `attachPersistence`) avec tout ce qui a été fait depuis, affiche « Non enregistré » avec le **message de l'erreur rejetée** (le rédiger pour l'utilisateur), et demande avant de quitter la page tant que tout n'est pas enregistré. Un `open()` qui rejette affiche son message avec « Réessayer ».
 
    Créer `src/infrastructure/storage/http.ts`. `save` est appelé après chaque geste (avec anti-rebond) et reçoit, en plus de l'instantané, le `ChangeSet` du geste : pour chaque enregistrement écrit, son état avant et après (avec sa version `_v`), et le geste (libellé, auteur, instant). Un serveur n'a donc pas à recevoir tout l'espace : il applique le lot, compare les versions (verrou optimiste) et répond par un refus si un enregistrement a changé entre-temps. Modèle à suivre : `IndexedDbAdapter` dans `src/infrastructure/storage/adapters.ts`.
 2. **Les points de restauration** — `RestorePointStorage` (`list`, `save`, `load`, `remove`) : modèle `src/infrastructure/storage/restore-points.ts`.

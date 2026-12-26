@@ -3,7 +3,7 @@
 // change before anything is written; one gesture.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { applyMass, checkMassField, massChoices, massFields, planMass, type MassDraft } from '../../../application/matrix/mass';
+import { applyMass, checkMassField, massChoices, massFields, massHeadText, massResultText, planMass, type MassDraft } from '../../../application/matrix/mass';
 import type { MatrixModel } from '../../../application/matrix/model';
 import { closingDetails, type MassEntry, type MassSelection } from '../../../domain/matrix/mass';
 import { matrixRefusal } from '../../../domain/matrix/messages';
@@ -35,12 +35,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
   const set = (code: string, patch: Partial<Line>): void => setLines({ ...lines, [code]: { ...lines[code]!, ...patch } });
 
   // R-SMX-69: the line that heads the form.
-  const head = [
-    t(`matrix.mass.selected.${family}`, { count: selection.records.filter((record) => record.id !== '').length }),
-    family === 'item' && selection.empty > 0 ? t('matrix.mass.withoutItem', { count: selection.empty }) : '',
-    family === 'subItem' && selection.empty > 0 ? t('matrix.mass.emptySubItems', { count: selection.empty }) : '',
-    selection.hiddenRows > 0 ? t('matrix.mass.hiddenRows', { count: selection.hiddenRows }) : '',
-  ].filter((part) => part !== '').join(', ');
+  const head = massHeadText(t, family, { records: selection.records.filter((record) => record.id !== '').length, empty: selection.empty, hiddenRows: selection.hiddenRows });
 
   const details = (draft: MassDraft, captions: string): string => {
     const { counts, refusals } = draft.plan;
@@ -66,7 +61,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
     const ticked = fields.filter((field) => lines[field.code]!.ticked);
     // R-SMX-71: at least one field; each value by the rule of its kind; the choice for the missing items is required.
     if (ticked.length === 0) return setProblem(app.say(matrixRefusal('MX_MASS_NO_FIELD')));
-    if (family === 'item' && selection.empty > 0 && missing === '') return setProblem(app.say(matrixRefusal('MX_MASS_CHOICE')));
+    if (family === 'item' && selection.empty > 0 && missing === '') return setProblem(app.say(matrixRefusal('MX_MASS_CHOICE', { count: selection.empty })));
     const entries: MassEntry[] = [];
     for (const field of ticked) {
       const line = lines[field.code]!;
@@ -88,7 +83,7 @@ export function MassUpdateDialog({ model, selection, onClose }: MassDialogProps)
       if (!yes) return;
       const done = applyMass(model, draft, { label: t('matrix.gesture.mass') });
       if (!done.ok) return void app.notifier.inform(app.say(done.refusal), { title: t('matrix.mass.title'), level: 'warning' });
-      const text = t(done.value.created > 0 ? 'matrix.mass.resultCreated' : 'matrix.mass.result', { ...done.value });
+      const text = massResultText(t, family, done.value);
       app.notifier.note(text, { action: { label: t('shell.undo'), run: () => void app.run('core.undo') } });
     });
   };

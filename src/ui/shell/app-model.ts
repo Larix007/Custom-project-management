@@ -1,6 +1,7 @@
 // The application as the interface sees it: the workspace, the command
 // registry, the notifier and the interface state, assembled once at start.
 import { createCommandRegistry, type CommandRegistry, type CommandState, type Ctx, type MenuItem } from '../../application/commands';
+import { UNAVAILABLE, UNAVAILABLE_CODE } from '../../application/commands/registry';
 import type { Environment } from '../../application/ports/environment';
 import {
   createDashboards, createPreferences, createSavedViews, createShortcutEditor,
@@ -10,7 +11,8 @@ import { arrangeTabs, firstWeekday, formatDate } from '../../domain/personal';
 import type { Identity } from '../../application/ports/system';
 import type { Workspace } from '../../application/workspace/open';
 import { deviceIdentity, type Booted } from '../../application/workspace/session';
-import { createI18n, refusalText } from '../../application/i18n/i18n';
+import { createI18n, DICTIONARIES, refusalText } from '../../application/i18n/i18n';
+import { ENGINE_TEXTS } from './engine-texts';
 import type { GestureInfo, Refusal } from '../../domain/model/records';
 import { settingsWordedIn } from '../../domain/config/effective-pack';
 import { SURFACE_PREFIX } from '../../domain/maintenance/surface';
@@ -19,32 +21,8 @@ import { containerField, refOptions, refTitle, type DraftProblem, type RefOption
 import type { DisplayFormats, Translate } from '../kit/context';
 import { createGridHub, type GridHub } from '../kit/grid/hub';
 import type { Notifier } from '../kit/notify';
-import { AGENDA_TEXTS } from '../../application/agenda/texts';
-import { ARCHIVE_TEXTS } from '../../application/archive/texts';
-import { DOCUMENT_TEXTS } from '../../application/documents/texts';
-import { BUDGET_TEXTS } from '../../application/budget/texts';
-import { ADJUST_TEXTS } from '../../application/budget-adjust/texts';
-import { VERSION_TEXTS } from '../../application/budget-versions/texts';
-import { CHECKPOINT_TEXTS } from '../../application/checkpoints/texts';
-import { GANTT_TEXTS } from '../../application/gantt/texts';
-import { GUIDE_TEXTS } from '../../application/guide/texts';
-import { HELP_TEXTS } from '../../application/help/texts';
-import { IMPORT_TEXTS } from '../../application/imports/texts';
-import { MAINTENANCE_TEXTS } from '../../application/maintenance/texts';
-import { MATRIX_TEXTS } from '../../application/matrix/texts';
-import { COMMENT_TEXTS } from '../../application/comments/texts';
-import { OUTLINE_TEXTS } from '../../application/outline/texts';
-import { OVERVIEW_TEXTS } from '../../application/overview/texts';
-import { PROJECTS_TEXTS } from '../../application/projects/texts';
-import { PLANNING_TEXTS } from '../../application/planning/texts';
-import { REFERENTIALS_TEXTS } from '../../application/referentials/texts';
-import { TEMPLATE_TEXTS } from '../../application/templates/texts';
-import { WORK_TEXTS } from '../../application/work/texts';
-import { VARIANCE_TEXTS } from '../../application/variance/texts';
-import { KIT_TEXTS } from '../kit/texts';
 import type { ShellPlugins } from './plugins';
 import { routeHash, type Route } from './routing';
-import { SHELL_TEXTS } from './texts';
 import type { DrawerState, UiState } from './ui-state';
 
 /** What each user arranges for himself (architecture § 8 bis D), stored under the profile in use. */
@@ -149,12 +127,14 @@ export function createApp(parts: AppParts): App {
   // The texts of the interface over those of the kernel; the labels of the pack win over both.
   const prefs = createPreferences(ws.settings);
   const language = prefs.language();
+  const extra = ENGINE_TEXTS;
+  // § 8 bis D: the labels of the pack follow the language of the user, so that no screen mixes two languages;
+  // a text the pack overrides without translating leaves the place to the text of the engine in that language.
+  const wanted = language === 'auto' ? pack().locale : language;
+  ws.config.setLanguage(wanted, (key) => key in DICTIONARIES[wanted] || key in extra[wanted]);
   const i18n = createI18n({
     locale: language === 'auto' ? pack().locale : language, labels: () => pack().labels,
-    extra: {
-      en: { ...DOCUMENT_TEXTS.en, ...ARCHIVE_TEXTS.en, ...KIT_TEXTS.en, ...SHELL_TEXTS.en, ...MAINTENANCE_TEXTS.en, ...REFERENTIALS_TEXTS.en, ...GUIDE_TEXTS.en, ...HELP_TEXTS.en, ...WORK_TEXTS.en, ...MATRIX_TEXTS.en, ...PLANNING_TEXTS.en, ...GANTT_TEXTS.en, ...IMPORT_TEXTS.en, ...CHECKPOINT_TEXTS.en, ...BUDGET_TEXTS.en, ...ADJUST_TEXTS.en, ...VERSION_TEXTS.en, ...AGENDA_TEXTS.en, ...TEMPLATE_TEXTS.en, ...OUTLINE_TEXTS.en, ...OVERVIEW_TEXTS.en, ...COMMENT_TEXTS.en, ...PROJECTS_TEXTS.en, ...VARIANCE_TEXTS.en },
-      fr: { ...DOCUMENT_TEXTS.fr, ...ARCHIVE_TEXTS.fr, ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr, ...MAINTENANCE_TEXTS.fr, ...REFERENTIALS_TEXTS.fr, ...GUIDE_TEXTS.fr, ...HELP_TEXTS.fr, ...WORK_TEXTS.fr, ...MATRIX_TEXTS.fr, ...PLANNING_TEXTS.fr, ...GANTT_TEXTS.fr, ...IMPORT_TEXTS.fr, ...CHECKPOINT_TEXTS.fr, ...BUDGET_TEXTS.fr, ...ADJUST_TEXTS.fr, ...VERSION_TEXTS.fr, ...AGENDA_TEXTS.fr, ...TEMPLATE_TEXTS.fr, ...OUTLINE_TEXTS.fr, ...OVERVIEW_TEXTS.fr, ...COMMENT_TEXTS.fr, ...PROJECTS_TEXTS.fr, ...VARIANCE_TEXTS.fr },
-    },
+    extra,
   });
   const t: Translate = (key, params) => i18n.t(key, params);
   const projectEntity = pack().levels.find((level) => !level.parent)?.entity ?? pack().entities[0]?.key ?? '';
@@ -163,8 +143,11 @@ export function createApp(parts: AppParts): App {
   let refreshCount = 0;
   // The kernel words the read-only refusal in English; a command that writes is refused for that reason first.
   const lockedReason = (id: string): string | undefined => {
+    const command = registry.get(id);
+    // A command the workspace has no use for says so in the language of the interface.
+    if (command?.available && !command.available()) return refusalText(i18n, { code: UNAVAILABLE_CODE, message: UNAVAILABLE });
     const readOnly = ws.store.readOnly();
-    return readOnly.on && registry.get(id)?.writes ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined;
+    return readOnly.on && command?.writes ? t('readOnly.banner', { reason: readOnly.reason ?? '' }) : undefined;
   };
 
   // The services name their gestures in the language of the pack, as the kernel does: the history reads them.

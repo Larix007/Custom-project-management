@@ -9,7 +9,8 @@ import { defaultStatus, doneStatus, isBlocked, isCancelled, isDone, resolveStatu
 
 export const NOTE_HEAD = 'Change of level';
 export const MAX_NOTE_COMMENTS = 30000;
-const OVERFLOW = '(more comments: on the deleted activities)';
+/** What the capped comments of a merge end with; a pack says it in its words (`levelChange.noteOverflow`). */
+export const NOTE_OVERFLOW = '(more comments: on the deleted items)';
 
 export interface MergeMember { status: unknown; start?: unknown; end?: unknown; completedOn?: unknown; cancelledOn?: unknown }
 
@@ -110,7 +111,7 @@ function headHolds(head: string, comment: string): boolean {
  * members, "<line>: <comment>"; the same comment carried by several lines comes once; blank ones
  * and those already there are left out; capped, the last line saying so.
  */
-export function mergedComments(head: unknown, members: readonly { label: string; comments: unknown }[], max = MAX_NOTE_COMMENTS): string {
+export function mergedComments(head: unknown, members: readonly { label: string; comments: unknown }[], max = MAX_NOTE_COMMENTS, overflow = NOTE_OVERFLOW): string {
   let result = isBlank(head) ? '' : String(head).trim();
   const texts = new Map<string, { comment: string; labels: string[] }>();
   for (const member of members) {
@@ -123,7 +124,7 @@ export function mergedComments(head: unknown, members: readonly { label: string;
   }
   for (const entry of texts.values()) {
     const line = entry.labels.length > 0 ? `${entry.labels.join(', ')}: ${entry.comment}` : entry.comment;
-    if (result.length + 1 + line.length + 1 + OVERFLOW.length > max) { result += (result === '' ? '' : '\n') + OVERFLOW; break; }
+    if (result.length + 1 + line.length + 1 + overflow.length > max) { result += (result === '' ? '' : '\n') + overflow; break; }
     result += (result === '' ? '' : '\n') + line;
   }
   return result;

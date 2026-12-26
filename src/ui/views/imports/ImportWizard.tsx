@@ -8,9 +8,10 @@ import { useMemo, useState } from 'preact/hooks';
 import { commitImport, exportReport, prepareImport, previewImport, reportText, type ImportOutcome, type PreparedImport } from '../../../application/imports/engine';
 import { importProfiles, rememberedMapping, rememberMapping } from '../../../application/imports/profiles';
 import { formatOf, readSource } from '../../../application/imports/readers';
-import { choiceCounts, initialChoices, type ColumnMapping, type ImportChoices, type ImportFormat, type LineStatus, type SourceSheet } from '../../../domain/imports';
+import { choiceCounts, initialChoices, type ColumnMapping, type ImportChoices, type ImportFormat, type ImportProfileSpec, type LineStatus, type PlannedLine, type SourceSheet } from '../../../domain/imports';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { choiceColumn, DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp, useDataVersion } from '../../shell/app-context';
 import { servicesOf } from './state';
 
@@ -18,7 +19,8 @@ type Step = 'source' | 'mapping' | 'preview' | 'report';
 const STEPS: Step[] = ['source', 'mapping', 'preview', 'report'];
 const STATUSES: LineStatus[] = ['create', 'update', 'same', 'refused'];
 const CHOICES: (keyof ImportChoices)[] = ['create', 'fill', 'replace', 'clear'];
-const SHOWN_LINES = 500;
+
+type ProfileColumn = ImportProfileSpec['columns'][number];
 
 interface Source { fileName: string; sheets: SourceSheet[] }
 
@@ -83,6 +85,22 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
   const lines = plan ? plan.lines.filter((line) => filter === 'all' || line.status === filter) : [];
   const nothing = counts !== null && active !== null && CHOICES.every((key) => !active[key] || counts[key] === 0);
 
+  const headers = (prepared?.headers?.headers ?? []).filter((header) => header !== '').map((header) => ({ value: header, label: header }));
+  const mappingColumns: GridColumn<ProfileColumn>[] = [
+    { id: 'column', title: app.t('imports.mapping.column'), kind: 'text', width: 280, value: (column) => `${column.label}${column.required ? ` (${app.t('imports.mapping.required')})` : ''}` },
+    choiceColumn<ProfileColumn>({
+      id: 'header', title: app.t('imports.mapping.header'), width: 320, none: app.t('imports.mapping.none'), choices: () => headers, value: (column) => prepared?.mapping[column.key] ?? '',
+    }, app.t),
+  ];
+  const lineColumns: GridColumn<PlannedLine>[] = [
+    { id: 'row', title: app.t('imports.line.row'), kind: 'integer', width: 80, value: (line) => line.row },
+    {
+      id: 'outcome', title: app.t('imports.line.outcome'), kind: 'text', width: 130, value: (line) => app.t(`imports.status.${line.status}`),
+      render: (line, text) => <span class={`imports__status imports__status--${line.status}`}>{text}</span>,
+    },
+    { id: 'notes', title: app.t('imports.line.notes'), kind: 'text', width: 560, value: (line) => line.notes.join(' ') },
+  ];
+
   const footer = (
     <>
       {step !== 'report' && <Button onClick={onClose}>{app.t('imports.cancel')}</Button>}
@@ -138,24 +156,12 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
       {step === 'mapping' && profile && prepared && (
         <div>
           {prepared.missing.length > 0 && <p class="imports__warning" data-testid="import-missing">{app.t('imports.mapping.missing', { columns: prepared.missing.map((column) => column.label).join(', ') })}</p>}
-          <div class="imports__scroll">
-            <table class="table" data-testid="import-mapping">
-              <thead><tr><th>{app.t('imports.mapping.column')}</th><th>{app.t('imports.mapping.header')}</th></tr></thead>
-              <tbody>
-                {profile.columns.map((column) => (
-                  <tr key={column.key}>
-                    <td>{column.label}{column.required && <span class="imports__muted"> ({app.t('imports.mapping.required')})</span>}</td>
-                    <td>
-                      <select class="input" value={prepared.mapping[column.key] ?? ''} data-testid={`import-map-${column.key}`} onChange={(event) => setMapping({ ...prepared.mapping, [column.key]: (event.target as HTMLSelectElement).value })}>
-                        <option value="">{app.t('imports.mapping.none')}</option>
-                        {(prepared.headers?.headers ?? []).filter((header) => header !== '').map((header) => <option key={header} value={header}>{header}</option>)}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* F-IMP-02: the mapping is a table like another (principle B): a header chosen in a list, typed, pasted or filled down. */}
+          <DataGrid<ProfileColumn>
+            testId="import-mapping" label={app.t('imports.step.mapping')} columns={mappingColumns} rows={profile.columns} rowId={(column) => column.key} selectable={false}
+            embedded={{ maxRows: 12 }} stateKey="imports.mapping" features={{ group: false }}
+            onEdit={(batch) => setMapping({ ...prepared.mapping, ...Object.fromEntries(batch.edits.map((edit) => [edit.rowId, String(edit.value ?? '')])) })}
+          />
         </div>
       )}
 
@@ -179,21 +185,11 @@ export function ImportWizard({ profileId, onClose }: { profileId?: string; onClo
               </Button>
             ))}
           </div>
-          <div class="imports__scroll">
-            <table class="table" data-testid="import-lines">
-              <thead><tr><th>{app.t('imports.line.row')}</th><th>{app.t('imports.line.outcome')}</th><th>{app.t('imports.line.notes')}</th></tr></thead>
-              <tbody>
-                {lines.slice(0, SHOWN_LINES).map((line) => (
-                  <tr key={line.row} data-status={line.status}>
-                    <td>{line.row}</td>
-                    <td><span class={`imports__status imports__status--${line.status}`}>{app.t(`imports.status.${line.status}`)}</span></td>
-                    <td>{line.notes.join(' ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {lines.length > SHOWN_LINES && <p class="imports__muted">{app.t('imports.preview.more', { count: lines.length - SHOWN_LINES })}</p>}
+          {/* F-IMP-03: every line of the preview (no cap), a table like another (principle B): sorted, filtered, searched, copied, exported. */}
+          <DataGrid<PlannedLine>
+            testId="import-lines" label={app.t('imports.step.preview')} columns={lineColumns} rows={lines} rowId={(line) => String(line.row)} selectable={false}
+            embedded={{ maxRows: 10, status: true }} stateKey="imports.lines" features={{ fill: false }} rowAttributes={(line) => ({ 'data-status': line.status })}
+          />
           <pre class="imports__report" data-testid="import-preview-report">{plan.result.buildReport()}</pre>
         </div>
       )}

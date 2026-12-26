@@ -5,10 +5,11 @@ import type { Command, Ctx } from '../../../application/commands';
 import type { Rec, Refusal } from '../../../domain/model/records';
 import type { ListWindowSpec } from '../../../domain/config/form-windows';
 import type { EntityDef } from '../../../domain/model/schema';
-import { cascadeText, childPreset, containerField, wordedDeleteQuestion, editTargetProblem, nounOf, isActiveRecord, listPolicy, selfParentField, type MassReport } from '../../../domain/records';
+import { cascadeText, childPreset, containerField, wordedDeleteQuestion, editTargetProblem, nounOf, isActiveRecord, listPolicy, pickManyOf, selfParentField, type MassReport } from '../../../domain/records';
 import { deletionWarningsFor } from '../../../application/plugins/plugins';
 import { deleteRecords, moveRecord, setRecordsActive } from '../../../application/records/actions';
 import type { App } from '../../shell/app-model';
+import { pickManyDialogs } from './pick-state';
 import { formsFeature, recordName } from './window';
 import { drawerTabs, windowTab } from './window-state';
 
@@ -105,7 +106,12 @@ export function recordCommands(app: App): Command[] {
       run(ctx) {
         const target = targetOf(app, ctx);
         if (!target) return;
-        app.openCreate(target.def.key, (ctx.args?.preset as Record<string, unknown> | undefined) ?? {}, ctx.args?.hidden as string[] | undefined);
+        const preset = (ctx.args?.preset as Record<string, unknown> | undefined) ?? {};
+        // F-CFG-21: an entity whose records are picked several at once (`options.pickMany`) opens its window, in the list of one parent.
+        const pick = pickManyOf(target.def);
+        const parent = pick ? preset[pick.within] : undefined;
+        if (pick && typeof parent === 'string' && parent !== '') return pickManyDialogs.set({ entity: target.def.key, parentId: parent });
+        app.openCreate(target.def.key, preset, ctx.args?.hidden as string[] | undefined);
       },
     },
     {

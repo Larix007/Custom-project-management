@@ -31,7 +31,9 @@ describe('Tracker data contract: columns and normalisation', () => {
     expect(fx.get('part', String(fx.x1.part)).number).toBe('0332417130');
     const a = fx.activity({ transition: fx.x1.id, type: fx.partTypes[0]!.id });
     expect(a.estimatedCost ?? null).toBeNull();
-    expect(a.forecastedTotalCost ?? null).toBeNull();
+    // Corrected with the closing lot: Sch_Activities.AddRowWith writes "t.SetValue r, COST_COLUMN, 0" (R-SCH-87, V-234):
+    // a new activity holds a Forecasted Cost of 0, written; its estimate stays empty, which is no amount.
+    expect(a.forecastedTotalCost).toBe(0);
     const zero = fx.activity({ transition: fx.x2.id, type: fx.partTypes[0]!.id, estimatedCost: 0 });
     expect(zero.estimatedCost).toBe(0);
   });
@@ -104,8 +106,8 @@ describe('Tracker data contract: copies of names and first cost', () => {
     const make = (values: Record<string, unknown>, n: number) => fx.activity({ transition: fx.x1.id, type: fx.partTypes[n]!.id, ...values });
     expect(make({ estimatedCost: 123456 }, 0).forecastedTotalCost).toBe(123456);
     expect(make({ estimatedCost: -500 }, 1).forecastedTotalCost).toBe(0);
-    // No estimate: nothing is invented.
-    expect(make({}, 2).forecastedTotalCost ?? null).toBeNull();
+    // No estimate: the cost a new activity is created with, 0 (corrected with the closing lot: Sch_Activities.AddRowWith, R-SCH-87, V-234).
+    expect(make({}, 2).forecastedTotalCost).toBe(0);
     // A cost typed, 0 included, is kept whatever the estimate says.
     expect(make({ estimatedCost: 5000, forecastedTotalCost: 0 }, 3).forecastedTotalCost).toBe(0);
     expect(make({ estimatedCost: 5000, forecastedTotalCost: 7000 }, 4).forecastedTotalCost).toBe(7000);

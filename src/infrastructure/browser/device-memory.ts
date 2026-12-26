@@ -16,4 +16,11 @@ export const browserMemory: DeviceMemory = {
       // Private browsing, storage refused: the value lives for the session only.
     }
   },
+  keys() {
+    try {
+      return Array.from({ length: window.localStorage.length }, (_, index) => window.localStorage.key(index) ?? '').filter((key) => key !== '');
+    } catch {
+      return [];
+    }
+  },
 };

@@ -56,8 +56,11 @@ describe('the plug-ins of an application', () => {
       // Adapted with the shell lot: a warning before a deletion (R-SCH-62) and a report after a save (R-BUD-88) are extension points too.
       // Adapted with the final lot: the fields a feature locks in a form, the parts features plug into the window of a record
       // (F-SCH-14, F-SCH-15, F-SCH-31) and the computed columns of a list window (F-SCH-26) are extension points too.
-      'commands', 'deletionWarnings', 'demoSteps', 'derivations', 'fieldKinds', 'fieldLocks', 'formParts', 'importReaders', 'listParts', 'overlays', 'pages', 'projectStrips',
-      'recordPanels', 'saveReports', 'updateHandlers', 'views', 'widgets',
+      // Adapted with the configuration lot (§ 8 bis D): what a feature declares of its options (types, bounds, choices, help) is an extension point too.
+      'commands', 'deletionWarnings', 'demoSteps', 'derivations', 'fieldKinds', 'fieldLocks', 'formParts', 'importReaders', 'listParts', 'listSources', 'optionSchemas', 'overlays', 'pages', 'projectStrips',
+      // Adapted with the closing lot: the question a feature asks before a record is written, whatever the screen (R-BUD-87),
+      // and the lists a feature derives from its records for another screen (R-CFG-45).
+      'recordPanels', 'saveReports', 'updateHandlers', 'views', 'widgets', 'writeQuestions',
     ]);
     plugins.views.register('grid', 'a grid');
     expect(createPlugins().views.has('grid')).toBe(false);

@@ -4,8 +4,6 @@
 // that the history undoes; closing writes nothing.
 import type { JSX } from 'preact';
 import { applyPlan, type PlanPreview } from '../../../application/planning/plan';
-import { csvOptionsFor } from '../../../application/tables/csv';
-import { exportTable } from '../../../application/tables/export';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { DataGrid, type GridColumn } from '../../kit/grid';
@@ -13,8 +11,6 @@ import { useApp } from '../../shell/app-context';
 import { servicesOf } from './state';
 
 type PlanRow = PlanPreview['rows'][number];
-/** Rows the window shows before its table scrolls. */
-const MAX_ROWS_SHOWN = 10;
 
 export function PreviewDialog({ heading, preview, onClose }: { heading: string; preview: PlanPreview; onClose(): void }): JSX.Element {
   const app = useApp();
@@ -48,13 +44,10 @@ export function PreviewDialog({ heading, preview, onClose }: { heading: string; 
       {preview.rows.length > 0 && <>
         <p>{app.t('planning.preview.count', { count: preview.rows.length })}</p>
         {/* PLAIN-TABLES-OUTSIDE-THE-SHARED-GRID: the dates to replace are a table like another - sorted, filtered, searched, copied, exported. */}
-        <div style={{ height: `calc(var(--row-height) * ${Math.min(preview.rows.length, MAX_ROWS_SHOWN) + 1} + 64px)` }}>
-          <DataGrid<PlanRow>
-            testId="planning-rows" label={heading} columns={columns} rows={preview.rows} rowId={(row) => row.itemId} selectable={false}
-            features={{ fill: false, group: false }}
-            onExport={(table, kind) => app.notifier.note(app.t('records.exported', { file: exportTable(app.env, { ...table, name: heading }, kind, { csv: csvOptionsFor(app.ws.config.pack().locale) }) }))}
-          />
-        </div>
+        <DataGrid<PlanRow>
+          testId="planning-rows" label={heading} columns={columns} rows={preview.rows} rowId={(row) => row.itemId} selectable={false}
+          embedded stateKey="planning.preview" features={{ fill: false }}
+        />
       </>}
       {projects.length > 0 && <>
         <p>{app.t('planning.preview.skippedProjects', { count: projects.length })}</p>

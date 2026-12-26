@@ -17,7 +17,9 @@ import { cappedList, clean, listKey, parseBool } from '../../domain/util/text';
 import type { WorkbookContent } from '../ports/attachments';
 import type { IdGenerator } from '../ports/system';
 import { archiveContext, say, type ArchiveContext, type ArchiveServices } from './context';
-import { readTables, resolveLinks, type ReadTable } from './reading';
+import type { FileSettings } from './catalog-repairs';
+import { readTables, resolveLinks, type Reading, type ReadRow, type ReadTable } from './reading';
+import { applyRepairs } from './repairs';
 import { applyUpgrades } from './upgrades';
 
 const MAX_LISTED = 12;
@@ -105,8 +107,14 @@ export function planWorkbook(services: ArchiveServices, content: WorkbookContent
     if (unread > 0) lines.push(say(services.i18n, 'archive.note.unread', { count: unread, table: tableNameOf(table.def), columns: [...table.unread.keys()].join(', ') }));
     rowCount += table.rows.length;
   }
+  // R-IMP-94 (Set_Repair.ReplayV1Migrations): the one-off repairs of an older file, before its links are read.
+  const settings = settingsOf(workbook.settingPrefix, workbook.chunked ?? [], content.names);
+  // What the file itself holds: a pass that runs once writes its flag in `settings` afterwards, and that is not a setting copied.
+  const copied = Object.keys(settings).filter((key) => services.settings.def(key) !== undefined);
+  const repaired = applyRepairs(services, reading, workbook.repairs ?? [], newId, fileSettings(reading, settings));
   const links = resolveLinks(services, context, reading, services.store, true);
   for (const [table, count] of links.lost) lines.push(say(services.i18n, 'archive.note.lost', { count, table }));
+  lines.push(...repaired);
   // R-IMP-94: the initial costs and the Start Dates of the former workbook, as for an archive of its version.
   lines.push(...applyUpgrades(services, context, reading.tables, schemaOf(workbook.schema, tables)));
   if (links.aliased > 0) lines.push(say(services.i18n, 'archive.note.aliases', { count: links.aliased }));
@@ -122,14 +130,22 @@ export function planWorkbook(services: ArchiveServices, content: WorkbookContent
   }
   // R-IMP-93: what the pack warns about in an old file, said once.
   for (const text of new Set((workbook.warnings ?? []).filter((warning) => holdsValue(content, warning.table, warning.column)).map((warning) => warning.text))) lines.push(text);
-  const settings = settingsOf(workbook.settingPrefix, workbook.chunked ?? [], content.names);
-  const copied = Object.keys(settings).filter((key) => services.settings.def(key) !== undefined);
   lines.push(copied.length === 0 ? say(services.i18n, 'workbook.noSettings')
     : say(services.i18n, 'workbook.settings', { count: copied.length, names: cappedList(copied, MAX_LISTED) }));
   return ok({
     fileName, context, tables: reading.tables, lines, rowCount, settings,
     question: say(services.i18n, 'workbook.question', { file: fileName, rows: rowCount, tables: reading.tables.filter((table) => table.rows.length > 0).length }),
   });
+}
+
+/** The settings of the file as a pass reads and writes them: the row of the table that mirrors them when it holds one, else the hidden name. */
+function fileSettings(reading: Reading, names: Record<string, string>): FileSettings {
+  const rowOf = (key: string): ReadRow | undefined =>
+    reading.tables.find((table) => table.def.options?.mirrors === SETTING_ENTITY)?.rows.find((row) => row.id.toLowerCase() === key.toLowerCase());
+  return {
+    get: (key) => { const value = rowOf(key)?.rec.value; return typeof value === 'string' ? value : names[key]; },
+    set: (key, value) => { const row = rowOf(key); if (row) (row.rec as Record<string, unknown>).value = value; else names[key] = value; },
+  };
 }
 
 /** R-IMP-94: the settings a former workbook keeps as hidden names; one cut in chunks (`name`, `name_2`…) is joined back. */

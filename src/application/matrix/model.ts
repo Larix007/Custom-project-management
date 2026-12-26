@@ -121,7 +121,10 @@ export function buildMatrix(ctx: MatrixContext, state: MatrixState, words: Matri
   const items = living(ctx, work.options.item.entity)
     .filter((item) => (!fields.parent || clean(item[fields.parent]) === '') && lineOf(work, item)?.level.key === level.key);
   const typeOf = (item: Rec): string => (fields.type ? clean(item[fields.type]) : '');
-  const placed = placeItems(items, (item) => lineOf(work, item)!.id, typeOf, rowIds);
+  // Only an item whose line is a row of NO scope of the sheet is "not shown": those of another project are elsewhere.
+  const sheetRowIds = state.scope === 'project' && build.projectId !== undefined
+    ? new Set(matrixRows(ctx, { scope: 'all' }).map((row) => row.id).concat([...rowIds])) : rowIds;
+  const placed = placeItems(items, (item) => lineOf(work, item)!.id, typeOf, rowIds, sheetRowIds);
 
   // The stages, and the types met (R-SMX-09), with the active ones of the level when asked.
   const stageOptions = work.options.stages;

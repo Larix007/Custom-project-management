@@ -67,7 +67,11 @@ describe('merge of the items of a type (R-SCH-55)', () => {
     expect(mergedComments('Own note', [])).toBe('Own note');
     const long = mergedComments('', [1, 2, 3, 4, 5].map((i) => ({ label: `P${i}`, comments: String.fromCharCode(64 + i).repeat(9000) })));
     expect(long.length).toBeLessThanOrEqual(30000);
-    expect(long).toContain('(more comments: on the deleted activities)');
+    // The engine names no noun of a pack; the Tracker says its own sentence (Dom_LevelConvert.COMMENTS_OVERFLOW) through `levelChange.noteOverflow`.
+    expect(long).toContain('(more comments: on the deleted items)');
+    const tracker = mergedComments('', [1, 2, 3, 4, 5].map((i) => ({ label: `P${i}`, comments: String.fromCharCode(64 + i).repeat(9000) })), undefined, '(more comments: on the deleted activities)');
+    expect(tracker.length).toBeLessThanOrEqual(30000);
+    expect(tracker).toContain('(more comments: on the deleted activities)');
     expect(long).toContain(`P3: ${'C'.repeat(10)}`);
   });
 

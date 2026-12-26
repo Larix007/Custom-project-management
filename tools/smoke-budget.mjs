@@ -113,7 +113,10 @@ try {
   await page.click(cell(0, TYPE), { button: 'right' });
   await page.click('[role="menuitem"][data-command="budget.spread"]');
   await page.waitForSelector(testId('budget-spread'));
-  await page.fill(testId('budget-spread-2027-03'), '400');
+  // The months are the shared grid: the cell is selected, the amount typed, Enter keeps it.
+  await page.click(`${testId('budget-spread-months')} tr[data-row-id="2027-03"] td[data-column="value"]`);
+  await page.keyboard.type('400');
+  await page.keyboard.press('Enter');
   await shows(testId('budget-spread-totals'), '706.93 USD');
   await page.click(testId('budget-spread-save'));
   await page.waitForSelector(testId('budget-spread'), { state: 'detached' });
@@ -122,6 +125,9 @@ try {
   await type(0, TYPE, '250');
   await shows(testId('dialog-question'), 'The spread of this activity is manual');
   await shows(testId('dialog-question'), 'Adjust the spread?');
+  await answer('yes');
+  // R-SMX-49 (V-285, Dom_CostView.RaisedQuestion): the months (706.93) are above the amount typed: said and asked before the window opens.
+  await shows(testId('dialog-question'), 'already add up to 706.93 USD, more than the 250.00 USD typed');
   await answer('yes');
   await page.waitForSelector(testId('budget-spread'));
   await page.click(`${testId('budget-spread')} button:has-text("Cancel")`);

@@ -138,7 +138,10 @@ const en: Record<string, string> = {
   'maintenance.dev.crash': 'Test the error screen',
   'maintenance.dev.inspect': 'Table',
   'maintenance.dev.living': 'living',
-  'maintenance.dev.first': 'First {count} of {total} row(s), as stored.',
+  'maintenance.dev.first': '{total} row(s), as stored.',
+  'maintenance.dev.col.at': 'When',
+  'maintenance.dev.col.label': 'What',
+  'maintenance.dev.col.seconds': 'Duration',
   'maintenance.dev.shown': 'Data tables shown: reading them here changes nothing.',
   'maintenance.dev.hidden': 'Data tables hidden.',
 

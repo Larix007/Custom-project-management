@@ -124,3 +124,22 @@ export function leadInput(typed: string): number | null | undefined {
   if (text === '') return null;
   return /^\d{1,9}$/.test(text) ? Number(text) : undefined;
 }
+
+/** C-CFG-51 (Dom_GuideDates.LEAD_NAMES_MAX, V-202): the characters of names listed on the first line of the lead time of several types. */
+export const LEAD_NAMES_MAX = 90;
+
+/**
+ * Dom_GuideDates.LeadTypesText: the names whole, as many as fit in `max` characters (one at least), joined by ", ";
+ * `more` counts those left out ("MAM Approval, eCAR Approval" and 2 more).
+ */
+export function leadNames(names: readonly string[], max = LEAD_NAMES_MAX): { listed: string; more: number } {
+  let listed = '';
+  let shown = 0;
+  for (const entry of names) {
+    const name = entry.replace(/\s+/g, ' ').trim();
+    if (shown > 0 && listed.length + 2 + name.length > max) break;
+    listed = shown > 0 ? `${listed}, ${name}` : name;
+    shown += 1;
+  }
+  return { listed, more: names.length - shown };
+}

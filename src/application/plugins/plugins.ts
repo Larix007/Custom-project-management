@@ -12,6 +12,7 @@ import type { Command } from '../commands/registry';
 import type { UpdateHandler } from '../config/updates';
 import type { FormPart, ListPart } from './form-parts';
 import { createRegistry, type Registry } from './registry';
+import type { FeatureOptions } from '../../domain/config/option-schema';
 
 /**
  * What the presentation plugs in, as the host of the registries types it (the
@@ -93,6 +94,43 @@ export type DeletionWarning<THost> = (host: THost, entity: string, ids: readonly
  */
 export type FieldLock<THost> = (host: THost, entity: string, record: Rec) => Record<string, string> | undefined;
 
+/** What a gesture is about to write of one record: the record as stored (absent for a new one) and the values it changes. */
+export interface PendingWrite {
+  id?: string;
+  before?: Rec;
+  values: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * What a feature asks before a record is written (R-BUD-87: a closed order that counts again), whatever
+ * the screen that writes it: the form, a cell typed in a list, a block pasted. Undefined when it asks
+ * nothing; a No leaves that record as it was.
+ */
+export type WriteQuestion<THost> = (host: THost, entity: string, write: PendingWrite) => string | undefined;
+
+/** A question to ask before a gesture writes, and the record it is about (absent: a record being created). */
+export interface WriteAsk {
+  id?: string;
+  question: string;
+}
+
+/**
+ * A list a feature derives from its records for another screen to show (R-CFG-45: the files of an estimate,
+ * project by project, on a step of the setup guide). A row is about one record; `part` names what of it the
+ * row stands for (a file), empty on the line that says the record has none.
+ */
+export interface DerivedList {
+  columns: readonly { id: string; title: string; kind?: 'text' | 'integer' | 'number' | 'date'; width?: number }[];
+  rows: readonly DerivedRow[];
+}
+export interface DerivedRow {
+  id: string;
+  record: { entity: string; id: string };
+  part: string;
+  cells: readonly string[];
+}
+export type ListSource<THost> = (host: THost, args: Readonly<Record<string, unknown>>) => DerivedList | undefined;
+
 /** What a feature says once a gesture is written (R-BUD-88): shown to the user after the save, nothing being changed. */
 export interface SavedReport {
   text: string;
@@ -137,12 +175,18 @@ export interface Plugins<P extends Presentation = Presentation> {
   saveReports: Registry<SaveReport<P['host']>>;
   /** By feature: the fields of a record it computes itself, locked wherever the record is edited. */
   fieldLocks: Registry<FieldLock<P['host']>>;
+  /** By feature: what it asks before a record is written, whatever the screen that writes it (form, grid, paste). */
+  writeQuestions: Registry<WriteQuestion<P['host']>>;
+  /** Lists derived from the records of a feature, asked by name by another screen (the setup guide: `list.source`). */
+  listSources: Registry<ListSource<P['host']>>;
   /** By name (`features.forms[entity].parts`): what a feature adds to the generated form of a record. */
   formParts: Registry<FormPart<P['host']>>;
   /** By name (a computed column of a list window): the texts a feature gives the rows of a list. */
   listParts: Registry<ListPart<P['host']>>;
   /** By name (the `steps` of the demonstration of a pack): what a feature does once the demonstration is loaded. */
   demoSteps: Registry<DemoStep<P['host']>>;
+  /** By feature (a key of `ConfigPack.features`): what its options are, for the structured editor of the configuration. */
+  optionSchemas: Registry<FeatureOptions>;
 }
 
 export function createPlugins<P extends Presentation = Presentation>(): Plugins<P> {
@@ -161,9 +205,12 @@ export function createPlugins<P extends Presentation = Presentation>(): Plugins<
     deletionWarnings: createRegistry('deletion warning'),
     saveReports: createRegistry('save report'),
     fieldLocks: createRegistry('field lock'),
+    writeQuestions: createRegistry('write question'),
+    listSources: createRegistry('list source'),
     formParts: createRegistry('form part'),
     listParts: createRegistry('list part'),
     demoSteps: createRegistry('demonstration step'),
+    optionSchemas: createRegistry('option schema'),
   };
 }
 
@@ -201,4 +248,19 @@ export function saveReportsFor<THost>(plugins: { saveReports: Registry<SaveRepor
 /** The reader of an import profile: the one it names, else the one of its format. */
 export function importReaderFor(plugins: Pick<Plugins, 'importReaders'>, profile: ImportProfile): ImportReader | undefined {
   return (profile.handler ? plugins.importReaders.get(profile.handler) : undefined) ?? plugins.importReaders.get(profile.format);
+}
+
+/**
+ * R-BUD-87: the questions the features ask before these records are written, in the order of the writes then
+ * of the features; the same question about the same record is asked once.
+ */
+export function writeQuestionsFor<THost>(plugins: { writeQuestions: Registry<WriteQuestion<THost>> }, host: THost, entity: string, writes: readonly PendingWrite[]): WriteAsk[] {
+  const asks: WriteAsk[] = [];
+  for (const write of writes) {
+    for (const ask of plugins.writeQuestions.values()) {
+      const question = ask(host, entity, write)?.trim();
+      if (question && !asks.some((asked) => asked.id === write.id && asked.question === question)) asks.push({ ...(write.id !== undefined ? { id: write.id } : {}), question });
+    }
+  }
+  return asks;
 }

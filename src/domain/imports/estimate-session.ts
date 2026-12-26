@@ -19,7 +19,7 @@ import {
   keptOption, missingText, nextScreen, optionChecked, optionEnabled, type EstimateScreen, type ImportKind, type KeptOption, type OptionName,
 } from './estimate-wizard';
 
-export interface FolderInfo { folder: string; rows: number; cost: number }
+export interface FolderInfo { folder: string; rows: number; cost: number; /** The latest Imported On of its rows ('' none) - R-CFG-45. */ imported?: string }
 
 /** The workspace as an estimate reads it; every call reads what is true now (a type may be created between two screens). */
 export interface EstimateWorkspace {
@@ -255,6 +255,23 @@ export class EstimateSession {
     // The answers belong to one content in one project.
     this.project = next;
     this.unchecked = {}; this.uncheckedStates = {}; this.parts = {}; this.partStates = {}; this.steps = {}; this.stepStates = {}; this.boxes = {};
+  }
+
+  /**
+   * F-IMP-07 (Imp_EceSource.ClearMappingsTo): the columns mapped to a type are no longer mapped (the type was made
+   * inactive from the import). Returns how many columns of the file it cleared.
+   */
+  clearMappingsTo(typeId: string): number {
+    let cleared = 0;
+    for (const column of this.content.columns) {
+      const key = keyOfColumn(column);
+      if (this.mappings[key] !== typeId) continue;
+      cleared += 1;
+    }
+    for (const key of Object.keys(this.mappings)) {
+      if (this.mappings[key] === typeId) { this.mappings[key] = ''; this.sources[key] = ''; }
+    }
+    return cleared;
   }
 
   setMapping(columnKey: string, typeId: string): void {

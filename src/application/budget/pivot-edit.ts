@@ -160,7 +160,7 @@ export function planCellEdits(services: BudgetServices, model: PivotModel, input
     if (cell.line === '' || asked.has(cell.line) || alreadySaid(services.store, `order:${cell.line}`)) continue;
     const coverage = ordersCovering(model.ctx, cell.line);
     asked.add(cell.line);
-    if (coverage) plan.orders.push({ line: cell.line, label: i18n.t('budget.order.under', { count: coverage.count, amounts: coverage.amounts, line: cell.line }), coverage });
+    if (coverage) plan.orders.push({ line: cell.line, label: i18n.t('budget.order.under', { count: coverage.count, amounts: coverage.amounts, line: coverage.label }), coverage });
   }
   return { kind: 'ready', plan };
 }

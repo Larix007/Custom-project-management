@@ -24,14 +24,17 @@ import { createApp, type App as AppModel } from './app-model';
 import { applyTheme } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
 import { FirstRun } from './FirstRun';
+import { gridExport, gridStateMemory } from './grid-defaults';
 import { followWrites } from './history-actions';
 import { findPack, firstRunLocale, resolveOpening, type PackOption } from './pack-choice';
 import { followPreferences, LAST_ROUTE_KEY } from './personalise';
+import { Button } from '../kit/Button';
 import { HOME, homeRoute, parseRoute, routeHash, sameRoute } from './routing';
 import { Shell } from './Shell';
 import type { ShellPlugins } from './plugins';
 import { surfaceCommands } from './surface';
 import { SHELL_TEXTS } from './texts';
+import { saveFollower } from './save-follow';
 import { createUiState } from './ui-state';
 import { followUpkeep } from './upkeep';
 import { pickWorkspaceIn, putBackIn } from './takeover';
@@ -55,7 +58,8 @@ type Boot =
 function KitScope({ app, children }: { app: AppModel; children: ComponentChildren }): JSX.Element {
   useDataVersion();
   const { prefs } = app.personal;
-  const kit = useMemo(() => ({ t: app.t, grids: app.grids, formats: app.formats() }), [app, prefs.dateFormat(), prefs.numberFormat(), prefs.weekStart()]);
+  const grid = useMemo(() => ({ exportTable: gridExport(app), gridStates: gridStateMemory(app) }), [app]);
+  const kit = useMemo(() => ({ t: app.t, grids: app.grids, formats: app.formats(), ...grid }), [app, grid, prefs.dateFormat(), prefs.numberFormat(), prefs.weekStart()]);
   return <KitContext.Provider value={kit}>{children}</KitContext.Provider>;
 }
 
@@ -76,6 +80,15 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     const i18n = createI18n({ locale, extra: { en: { ...KIT_TEXTS.en, ...SHELL_TEXTS.en }, fr: { ...KIT_TEXTS.fr, ...SHELL_TEXTS.fr } } });
     return (key, params) => i18n.t(key, params);
   }, [locale]);
+  // The words of the workspace once one is open; those of the first-run screens before.
+  const say = useRef<Translate>(t);
+  // A save the storage refuses is said once, with its reason and a way to try again now; the use case retries by itself (§ 10.4).
+  const followSave = useMemo(() => saveFollower({
+    show: (saveState, saveProblem) => ui.set({ saveState, saveProblem }),
+    note: (text, options) => notifier.note(text, options),
+    t: (key, params) => say.current(key, params),
+    retry: () => void current.current?.ws.persistence?.flush(),
+  }), []);
   const failed = (error: unknown): void => setBoot({ state: 'failed', problem: error instanceof Error ? error.message : String(error) });
 
   const open = async (pack: ConfigPack, storage: WorkspaceStorage, stored?: Snapshot | null): Promise<void> => {
@@ -84,13 +97,14 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
     const plan = upgradePlan(stored ?? null);
     const kept = plan.backup && stored ? await keepBeforeUpgrade(env, stored) : null;
     const booted = await bootWorkspace(env, {
-      pack, storage, onSaveState: (saveState) => ui.set({ saveState }),
+      pack, storage, onSaveState: followSave,
       derivations: plugins.derivations.entries(), handlers: Object.fromEntries(plugins.updateHandlers.entries()),
     });
     current.current = booted;
     // The notes of the workspace left offer to undo gestures of a store that is gone.
     for (const note of notifier.notes()) notifier.dismissNote(note.id);
     const app = createApp({ booted, notifier, ui, env, plugins, packIds: packs.map((option) => option.pack.id), reload: start, startOver, restore });
+    say.current = app.t;
     followWrites(app);
     // The commands of every feature, in the order the features were plugged in.
     for (const commands of plugins.commands.values()) app.registry.registerAll(commands(app));
@@ -138,7 +152,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
   /** The address of a record of the workspace left means nothing in the next one. */
   const leaveScreens = (): void => {
     window.location.hash = routeHash(HOME);
-    ui.set({ route: HOME, drawer: null, selection: null, palette: false, history: false, saveState: 'saved' });
+    ui.set({ route: HOME, drawer: null, selection: null, palette: false, history: false, saveState: 'saved', saveProblem: undefined });
   };
 
   /** Leaves the workspace of this computer, kept as a restore point: back to the first-run screen. */
@@ -185,6 +199,7 @@ export function App({ packs, plugins, env }: AppProps): JSX.Element {
       <div class="boot boot--failed" role="alert">
         <strong>{t('firstRun.failed')}</strong>
         <span>{boot.problem}</span>
+        <Button data-testid="boot-retry" onClick={() => { setBoot({ state: 'loading' }); void start(); }}>{t('firstRun.retry')}</Button>
       </div>
     );
   }

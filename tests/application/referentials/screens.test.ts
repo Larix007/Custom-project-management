@@ -101,6 +101,18 @@ describe('where used, and replacing a record everywhere (F-CFG-06, R-CFG-07)', (
     expect(recordTitle(def, { id: 'line-1', _v: 1, purchaseOrder: 'gone', amount: 12.5 }, ws.store)).toBe('12.5');
   });
 
+  it('F-SCH-02, F-SCH-30 a record whose id is the code typed is named by that code: a currency reads "USD", never its rate "1"', async () => {
+    const { ws } = await trackerFixture();
+    const def = ws.store.entityDef('currency')!;
+    ws.store.tx({ label: 'fixture' }, (w) => { if (!ws.store.table('currency').get('CAD')) w.insert('currency', { id: 'CAD', rate: '0.74' }); });
+    expect(recordTitle(def, ws.store.table('currency').get('CAD')!, ws.store)).toBe('CAD');
+    expect(recordTitle(def, { id: 'USD', _v: 1, rate: '1' }, ws.store)).toBe('USD');
+    // Every entity of the pack with a typed code and no title field reads the same way.
+    for (const entity of ws.store.schema().filter((candidate) => candidate.idSpec?.kind === 'code' && !candidate.titleField && !candidate.businessKey)) {
+      expect(recordTitle(entity, { id: 'CODE', _v: 1, value: 'x', rate: '2' }, ws.store), entity.key).toBe('CODE');
+    }
+  });
+
   it('merges a supplier into another: every reference rewritten, the first deactivated, ONE undoable gesture (R-CFG-10)', async () => {
     const { ws, x1, x2 } = await trackerFixture();
     const a = createRecord(ws.store, 'supplier', { number: 'S-1', name: 'Acme' });

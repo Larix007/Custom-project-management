@@ -64,6 +64,8 @@ function titlePart(def: EntityDef, rec: Rec, name: string, reader: Reader | unde
 function titleAt(def: EntityDef, rec: Rec, reader: Reader | undefined, depth: number): string {
   const named = (def.titleField ? [def.titleField] : def.businessKey ?? []).map((name) => titlePart(def, rec, name, reader, depth)).filter((part) => part.length > 0);
   if (named.length > 0 || !reader) return named.join(' / ');
+  // An id that IS the code the user typed (a currency "USD", a key) names the record: never its first value (F-SCH-02: a rate "1").
+  if (def.idSpec?.kind === 'code') return rec.id;
   // Neither title nor key (the line of an order, an assignment): its first values say which one it is.
   const described: string[] = [];
   for (const field of def.fields) {

@@ -18,6 +18,8 @@ export interface UiSnapshot {
   /** The "All commands" panel (the command surface of the pack) is open. */
   menu?: boolean;
   saveState: SaveState;
+  /** Why the last save failed, while `saveState` is `error` (in the words of the storage). */
+  saveProblem?: string;
   /** The records selected in the list shown: what commands act upon. */
   selection: { entity: string; ids: string[] } | null;
   theme: 'light' | 'dark';

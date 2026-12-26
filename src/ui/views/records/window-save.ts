@@ -11,6 +11,7 @@ import { createRecord, updateRecord } from '../../../application/records/actions
 import { createEach } from '../../../application/records/create-each';
 import type { FormState } from '../../kit/form';
 import type { App } from '../../shell/app-model';
+import { writeAsks } from './asked-writes';
 import { siblingsOf } from './commands';
 import { partProblem, partQuestions, partSave, partValues, type RecordWindow } from './window';
 import { drawerTabs, windowTab, type WantedTab } from './window-state';
@@ -28,9 +29,17 @@ export interface SaveRequest {
 // R-GAP-07: a refusal that gives its reasons together is listed one reason per line.
 const asProblems = (refusal: Refusal): DraftProblem[] => (refusal.reasons ?? [refusal]).map((reason) => ({ field: reason.field, code: reason.code, message: reason.message, params: reason.params }));
 
-/** Asks the questions of the parts in order; false at the first No (the form stays as typed). */
-async function agreed(app: App, win: RecordWindow, request: SaveRequest): Promise<boolean> {
-  for (const question of partQuestions(app, win, request.input, { values: request.values, label: request.label })) {
+/**
+ * Asks the questions of the parts, then those the features ask before any write of the record (R-BUD-87: the same
+ * as a list asks for a cell typed or pasted), in order and once each; false at the first No (the form stays as typed).
+ */
+async function agreed(app: App, win: RecordWindow, request: SaveRequest, values: Record<string, unknown> = request.values): Promise<boolean> {
+  const before = request.input.record;
+  const questions = [
+    ...partQuestions(app, win, request.input, { values, label: request.label }),
+    ...writeAsks(app, request.input.entity, [{ ...(before ? { id: before.id, before } : {}), values }]).map((ask) => ask.question),
+  ];
+  for (const question of new Set(questions)) {
     if (!await app.notifier.confirm(question, { title: request.label })) return false;
   }
   return true;

@@ -7,7 +7,7 @@ import type { AgendaOptions } from '../../../domain/agenda/options';
 export const agendaFeature: AgendaOptions = {
   warningDays: 14,
   weeks: { min: 1, max: 26, default: 4 },
-  weeksSetting: 'AgendaWeeks',
+  weeksSetting: 'Tracker_AgendaWeeks',
   editComments: true,
   commentFields: { item: 'comments', sub: 'comments' },
   mine: { assignments: true },
@@ -53,6 +53,9 @@ export const agendaLabels: Record<string, string> = {
   'agenda.close': 'Close Activity',
   'agenda.gesture.close': 'Close Activity ({item})',
   'agenda.openLine': 'Edit PN Level...',
+  // Agd_Menu.RunAction: what the Tracker says of these two entries when they cannot run (F-PLN-58).
+  'agenda.noLine': 'This activity has no PN Level.',
+  'agenda.noProject': 'The project of this activity no longer exists: refresh the agenda.',
   'agenda.addSub': 'Add Task...',
   'agenda.commentSaved': 'Comment saved.',
   'agenda.commentGone': '{count} line(s) of the agenda no longer exist or cannot hold a comment: nothing was written for them.',

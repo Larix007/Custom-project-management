@@ -24,7 +24,7 @@ describe('the agenda of a Tracker workspace (F-PLN-51..55, R-PLN-64..76)', () =>
     expect([view.result.overdue, view.result.groups]).toEqual([1, 2]);
     expect(ids()).not.toContain(far.id);
     // R-PLN-75, C-PLN-56, C-DAT-45: the number of weeks is a setting of the user (AgendaWeeks); an unreadable one falls back on the default.
-    f.ws.settings.set('AgendaWeeks', 26);
+    f.ws.settings.set('Tracker_AgendaWeeks', 26);
     expect(agendaWeeks(f.ws, view.options)).toBe(26);
     expect(readAgenda(f.ws, { weeks: 40 })!.lines.map((line) => line.id)).toContain(far.id);
     expect(readAgenda(f.ws, { projectId: 'nope' })!.lines).toEqual([]);

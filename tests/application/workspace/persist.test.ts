@@ -127,6 +127,53 @@ describe('persistence after each transaction', () => {
     expect(saved[0]!.tables.project).toHaveLength(1);
   });
 
+  it('a failed save is tried again by itself, later and later, and the next one carries what was done meanwhile (architecture § 10.4)', async () => {
+    const h = harness();
+    let fail = true;
+    const calls: { tasks: number; changes: number }[] = [];
+    const adapter: StorageAdapter = {
+      load: async () => null,
+      save: async (snapshot, changes) => {
+        calls.push({ tasks: (snapshot.tables.task ?? []).length, changes: changes.changes.length });
+        if (fail) throw new Error('remote: 503');
+      },
+      clear: async () => undefined,
+    };
+    const delays: number[] = [];
+    const timer = manualTimer();
+    const states: SaveState[] = [];
+    const persistence = attachPersistence(h.store, adapter, {
+      clock, retryMs: 1000, retryMaxMs: 3000, clearTimer: timer.clear,
+      setTimer: (fn, ms) => { delays.push(ms); return timer.set(fn); },
+      onState: (state) => states.push(state),
+    });
+    const project = h.project('P1');
+    await persistence.flush();
+    expect(persistence.state()).toBe('error');
+    expect((persistence.error() as Error).message).toBe('remote: 503');
+    // A retry waits: 1 s, then 2 s, then 3 s at most.
+    expect(timer.count()).toBe(1);
+    timer.fire();
+    await persistence.flush();
+    timer.fire();
+    await persistence.flush();
+    timer.fire();
+    await persistence.flush();
+    expect(delays.filter((ms) => ms >= 1000)).toEqual([1000, 2000, 3000, 3000]);
+    // A gesture made while the storage is away does not hide the failure, and is not saved apart.
+    h.task(project, 'Task B');
+    expect(persistence.state()).toBe('error');
+    fail = false;
+    timer.fire();
+    await persistence.flush();
+    expect(persistence.state()).toBe('saved');
+    expect(persistence.error()).toBeUndefined();
+    expect(calls.at(-1)).toEqual({ tasks: 1, changes: 2 });
+    expect(timer.count()).toBe(0);
+    expect(states.at(-1)).toBe('saved');
+    await persistence.stop();
+  });
+
   it('uses the real timer when none is injected', async () => {
     const h = harness();
     const adapter = new MemoryAdapter();

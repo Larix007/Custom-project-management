@@ -257,7 +257,7 @@ function mergeProject(ctx: WorkContext, w: Writer, impact: LevelImpact, project:
     if (f.completedOn && dates.completedOn) values[f.completedOn] = dates.completedOn;
     if (f.cancelledOn && dates.cancelledOn) values[f.cancelledOn] = dates.cancelledOn;
   }
-  if (f.comments) values[f.comments] = mergedComments(values[f.comments] ?? target?.[f.comments], members.map(({ rec, label }) => ({ label, comments: rec[f.comments!] })), ctx.options.maxComments) || null;
+  if (f.comments) values[f.comments] = mergedComments(values[f.comments] ?? target?.[f.comments], members.map(({ rec, label }) => ({ label, comments: rec[f.comments!] })), ctx.options.maxComments, ctx.options.levelChange?.noteOverflow) || null;
   const counted = project.items.filter((rec) => !isCancelled(status, rec[f.status]));
   for (const field of ctx.options.levelChange?.amounts ?? []) {
     const sum = counted.reduce((total, rec) => total + broughtOf(rec, field, past, cuts?.get(rec.id)), 0);

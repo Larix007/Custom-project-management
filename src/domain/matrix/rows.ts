@@ -65,14 +65,18 @@ export interface Placement<T> {
 
 export const cellKey = (rowId: string, typeId: string): string => `${rowId}|${typeId}`;
 
-/** R-SMX-05: one item per row and type: the first met wins; an item whose line is not a row is an orphan. */
-export function placeItems<T>(items: readonly T[], rowOf: (item: T) => string, typeOf: (item: T) => string, rows: ReadonlySet<string>): Placement<T> {
+/**
+ * R-SMX-05: one item per row and type: the first met wins; an item whose line is not a row is an orphan.
+ * `sheetRows` are the rows of the whole sheet when `rows` is only a part of it (one project): an item whose
+ * line is a row of the sheet, only not of the part shown, is simply elsewhere - it is not an orphan.
+ */
+export function placeItems<T>(items: readonly T[], rowOf: (item: T) => string, typeOf: (item: T) => string, rows: ReadonlySet<string>, sheetRows: ReadonlySet<string> = rows): Placement<T> {
   const byCell = new Map<string, T>();
   let orphans = 0;
   for (const item of items) {
     const row = rowOf(item);
     if (!rows.has(row)) {
-      orphans += 1;
+      if (!sheetRows.has(row)) orphans += 1;
       continue;
     }
     const key = cellKey(row, typeOf(item));

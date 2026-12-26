@@ -103,7 +103,19 @@ export interface LinkReport {
   required: Map<string, Set<string>>;
   /** Deleted records a living row of the file names, by entity. */
   deletedTargets: Map<string, Set<string>>;
+  /** R-DAT-49: the rows that wait for a target the import creates with them (the pack says it may: `relink.create`). */
+  waiting: WaitingLink[];
   aliased: number;
+}
+
+/** A required link to a record the workspace does not hold, that the import brings along. */
+export interface WaitingLink {
+  entity: string;
+  /** The number as the file writes it, and the id the file gave its target ('' when none). */
+  number: string;
+  id: string;
+  rec: Rec;
+  field: string;
 }
 
 const bump = (map: Map<string, number>, key: string): void => { map.set(key, (map.get(key) ?? 0) + 1); };
@@ -129,7 +141,7 @@ export function resolveLinks(services: ArchiveServices, context: ArchiveContext,
   const reader = readerOver(base, reading);
   const world = worldOf(services, context, reader);
   const index = linkIndex(world, context.options.aliases);
-  const report: LinkReport = { lost: new Map(), relinked: new Map(), cleared: new Map(), missing: new Map(), required: new Map(), deletedTargets: new Map(), aliased: 0 };
+  const report: LinkReport = { lost: new Map(), relinked: new Map(), cleared: new Map(), missing: new Map(), required: new Map(), deletedTargets: new Map(), waiting: [], aliased: 0 };
   const inFile = new Set(reading.tables.map((table) => table.def.key));
   // The ids of the file that became others: a link written as such an id follows (the part of a PN Level).
   const moved = new Map<string, Map<string, string>>();
@@ -166,9 +178,12 @@ export function resolveLinks(services: ArchiveServices, context: ArchiveContext,
             if (written.length > 0) moved.set(relink.entity, (moved.get(relink.entity) ?? new Map<string, string>()).set(written, target.id));
           }
         } else if (written.length === 0 || !targets.get(written)) {
-          note(report.missing, relink.entity, number);
-          if (field.required && !row.deleted) note(report.required, relink.entity, number);
-          if (written.length > 0) { emptied.push({ rec: row.rec as Record<string, unknown>, field: field.key }); bump(report.cleared, relink.entity); }
+          // R-DAT-49: a row that cannot live without its target brings it along when the pack lets it be created.
+          const brought = field.required === true && relink.create !== undefined;
+          if (brought) report.waiting.push({ entity: relink.entity, number, id: written, rec: row.rec, field: field.key });
+          else note(report.missing, relink.entity, number);
+          if (field.required && !row.deleted && !brought) note(report.required, relink.entity, number);
+          if (written.length > 0) { emptied.push({ rec: row.rec as Record<string, unknown>, field: field.key }); if (!brought) bump(report.cleared, relink.entity); }
         }
       }
     }

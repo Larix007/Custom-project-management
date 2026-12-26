@@ -44,6 +44,8 @@ export const budgetFeature: BudgetOptions = {
     modeRoles: { start: 'start', end: 'end', even: 'even', manual: 'manual' },
     // Dom_Spread.FIRST_MONTH_COUNTS_REMAINING_DAYS.
     countsRemainingDays: true,
+    // R-SCH-87 (Sch_Activities.AddRowWith, V-234): "t.SetValue r, COST_COLUMN, 0" - a new activity costs 0 until an estimate, a form or the batch says more.
+    costStartsAtZero: true,
     spread: { entity: 'activitySpread', fields: { item: 'activity', project: 'project', month: 'periodMonth', amount: 'amount', percent: 'percent' } },
     // R-BUD-04: "Raw Material Allocation" suggests RAW_MATERIALS.
     suggestFromTypeName: 'category',
@@ -59,6 +61,8 @@ export const budgetFeature: BudgetOptions = {
     displaySetting: 'Tracker_BudgetCurrency',
     // Dom_Currency.DELIVERED_DEFAULT: the currency an empty value reads as; it is never deleted.
     protectedCodes: ['USD'],
+    // R-VAR-60 (Dom_Currency.DeliveredCodes): what the forms offer while the table holds no currency.
+    deliveredCodes: ['USD', 'CAD'],
     projectField: 'budgetCurrency',
     usedBy: [
       { entity: 'project', field: 'budgetCurrency', label: 'project(s)' },
@@ -88,6 +92,9 @@ const SETTINGS_PATH = 'Setup > Settings > Currencies...';
 
 /** The exact words of the Tracker (Dom_BudgetTree, Dom_BudgetActual, Dom_BudgetPeriod, Dom_BudgetCell, Dom_Currency). */
 export const budgetLabels: Record<string, string> = {
+  // Sch_ActivityBudget (SPREAD_OFF_TIP, the tip of the months box): the words of the activity form.
+  'budget.item.monthsTip': 'What the budget puts on months for this activity, as saved: {value}',
+  'budget.item.spreadOff': 'Choose Spread = Manual to spread the Forecasted Cost month by month.',
   'refusal.BUD_SCENARIO_INVALID': "Invalid Entry Type value: '{value}'.",
   'refusal.BUD_SCOPE_BOTH': 'A budget entry carries an activity OR a PN Level, not both: the activity already carries its part.',
   'refusal.BUD_DIM_NEEDS.line': 'A PN Level entry needs an expense category: it is the amount of a category of its PN Level.',
@@ -124,6 +131,9 @@ export const budgetLabels: Record<string, string> = {
   'refusal.BUD_CUR_MISSING_RATE.many': `{codes} have no rate towards the default currency: nothing can be converted. Set their rates in ${SETTINGS_PATH} first.`,
   'refusal.BUD_CUR_DEFAULT_NO_RATE': '{code} has no rate: give it one first (Edit...), so that the other rates can be recomputed against it.',
   'refusal.BUD_CUR_IS_DEFAULT': '{code} is the default currency.',
+  // C-DAT-settings (settings.yaml Tracker_DefaultCurrency, Set_Currencies.MakeDefault): the default currency changes by Set as Default only.
+  'refusal.BUD_CUR_DEFAULT_UNKNOWN': "'{code}' is not in the currencies: the default currency is chosen in Setup > Currencies... (Set as Default).",
+  'refusal.BUD_CUR_DEFAULT_BY_COMMAND': 'The default currency is changed by Setup > Currencies... > Set as Default only: {code} needs a rate there, and every other rate is recomputed against it. Nothing was changed.',
   'refusal.BUD_CUR_PROTECTED': '{code} is the currency a blank value reads as.',
   'refusal.BUD_CUR_IN_USE': '{code} is used by {places}.',
   'refusal.BUD_CUR_NOT_DELETED': 'Nothing was deleted: a currency in use, or the default one, cannot be deleted.\n\n{problems}',
@@ -213,6 +223,10 @@ export const budgetLabels: Record<string, string> = {
   'budget.leave.level.type': 'the budget type level ({value})',
   'budget.correction.title': 'Correct a Closed Month',
   'budget.correction.reason': 'Reason for the correction',
+  // C-BUD-58 (Bud_Corrections.AskReason, ShowList): the button of the reason, the note and the caption of the list of a cell.
+  'budget.correction.save': 'Save Correction',
+  'budget.corrections.cellNote': 'The corrections of this line and this month, the most recent first.',
+  'budget.corrections.list': 'Corrections (read only)',
   'budget.correction.prompt.one': '{months} is closed for the actuals{closed}. 1 ACTUAL amount changes: {old} -> {new}.\n'
     + 'The reason is kept with the old and the new amount, your name and the date, in the journal of corrections.',
   'budget.correction.prompt.many': '{months} is closed for the actuals{closed}. {count} ACTUAL amounts change.\n'
@@ -225,6 +239,8 @@ export const budgetLabels: Record<string, string> = {
   'budget.noRate.notice': 'NOT COUNTED (no rate): {names}{others}. Set the rates in Setup > Settings > Currencies...',
   'budget.noRate.line': 'P/N {line} - {type} ({codes})',
   'budget.noRate.item': '{type} ({codes})',
+  // Bud_Entries.QUESTION_TITLE, Dom_BudgetTree.UnderPoQuestion (R-BUD-90): {line} is the part number of the PN Level.
+  'budget.order.under.title': 'Budget Under Purchase Order',
   'budget.order.under': '{count} open purchase order(s) cover the PN Level of P/N {line}, for {amounts}.\n\nChanging its budget may require action on the purchasing side.\n\nContinue?',
   // C-BUD-58 (Bud_Orders.CheckOrders): the window of Check Orders, word for word.
   'budget.order.check.title': 'Check Purchase Orders',

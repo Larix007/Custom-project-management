@@ -14,6 +14,7 @@ import { IconButton } from '../../kit/Button';
 import { Segmented } from '../../kit/Segmented';
 import { useApp, useDataVersion, useUi } from '../../shell/app-context';
 import { RecordList } from '../records/RecordList';
+import { DerivedStepList } from './DerivedStepList';
 import { guideUi, type GuideUiState } from './state';
 
 function StepList({ step, ui }: { step: GuideStep; ui: GuideUiState }): JSX.Element | null {
@@ -73,11 +74,14 @@ export function GuideWindow(): JSX.Element | null {
     if (step.closeCaption !== undefined && back === NO_STEP && next !== NO_STEP && !locked) setGuideState(ws, { later: true }, { label: t('guide.gesture.later') });
     guideUi.close();
   };
+  // R-CFG-45: the part (a file) the line selected in a derived list names, for the commands that act on it.
+  const part = step.list?.source !== undefined && ui.line?.step === step.id ? ui.line.part : '';
   const run = async (action: GuideAction): Promise<void> => {
     const ids = step.list && selection?.entity === step.list.entity ? selection.ids : [];
     if (action.selectFirst !== undefined && ids.length === 0) { app.notifier.note(action.selectFirst, { level: 'warning' }); return; }
+    if (action.part !== undefined && part === '') { app.notifier.note(action.part.selectFirst, { level: 'warning' }); return; }
     if (action.closes) guideUi.close();
-    const ran = await app.run(action.command, { args: { ...action.args, entity: action.args?.entity ?? step.list?.entity, ids } });
+    const ran = await app.run(action.command, { args: { ...action.args, entity: action.args?.entity ?? step.list?.entity, ids, ...(action.part !== undefined ? { part } : {}) } });
     if (ran && action.flag) guideUi.set({ flags: [...new Set([...guideUi.get().flags, action.flag])] });
   };
   const stage = stageOf(guide, step.id);
@@ -120,12 +124,14 @@ export function GuideWindow(): JSX.Element | null {
         <div class="guide__actions">
           {step.actions.map((action) => {
             const refusal = action.writes && locked ? t('guide.readOnly') : app.state(action.command, { args: { ...action.args, entity: action.args?.entity ?? step.list?.entity, ids: step.list && selection?.entity === step.list.entity ? selection.ids : [] } });
-            const off = typeof refusal === 'string' ? refusal : refusal.enabled ? false : refusal.reason ?? true;
+            // A command on the part of a line is greyed, with its note, while the line selected names none (V-311).
+            const noPart = action.part !== undefined && part === '' && (step.list && selection?.entity === step.list.entity ? selection.ids : []).length > 0 ? action.part.note ?? action.part.selectFirst : undefined;
+            const off = typeof refusal === 'string' ? refusal : !refusal.enabled ? refusal.reason ?? true : noPart ?? false;
             return <Button key={action.id} onClick={() => void run(action)} disabled={off} title={action.note} data-testid={`guide-action-${action.id}`}>{action.label}</Button>;
           })}
         </div>
       ) : null}
-      <StepList step={step} ui={ui} />
+      {step.list?.source !== undefined ? <DerivedStepList step={step} ui={ui} /> : <StepList step={step} ui={ui} />}
       {step.help ? <p class="guide__help">{step.help}</p> : null}
       </div>
       <footer class="guide__footer">

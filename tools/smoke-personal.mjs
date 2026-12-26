@@ -141,7 +141,10 @@ try {
   step = 'shortcuts: a shortcut already taken is reported, nothing changes';
   await page.evaluate(() => { location.hash = '#/preferences/shortcuts'; });
   await page.waitForSelector(testId('prefs-shortcuts'));
+  // The commands are the shared grid: it draws the rows in sight, so the command is searched before it is read.
+  await page.fill(`${testId('prefs-shortcuts')} input[type="search"]`, 'Tableau de bord');
   const dashboardKey = `${testId('shortcut-row')}[data-command="nav.dashboard"] ${testId('shortcut-input')}`;
+  await page.waitForSelector(dashboardKey);
   const delivered = await page.getAttribute(dashboardKey, 'data-shortcut');
   await page.focus(dashboardKey);
   await page.keyboard.press('Alt+1');

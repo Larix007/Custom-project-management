@@ -4,8 +4,10 @@
 import type { Register } from '../../shell/plugins';
 import { planningCommands } from './commands';
 import { PlanningDialogs } from './PlanningDialogs';
+import { PLANNING_OPTION_SCHEMA } from '../../../domain/planning/option-schema';
 
 export const register: Register = (plugins) => {
+  plugins.optionSchemas.register('planning', PLANNING_OPTION_SCHEMA);
   plugins.overlays.register('planning.dialogs', PlanningDialogs);
   plugins.commands.register('planning', planningCommands);
 };

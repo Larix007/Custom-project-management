@@ -19,8 +19,6 @@ import { servicesOf } from './state';
 
 type CompareRow = Comparison['rows'][number];
 type VersionRow = ReturnType<typeof baselineVersions>[number];
-/** Rows a window shows before its table scrolls. */
-const MAX_ROWS_SHOWN = 10;
 const exported = (app: App, name: string): NonNullable<GridProps<unknown>['onExport']> => (table, kind) =>
   app.notifier.note(app.t('records.exported', { file: exportTable(app.env, { ...table, name }, kind, { csv: csvOptionsFor(app.ws.config.pack().locale) }) }));
 
@@ -96,12 +94,10 @@ function ComparisonTable({ comparison }: { comparison: Comparison }): JSX.Elemen
         endGap: summary.endGap ?? '-', added: summary.added, removed: summary.removed,
       })}</p>
       {/* PLAIN-TABLES-OUTSIDE-THE-SHARED-GRID: the comparison is a table like another - sorted, filtered, searched, copied, exported. */}
-      <div style={{ height: `calc(var(--row-height) * ${Math.min(comparison.rows.length, MAX_ROWS_SHOWN) + 1} + 64px)` }}>
-        <DataGrid<CompareRow>
-          testId="planning-compare-rows" label={`${comparison.project} - ${comparison.labelA} / ${comparison.labelB}`} columns={columns} rows={comparison.rows} rowId={(row) => row.key}
-          selectable={false} features={{ fill: false, group: false }} onExport={exported(app, comparison.project)}
-        />
-      </div>
+      <DataGrid<CompareRow>
+        testId="planning-compare-rows" label={`${comparison.project} - ${comparison.labelA} / ${comparison.labelB}`} columns={columns} rows={comparison.rows} rowId={(row) => row.key}
+        selectable={false} embedded stateKey="planning.baseline.compare" features={{ fill: false }} onExport={exported(app, comparison.project)}
+      />
     </div>
   );
 }
@@ -142,12 +138,10 @@ export function BaselineVersionsDialog({ projectId, onClose }: { projectId: stri
     >
       {versions.length === 0 && <p>{app.t('planning.baseline.empty')}</p>}
       {versions.length > 0 && (
-        <div style={{ height: `calc(var(--row-height) * ${Math.min(versions.length, MAX_ROWS_SHOWN) + 1} + 64px)` }}>
-          <DataGrid<VersionRow>
-            testId="planning-versions" label={app.t('planning.baseline.title', { project })} columns={versionColumns} rows={versions} rowId={(version) => version.id}
-            selectable={false} features={{ fill: false, group: false }} onOpenRow={(version) => details(version.id)} onExport={exported(app, project)}
-          />
-        </div>
+        <DataGrid<VersionRow>
+          testId="planning-versions" label={app.t('planning.baseline.title', { project })} columns={versionColumns} rows={versions} rowId={(version) => version.id}
+          selectable={false} embedded stateKey="planning.baseline.versions" features={{ fill: false }} onOpenRow={(version) => details(version.id)} onExport={exported(app, project)}
+        />
       )}
       {removed.length > 0 && <p>{app.t('plan.BL_REMOVED_VERSIONS', { versions: removed.join(', ') })}</p>}
       {versions.length > 0 && (

@@ -5,7 +5,7 @@
 // R-SCH-128).
 import { describe, expect, it } from 'vitest';
 import { refusalText } from '../../../src/application/i18n/i18n';
-import { amountCaption, batchAmount, commonProblem, severalCurrencies } from '../../../src/application/matrix/batch';
+import { amountCaption, batchAmount, batchLines, commonProblem, filterBatchLines, severalCurrencies } from '../../../src/application/matrix/batch';
 import { MATRIX_TEXTS } from '../../../src/application/matrix/texts';
 import { buildDraft, createBatch, editDraft, reviewDrafts } from '../../../src/application/work/batch';
 import { mergeText, type MergeWords } from '../../../src/domain/matrix/batch';
@@ -133,7 +133,31 @@ describe('a row edited in the review (F-SMX-41, R-SCH-128, R-SMX-94)', () => {
     const done = createBatch(fx.services, drafts, CAPTIONS);
     expect(done.ok && done.value.created.length).toBe(2);
     const made = fx.ws.store.table('activity').all().map((rec) => [rec.forecastedCompletionDate, rec.leadTime ?? null, rec.forecastedTotalCost ?? null, rec.comments ?? null]);
-    // R-SCH-87: the row built from the common values takes the Default Lead Time of its type, copied.
-    expect(made).toEqual([['2027-06-30', 29, 90000, 'Checked'], ['2027-12-15', type.defaultLeadTime ?? null, null, null]]);
+    // R-SCH-87: the row built from the common values takes the Default Lead Time of its type, copied, and a Forecasted
+    // Cost of 0 (corrected with the closing lot: Sch_Activities.AddRowWith writes "t.SetValue r, COST_COLUMN, 0").
+    expect(made).toEqual([['2027-06-30', 29, 90000, 'Checked'], ['2027-12-15', type.defaultLeadTime ?? null, 0, null]]);
+  });
+});
+
+describe('step 1 of the batch: the lines offered (F-SCH-35)', () => {
+  it('F-SCH-35 (Sch_BatchLists.TargetRows, Frm_BatchWizard) every living PN Level of every project, filtered by project and searched by project, part number or description', async () => {
+    const fx = await matrixFixture();
+    const other = otherCurrency(fx);
+    const lines = batchLines(fx.context('line'));
+    // The view shows P-100 only (scope "This project"): the batch still offers the PN Level of P-200.
+    expect(fx.model('line').rows.map((row) => row.id)).toEqual([fx.x1.id, fx.x2.id]);
+    expect(lines.map((line) => line.id)).toEqual([fx.x1.id, fx.x2.id, other]);
+    expect(lines.map((line) => line.rootLabel)).toEqual(['P-100', 'P-100', 'P-200']);
+    expect(lines[0]!.label).toBe('P-100 / 0332417130');
+    // The Project filter, then Search: every word typed, in the texts of the PN Level, its project and its part.
+    expect(filterBatchLines(lines, fx.project.id, '').map((line) => line.id)).toEqual([fx.x1.id, fx.x2.id]);
+    expect(filterBatchLines(lines, '', 'housing').map((line) => line.id)).toEqual([fx.x2.id]);
+    expect(filterBatchLines(lines, '', 'BETA 0332417130').map((line) => line.id)).toEqual([other]);
+    expect(filterBatchLines(lines, fx.project.id, 'beta')).toEqual([]);
+    // A deleted PN Level is not offered.
+    fx.ws.store.softDelete('transition', [fx.x2.id], { label: 'delete' });
+    expect(batchLines(fx.context('line')).map((line) => line.id)).toEqual([fx.x1.id, other]);
+    expect(labels['matrix.batch.allRoots']).toBe('<All Projects>');
+    expect(labels['matrix.batch.searchHelp']).toBe('Project, Part Number or description');
   });
 });

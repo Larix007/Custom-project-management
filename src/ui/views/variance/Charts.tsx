@@ -9,6 +9,7 @@ import { useState } from 'preact/hooks';
 import type { BarDatum, CurvePoint } from '../../../domain/variance/charts';
 import type { MonthKey } from '../../../domain/util/dates';
 import type { Cents } from '../../../domain/util/money';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 
 export interface ChartWords {
   t(key: string, params?: Record<string, unknown>): string;
@@ -39,14 +40,22 @@ function stepOf(span: number): number {
   return (lead <= 1 ? 1 : lead <= 2 ? 2 : lead <= 5 ? 5 : 10) * power;
 }
 
-function FiguresTable({ words, head, rows }: { words: ChartWords; head: string[]; rows: (string | null)[][] }): JSX.Element {
+/** A figure of a chart: the amount it stands for (what a sort and a filter compare) and how it reads. */
+interface Figure { cents: Cents | null; text: string }
+type FigureRow = { name: string; figures: Figure[] };
+
+/** The figures of a chart as a table like another (principle B): sorted, filtered, copied, exported. */
+function FiguresTable({ words, head, rows }: { words: ChartWords; head: string[]; rows: FigureRow[] }): JSX.Element {
+  const columns: GridColumn<FigureRow>[] = head.map((title, at): GridColumn<FigureRow> => (at === 0
+    ? { id: 'name', title, kind: 'text', width: 160, value: (row) => row.name }
+    : { id: `f${at}`, title, kind: 'money', width: 130, value: (row) => row.figures[at - 1]?.cents ?? null, text: (row) => row.figures[at - 1]?.text ?? '' }));
   return (
     <details class="variance-chart__figures">
       <summary>{words.t('variance.chart.table')}</summary>
-      <table class="variance-table">
-        <thead><tr>{head.map((title) => <th key={title}>{title}</th>)}</tr></thead>
-        <tbody>{rows.map((row) => <tr key={row[0]}>{row.map((cell, index) => (index === 0 ? <th scope="row" key={index}>{cell}</th> : <td key={index}>{cell ?? ''}</td>))}</tr>)}</tbody>
-      </table>
+      <DataGrid<FigureRow>
+        label={words.t('variance.chart.table')} columns={columns} rows={rows} rowId={(row) => row.name} selectable={false}
+        embedded={{ maxRows: 8 }} stateKey={`variance.chart.${head.length}`} features={{ group: false }}
+      />
     </details>
   );
 }
@@ -147,7 +156,7 @@ export function SCurve({ points, statusMonth, words, compact }: { points: readon
       </div>
       <FiguresTable
         words={words} head={[words.t('variance.chart.month'), ...drawn.map(name)]}
-        rows={points.map((point) => [words.month(point.month), ...drawn.map((series) => (point[series] === null ? null : words.money(point[series]!)))])}
+        rows={points.map((point) => ({ name: words.month(point.month), figures: drawn.map((series) => ({ cents: point[series], text: point[series] === null ? '' : words.money(point[series]!) })) }))}
       />
     </figure>
   );
@@ -215,7 +224,13 @@ export function VarianceBars({ bars, dimension, words, compact }: { bars: readon
       </div>
       <FiguresTable
         words={words} head={[dimension, words.t('variance.col.lines.bac'), words.t('variance.col.lines.eac'), words.t('variance.col.lines.ac'), words.t('variance.col.lines.vac')]}
-        rows={bars.map((bar) => [bar.label, words.money(bar.baseline), words.money(bar.forecast), words.money(bar.actual), signed(bar.variance)])}
+        rows={bars.map((bar) => ({
+          name: bar.label,
+          figures: [
+            { cents: bar.baseline, text: words.money(bar.baseline) }, { cents: bar.forecast, text: words.money(bar.forecast) },
+            { cents: bar.actual, text: words.money(bar.actual) }, { cents: bar.variance, text: signed(bar.variance) },
+          ],
+        }))}
       />
     </figure>
   );

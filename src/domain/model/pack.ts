@@ -90,12 +90,26 @@ export interface PackUpdate {
   ops: PackUpdateOp[];
 }
 
+export type PackLocale = 'fr' | 'en';
+
+/** The words of a pack in another language: by source text, and by label key where one place wants its own. */
+export interface PackTranslation {
+  texts: Record<string, string>;
+  keys?: Record<string, string>;
+}
+
 export interface ConfigPack {
   id: string;
   version: number;
   locale: 'fr' | 'en';
   /** Label overrides: i18n keys and pack-specific labels. */
   labels: Record<string, string>;
+  /**
+   * The labels of the pack in the other language (§ 8 bis D): the pack is
+   * written in `locale`, its reference wording; a user who reads the other
+   * language gets these words instead (`domain/config/pack-labels`).
+   */
+  translations?: Partial<Record<PackLocale, PackTranslation>>;
   entities: EntityDef[];
   levels: LevelDef[];
   lists: ListDef[];
@@ -147,6 +161,8 @@ export interface WorkspaceOverrides {
   entities?: Record<string, EntityOverride>;
   /** Changed list properties (label, strict…), by list id; the values live in the store. */
   lists?: Record<string, Partial<Omit<ListDef, 'id' | 'values'>>>;
+  /** Entities the user created in the application (§ 8 bis D): whole definitions, appended to those of the pack; `entities[key]` changes them like any other. */
+  customEntities?: EntityDef[];
   /** Value lists the user created in the application (CONFIGURATION-GAPS): a custom field takes its values from one. */
   customLists?: ListDef[];
   /** Changed setting properties (label, default…), by key. */

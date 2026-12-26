@@ -32,6 +32,9 @@ import { outlineUi, servicesOf, useOutlineUi } from './state';
 const DROP_ATTRIBUTE = 'data-outline-drop';
 const MENU_IDS = ['outline.indent', 'outline.outdent', 'outline.bulkEdit'];
 
+/** The rows are a tree: a sort orders the siblings under their parent, a filter shows a match with the rows it sits under. */
+const TREE_OUTLINE = { depth: (row: OutlineRow): number => row.indent };
+
 export function TasksView({ view, projectId }: ViewProps): JSX.Element {
   const app = useApp();
   const { t, ws } = app;
@@ -227,7 +230,7 @@ export function TasksView({ view, projectId }: ViewProps): JSX.Element {
       <div class="records__grid">
         <DataGrid<OutlineRow>
           columns={built.columns} rows={shown} rowId={(row) => row.node.key} label={view.label} frozenCount={built.frozenCount}
-          testId={`grid-${itemEntity}`} rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]}
+          testId={`grid-${itemEntity}`} rowHeight={ROW_HEIGHTS[app.personal.prefs.density()]} outline={TREE_OUTLINE}
           viewState={gridViews.state} onViewStateChange={gridViews.onChange} onViewChange={setGridView}
           activeRowId={drawer?.mode === 'record' ? shown.find((row) => row.node.entity === drawer.entity && row.node.id === drawer.id)?.node.key : undefined}
           onEdit={edit} today={today(app.env.clock)}

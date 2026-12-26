@@ -159,6 +159,22 @@ export const phaseTemplateItem: EntityDef = {
     separator: ';', taskSeparator: '|', sortField: 'sortOrder', autoPlace: { within: 'template', step: 10 },
     // R-CFG-31 (Ref_PhaseItems.ItemRows): shown by the rank of the stage of the type, then by Sort Order; a type without stage last.
     rankBy: ['type', 'stage'],
+    // F-CFG-21 (Ref_PhaseItems.AddActivities, PickRows, AskSubstTypes): Add opens "Add Activities" - the active types still open to the
+    // template, by phase, several at once; a type already there for some Substantiation Types gets its own, asked at once.
+    pickMany: {
+      field: 'type', within: 'template', columns: ['stage', 'name', 'id', 'level'], rankBy: ['stage'], reserve: 'substantiationTypes',
+      texts: {
+        title: 'Add Activities', action: 'Add Selected',
+        note: "The active types of the catalogue not yet in '{parent}', by phase; and the PN Level types whose activities there are all reserved to Substantiation Types: the new one gets its own.",
+        reserveColumn: 'In The Template For',
+        reserveTitle: 'New Activity For Substantiation Types',
+        reserveHeld: '{label} is already in the template for: {held}.',
+        reservePrompt: 'Substantiation Types of the new activity (e.g. CRAM; MD-CRAM)',
+        reserveNote: 'Values of the list (Setup > Referentials > Value Lists...): {values}. They must not overlap those already in the template.',
+        reserveRequired: 'Give the Substantiation Types of the new activity: {pick} is already in the template for the others.',
+        addedOne: '1 activity added to the template.', addedMany: '{count} activities added to the template.',
+      },
+    },
   }),
   idSpec: { kind: 'derived', parentField: 'template', pad: 2 },
   parent: { entity: 'phaseTemplate', field: 'template' },

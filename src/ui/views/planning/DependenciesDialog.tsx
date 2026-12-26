@@ -5,14 +5,18 @@
 // in its own line; the notes say what the calculation refuses of a line.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { dependencyLine, dependencyLines, lineKeyOfItem, type DependencyLineRow } from '../../../application/planning/dependency-lines';
+import { dependencyLine, dependencyLines, lineKeyOfItem, type DependencyActivity, type DependencyLineRow } from '../../../application/planning/dependency-lines';
 import { dependencyView, type DependencyLink } from '../../../application/planning/dependency-view';
 import { contextOf } from '../../../application/work/context';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { useApp } from '../../shell/app-context';
 import { servicesOf } from './state';
 import './dependencies.css';
+
+type LinkRow = DependencyLink & { index: number };
+const lineId = (row: DependencyLineRow): string => `${row.projectId}|${row.key}`;
 
 export interface DependenciesProps { itemId?: string; line?: { projectId: string; key: string }; onClose(): void }
 
@@ -33,7 +37,12 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
   const shown = at ? dependencyLine(services, at.projectId, at.key) : undefined;
   if (!at || !shown) {
     const rows = dependencyLines(services);
-    const chosen = rows.find((row) => `${row.projectId}|${row.key}` === picked) ?? rows[0];
+    const chosen = rows.find((row) => lineId(row) === picked) ?? rows[0];
+    const lineColumns: GridColumn<DependencyLineRow>[] = [
+      { id: 'project', title: t('planning.deps.col.project'), kind: 'text', width: 240, value: (row) => row.project },
+      { id: 'line', title: t('planning.deps.col.line'), kind: 'text', width: 320, value: nameOf },
+      { id: 'count', title: t('planning.deps.col.count'), kind: 'integer', width: 110, value: (row) => row.count },
+    ];
     const open = (row: DependencyLineRow | undefined): void => { if (row) { setAt({ projectId: row.projectId, key: row.key }); setItem(undefined); setLink(undefined); } };
     return (
       <Dialog
@@ -44,21 +53,12 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
         {at && !shown ? <p class="dialog__text" data-testid="deps-line-gone">{t('planning.deps.lineGone')}</p> : null}
         <p class="dialog__text" style="white-space: pre-line">{t('planning.deps.chooseLine.text')}</p>
         {rows.length === 0 ? <p class="dialog__text" data-testid="deps-empty">{t('planning.deps.noProject')}</p> : (
-          <table class="table" data-testid="deps-lines">
-            <thead><tr><th>{t('planning.deps.col.project')}</th><th>{t('planning.deps.col.line')}</th><th>{t('planning.deps.col.count')}</th></tr></thead>
-            <tbody>
-              {rows.map((row) => {
-                const id = `${row.projectId}|${row.key}`;
-                return (
-                  <tr key={id} aria-selected={chosen === row} class={chosen === row ? 'deps__row--on' : undefined} onClick={() => setPicked(id)} onDblClick={() => open(row)}>
-                    <td>{row.project}</td>
-                    <td><button type="button" class="deps__pick" onClick={() => setPicked(id)}>{nameOf(row)}</button></td>
-                    <td>{row.count}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          // The lines are a table like another (principle B): the active row is the line chosen, a double click opens it.
+          <DataGrid<DependencyLineRow>
+            testId="deps-lines" label={t('planning.deps.chooseLine')} columns={lineColumns} rows={rows} rowId={lineId} selectable={false}
+            embedded stateKey="planning.deps.lines" features={{ fill: false }} activeRowId={chosen ? lineId(chosen) : undefined}
+            onActiveCellChange={(rowId) => { if (rowId) setPicked(rowId); }} onOpenRow={open}
+          />
         )}
       </Dialog>
     );
@@ -87,6 +87,24 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
     app.openRecord(entity, current.id);
   };
   const title = shown.root ? t('planning.deps.title.root', { project: shown.project }) : t('planning.deps.title.lower', { level: shown.level, label: shown.label });
+  const itemColumns: GridColumn<DependencyActivity>[] = [
+    { id: 'item', title: t('planning.deps.col.item'), kind: 'text', width: 240, value: (activity) => activity.label },
+    { id: 'code', title: t('planning.deps.col.code'), kind: 'text', width: 110, value: (activity) => activity.code },
+    { id: 'status', title: t('planning.deps.col.status'), kind: 'text', width: 130, value: (activity) => activity.status },
+    { id: 'due', title: t('planning.deps.col.due'), kind: 'date', width: 120, value: (activity) => activity.due, text: (activity) => date(activity.due) },
+    { id: 'float', title: t('planning.deps.col.float'), kind: 'text', width: 90, align: 'right', value: (activity) => activity.float },
+    { id: 'critical', title: t('planning.deps.col.critical'), kind: 'text', width: 90, value: (activity) => (activity.critical ? t('planning.deps.yes') : '') },
+  ];
+  const linkRows: LinkRow[] = links.map((row, index) => ({ ...row, index }));
+  const linkColumns: GridColumn<LinkRow>[] = [
+    { id: 'link', title: t('planning.deps.col.link'), kind: 'text', width: 110, value: (row) => t(`planning.deps.${row.side}`) },
+    { id: 'item', title: t('planning.deps.col.item'), kind: 'text', width: 220, value: (row) => row.label },
+    { id: 'code', title: t('planning.deps.col.code'), kind: 'text', width: 100, value: (row) => row.code },
+    { id: 'source', title: t('planning.deps.col.source'), kind: 'text', width: 150, value: (row) => t(row.sourceKey) },
+    { id: 'due', title: t('planning.deps.col.due'), kind: 'date', width: 120, value: (row) => row.due, text: (row) => date(row.due) },
+    { id: 'float', title: t('planning.deps.col.float'), kind: 'text', width: 90, align: 'right', value: (row) => row.float },
+    { id: 'note', title: t('planning.deps.col.note'), kind: 'text', width: 220, value: (row) => [...row.notes.map((note) => t(note)), row.critical ? t('planning.deps.critical') : ''].filter((note) => note !== '').join('; ') },
+  ];
   const notes = [
     shown.problem !== '' ? t('planning.deps.notCalculated', { reason: shown.problem }) : '',
     shown.projectProblem !== '' ? t('planning.deps.projectNotCalculated', { reason: shown.projectProblem }) : '',
@@ -99,17 +117,11 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
       <h3 class="deps__heading" data-testid="deps-title">{title}</h3>
       <p class="dialog__text">{t('planning.deps.lineText')}</p>
       {shown.activities.length === 0 ? <p class="dialog__text" data-testid="deps-empty">{t('planning.deps.noItem')}</p> : (
-        <table class="table" data-testid="deps-items">
-          <thead><tr>{['item', 'code', 'status', 'due', 'float', 'critical'].map((key) => <th key={key}>{t(`planning.deps.col.${key}`)}</th>)}</tr></thead>
-          <tbody>
-            {shown.activities.map((activity) => (
-              <tr key={activity.id} data-id={activity.id} aria-selected={activity === current} class={activity === current ? 'deps__row--on' : undefined} onClick={() => { setItem(activity.id); setLink(undefined); }}>
-                <td><button type="button" class="deps__pick" onClick={() => { setItem(activity.id); setLink(undefined); }}>{activity.label}</button></td>
-                <td>{activity.code}</td><td>{activity.status}</td><td>{date(activity.due)}</td><td>{activity.float}</td><td>{activity.critical ? t('planning.deps.yes') : ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataGrid<DependencyActivity>
+          key={`${shown.projectId}|${shown.key}`} testId="deps-items" label={title} columns={itemColumns} rows={shown.activities} rowId={(activity) => activity.id} selectable={false}
+          embedded={{ maxRows: 8 }} stateKey="planning.deps.items" features={{ fill: false }} activeRowId={current?.id} rowAttributes={(activity) => ({ 'data-id': activity.id })}
+          onActiveCellChange={(rowId) => { if (rowId && rowId !== current?.id) { setItem(rowId); setLink(undefined); } }}
+        />
       )}
       <p class="deps__buttons">
         <Button disabled={!current} onClick={show} data-testid="deps-show">{t('planning.deps.show')}</Button>
@@ -117,19 +129,11 @@ export function DependenciesDialog({ itemId, line, onClose }: DependenciesProps)
       </p>
       {notes.map((note) => <p key={note} class="dialog__text" data-testid="deps-note">{note}</p>)}
       {!view ? <p class="dialog__text" data-testid="deps-none">{t('planning.deps.selectItem')}</p> : links.length === 0 ? <p class="dialog__text" data-testid="deps-none">{t('planning.deps.noLink')}</p> : (
-        <table class="table" data-testid="deps-links">
-          <thead><tr>{['link', 'item', 'code', 'source', 'due', 'float', 'note'].map((key) => <th key={key}>{t(`planning.deps.col.${key}`)}</th>)}</tr></thead>
-          <tbody>
-            {links.map((row, index) => (
-              <tr key={`${row.side}-${index}`} data-side={row.side} aria-selected={row === selected} class={row === selected ? 'deps__row--on' : undefined} onClick={() => setLink(index)} onDblClick={() => go(row)}>
-                <td>{t(`planning.deps.${row.side}`)}</td>
-                <td><button type="button" class="deps__pick" onClick={() => setLink(index)}>{row.label}</button></td>
-                <td>{row.code}</td><td>{t(row.sourceKey)}</td><td>{date(row.due)}</td><td>{row.float}</td>
-                <td>{[...row.notes.map((note) => t(note)), row.critical ? t('planning.deps.critical') : ''].filter((note) => note !== '').join('; ')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataGrid<LinkRow>
+          key={current?.id} testId="deps-links" label={t('planning.deps.window')} columns={linkColumns} rows={linkRows} rowId={(row) => `${row.side}-${row.index}`} selectable={false}
+          embedded={{ maxRows: 8 }} stateKey="planning.deps.links" features={{ fill: false }} rowAttributes={(row) => ({ 'data-side': row.side })}
+          onActiveCellChange={(rowId) => setLink(rowId ? linkRows.find((row) => `${row.side}-${row.index}` === rowId)?.index : undefined)} onOpenRow={go}
+        />
       )}
       <p class="deps__buttons">
         <Button disabled={links.length === 0} title={t('planning.deps.go.tip')} onClick={() => go(selected)} data-testid="deps-go">{t('planning.deps.go')}</Button>

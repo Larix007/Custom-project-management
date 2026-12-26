@@ -4,6 +4,7 @@
 // dashboards) is stored under the profile.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { duplicateProfile, exportProfile, importProfile, resetProfile, type ProfileFileDeps } from '../../../application/personal';
 import { cleanInitials, initialsOf, PROFILE_COLORS } from '../../../domain/personal';
 import { Avatar, Swatches } from '../../kit/Avatar';
 import { Button } from '../../kit/Button';
@@ -35,6 +36,35 @@ export function ProfileSection(): JSX.Element {
     notifier.note(t('profile.saved'));
     // The audit stamps bear the name of the profile: the workspace is opened again under the new one.
     if (edited.value.name !== me.name) void app.ws.persistence?.flush().then(() => app.reload());
+  };
+  // § 8 bis D: everything personal travels with its profile — duplicated, exported, taken from a file, put back to the defaults.
+  const fileDeps: ProfileFileDeps = {
+    store: app.ws.store, memory: app.env.memory, copyName: (of) => t('profile.copyOf', { name: of }),
+    name: (key, fallback, params) => (app.ws.i18n.has(key) ? app.ws.i18n.t(key, params) : fallback),
+  };
+  const refusedNote = (result: { ok: boolean; refusal?: Parameters<typeof app.say>[0] }): boolean => {
+    if (!result.ok && result.refusal) notifier.note(app.say(result.refusal), { level: 'warning' });
+    return !result.ok;
+  };
+  const exportOne = (id: string): void => {
+    const file = exportProfile(fileDeps, id);
+    if (refusedNote(file) || !file.ok) return;
+    app.env.files.saveText(file.value.fileName, file.value.text, 'application/json');
+    notifier.note(t('records.exported', { file: file.value.fileName }));
+  };
+  const importOne = async (): Promise<void> => {
+    const file = await app.env.files.pickText('.json,application/json');
+    if (!file) return;
+    const taken = importProfile(fileDeps, file.text);
+    if (refusedNote(taken) || !taken.ok) return;
+    notifier.note(t('profile.imported', { name: taken.value.profile.name, count: taken.value.settings, views: taken.value.views }));
+  };
+  const resetMine = async (): Promise<void> => {
+    const yes = await notifier.confirm(t('profile.resetAsk', { name: me.name }), { title: t('profile.reset'), destructive: true, yes: t('profile.reset'), no: t('kit.cancel') });
+    if (!yes || refusedNote(resetProfile(fileDeps, me.id))) return;
+    // Theme, language and formats are read when the workspace opens: it is opened again with the defaults.
+    await app.ws.persistence?.flush();
+    await app.reload();
   };
   const create = (): void => {
     const created = profiles.create({ name: other });
@@ -76,6 +106,8 @@ export function ProfileSection(): JSX.Element {
           <li key={profile.id} class="prefs__person" data-testid="profile-row" data-name={profile.name} data-current={profile.id === me.id ? 'true' : 'false'}>
             <Avatar initials={profile.initials} color={profile.color} />
             <strong>{profile.name}</strong>
+            <Button size="sm" variant="ghost" icon="copy" disabled={locked ?? false} data-testid="profile-duplicate" onClick={() => void refusedNote(duplicateProfile(fileDeps, profile.id))}>{t('profile.duplicate')}</Button>
+            <Button size="sm" variant="ghost" icon="download" data-testid="profile-export" onClick={() => exportOne(profile.id)}>{t('profile.export')}</Button>
             {profile.id === me.id ? <span class="muted">{t('profile.inUse')}</span> : (
               <>
                 <Button size="sm" onClick={() => void app.switchProfile(profile.id)} data-testid="profile-switch">{t('profile.switch')}</Button>
@@ -108,6 +140,8 @@ export function ProfileSection(): JSX.Element {
           disabled={locked !== undefined} data-testid="profile-new" onInput={(event) => setOther(event.currentTarget.value)}
         />
         <Button type="submit" icon="plus" disabled={locked ?? other.trim().length === 0} data-testid="profile-create">{t('profile.create')}</Button>
+        <Button icon="upload" disabled={locked ?? false} data-testid="profile-import" onClick={() => void importOne()}>{t('profile.import')}</Button>
+        <Button variant="ghost" icon="restore" disabled={locked ?? false} data-testid="profile-reset" onClick={() => void resetMine()}>{t('profile.reset')}</Button>
       </form>
     </div>
   );

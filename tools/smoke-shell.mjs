@@ -62,6 +62,8 @@ try {
   await page.keyboard.press('Escape');
   await gone(testId('palette'));
   await page.evaluate(() => { location.hash = '#/preferences/shortcuts'; });
+  // The commands are the shared grid: it draws the rows in sight, so the command is searched before it is read.
+  await page.fill(`${testId('prefs-shortcuts')} input[type="search"]`, 'Navigate › Agenda');
   await expectText('main', 'Home › Navigate › Agenda');
   await page.evaluate(() => { location.hash = '#/projects'; });
   await page.waitForSelector(testId('projects-page'));
@@ -190,6 +192,9 @@ try {
   await expectText('.toasts', 'Developer mode ON');
   await page.selectOption(testId('developer-entity'), 'stage');
   await page.waitForFunction(() => Number(document.querySelector('[data-testid="developer-rows"]')?.getAttribute('data-total')) > 3);
+  // The stored rows are the shared grid: it draws the columns in sight, End goes to the last ones (the system fields).
+  await page.click(`${testId('developer-grid')} tbody tr[data-row-id] td[data-column="id"]`);
+  await page.keyboard.press('End');
   await expectText(testId('developer-tables'), 'createdOn');
   await page.click(`${testId('developer-dialog')} [role="tab"]:has-text("Timings")`);
   await expectText(testId('developer-timings'), 'verify');

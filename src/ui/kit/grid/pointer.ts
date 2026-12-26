@@ -144,11 +144,12 @@ export function onBodyMouseDown<R>(rt: GridRuntime<R>, state: PointerState, late
   }
   const additive = event.ctrlKey || event.metaKey;
   if (cell.col < 0) {
-    // The gutter selects whole rows; its check box toggles one row.
-    if (target.matches('input')) toggleRow(rt, cell.row, event.shiftKey);
-    else rt.setSelection(selectRows(selection, cell.row, model.bounds, event.shiftKey && rt.hasSelection ? 'extend' : additive ? 'add' : 'replace'));
+    // The gutter selects whole rows; its check box toggles one row. The focus first: a grid that takes it with no
+    // selection makes its first cell the active one, and the row clicked must be what stays selected.
     event.preventDefault();
     rt.focus();
+    if (target.matches('input')) toggleRow(rt, cell.row, event.shiftKey);
+    else rt.setSelection(selectRows(selection, cell.row, model.bounds, event.shiftKey && rt.hasSelection ? 'extend' : additive ? 'add' : 'replace'));
     return;
   }
   if (event.shiftKey && rt.hasSelection) rt.setSelection(extendTo(selection, cell));

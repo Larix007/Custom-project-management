@@ -2,7 +2,7 @@
 // left without an editor (budget thresholds, levels and formats of the
 // variance tree, planning options) is changed and restored generically.
 import { describe, expect, it } from 'vitest';
-import { optionEntries, optionFeatures, readOption, resetOption, setOption } from '../../../src/domain/config/options';
+import { optionEntries, optionFeatures, readOption, resetOption, setOption, setOptions } from '../../../src/domain/config/options';
 import type { WorkspaceOverrides } from '../../../src/domain/model/pack';
 import { GENERIC_PACK } from '../../../src/packs/generic';
 import { trackerPack } from '../../../src/packs/tracker';
@@ -59,5 +59,37 @@ describe('the options of the features, flattened (F-CFG-23, GAP: options without
     expect(ws.store.undoStack().length).toBe(before + 1);
     ws.store.undo();
     expect(optionEntries(ws.config.delivered().features, ws.config.pack().features, 'planning').find((candidate) => candidate.name === entry.name)!.changed).toBe(false);
+  });
+});
+
+describe('several options in one gesture of the grid (architecture § 8 bis B, F-CFG-23)', () => {
+  it('two leaves of the same top-level key are both kept: the second is written over what the first left', () => {
+    const draft: WorkspaceOverrides = {};
+    const answers = setOptions(draft, delivered, delivered, [
+      { path: ['budget', 'thresholds', 'warning'], value: 0.8 }, { path: ['budget', 'thresholds', 'alert'], value: 1.2 }, { path: ['budget', 'name'], value: 'Costs' },
+    ]);
+    expect(answers).toEqual([null, null, null]);
+    expect(draft.features).toEqual({ budget: { thresholds: { warning: 0.8, alert: 1.2 }, name: 'Costs' } });
+    // One by one from the same reading, the first leaf would be lost: the reason of the batch.
+    const alone: WorkspaceOverrides = {};
+    setOption(alone, delivered, delivered, ['budget', 'thresholds', 'warning'], 0.8);
+    setOption(alone, delivered, delivered, ['budget', 'thresholds', 'alert'], 1.2);
+    expect(alone.features).toEqual({ budget: { thresholds: { warning: 0.9, alert: 1.2 } } });
+  });
+
+  it('a value that does not suit its option is refused alone; the others are written', () => {
+    const draft: WorkspaceOverrides = {};
+    const answers = setOptions(draft, delivered, delivered, [
+      { path: ['budget', 'thresholds', 'warning'], value: 'high' }, { path: ['budget', 'thresholds', 'alert'], value: 2 }, { path: ['budget', 'nowhere'], value: 1 },
+    ]);
+    expect(answers.map((answer) => answer?.code ?? null)).toEqual(['CONFIG_BAD_OPTION', null, 'CONFIG_BAD_OPTION']);
+    expect(draft.features).toEqual({ budget: { thresholds: { warning: 0.9, alert: 2 } } });
+  });
+
+  it('a block that brings every value back to what the pack delivers leaves nothing in the overrides', () => {
+    const draft: WorkspaceOverrides = { features: { budget: { thresholds: { warning: 0.5, alert: 3 } } } };
+    const effective = { ...delivered, budget: { ...delivered.budget, thresholds: { warning: 0.5, alert: 3 } } };
+    expect(setOptions(draft, delivered, effective, [{ path: ['budget', 'thresholds', 'warning'], value: 0.9 }, { path: ['budget', 'thresholds', 'alert'], value: 1 }])).toEqual([null, null]);
+    expect(draft.features).toBeUndefined();
   });
 });

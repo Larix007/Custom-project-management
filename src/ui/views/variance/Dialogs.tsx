@@ -10,10 +10,12 @@ import { checkFilters, readFilters, saveFilters, typedFilters, type TypedFilters
 import { hasVersions, versionsOf } from '../../../application/variance/reader';
 import { wordsOf } from '../../../application/variance/report';
 import { eventFormChoices } from '../../../application/work/events';
+import type { Rec } from '../../../domain/model/records';
 import type { MonthKey } from '../../../domain/util/dates';
 import { Button } from '../../kit/Button';
 import { Dialog } from '../../kit/Dialog';
 import { Field } from '../../kit/Field';
+import { DataGrid, type GridColumn } from '../../kit/grid';
 import { TextInput } from '../../kit/inputs';
 import { Select } from '../../kit/Select';
 import { useApp, useDataVersion } from '../../shell/app-context';
@@ -93,6 +95,15 @@ function EventsDialog({ ctx, projectId, month, onClose }: { ctx: VarianceContext
     if (preset) app.openCreate(preset.entity, { ...preset.values, [options.fields.description]: '' }, preset.hidden);
     else app.openCreate(options.entity, { [options.fields.project]: projectId }, [options.fields.project]);
   };
+  const textOf = (event: Rec, key: string): string => (typeof event[key] === 'string' ? event[key] as string : '');
+  const columns: GridColumn<Rec>[] = [
+    { id: 'date', title: title(options.fields.date), kind: 'date', width: 120, value: (event) => textOf(event, options.fields.date), text: (event) => (textOf(event, options.fields.date) === '' ? '' : dateText(textOf(event, options.fields.date))) },
+    ...(options.fields.month ? [{ id: 'month', title: title(options.fields.month), kind: 'text', width: 120, value: (event: Rec) => String(event[options.fields.month!] ?? '').slice(0, 7), text: (event: Rec) => monthText(event[options.fields.month!]) } satisfies GridColumn<Rec>] : []),
+    {
+      id: 'description', title: title(options.fields.description), kind: 'text', width: 420, value: (event) => String(event[options.fields.description] ?? ''),
+      render: (event, text) => <button type="button" class="grid__link" data-grid-ignore="" onClick={() => open(event.id)}>{text || '—'}</button>,
+    },
+  ];
   return (
     <Dialog
       wide title={month ? t('variance.events.titleMonth', { month: words.month(month) }) : t('variance.events.title')} onClose={onClose} testId="variance-events"
@@ -112,18 +123,11 @@ function EventsDialog({ ctx, projectId, month, onClose }: { ctx: VarianceContext
         </Field>
       ) : null}
       {events.length === 0 ? <p class="muted" data-testid="variance-events-none">{t('variance.events.none')}</p> : (
-        <table class="variance-table" data-testid="variance-events-list">
-          <thead><tr><th>{title(options.fields.date)}</th>{options.fields.month ? <th>{title(options.fields.month)}</th> : null}<th>{title(options.fields.description)}</th></tr></thead>
-          <tbody>
-            {events.map((event) => (
-              <tr key={event.id}>
-                <td>{typeof event[options.fields.date] === 'string' ? dateText(event[options.fields.date] as string) : ''}</td>
-                {options.fields.month ? <td>{monthText(event[options.fields.month])}</td> : null}
-                <td><button type="button" class="variance-link" onClick={() => open(event.id)}>{String(event[options.fields.description] ?? '') || '—'}</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        // R-SCH-76: the journal is a table like another (principle B); its description opens the event, a double click too.
+        <DataGrid<Rec>
+          testId="variance-events-list" label={t('variance.events.title')} columns={columns} rows={events} rowId={(event) => event.id} selectable={false}
+          embedded stateKey="variance.events" features={{ fill: false }} onOpenRow={(event) => open(event.id)}
+        />
       )}
     </Dialog>
   );

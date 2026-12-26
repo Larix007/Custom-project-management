@@ -52,7 +52,8 @@ describe('external reading contract (Power BI / ETL)', () => {
     const a = fx.activity({ transition: fx.x1.id, type: fx.partTypes[0]!.id, estimatedCost: 123456, forecastedCompletionDate: '2027-03-01' });
     fx.activity({ transition: fx.x2.id, type: fx.partTypes[0]!.id });
     expect(column(fx, 'tb_activities', 'Estimated Cost')).toEqual([1234.56, null]);
-    expect(column(fx, 'tb_activities', 'Forecasted Total Cost')).toEqual([1234.56, null]);
+    // Corrected with the closing lot: a new activity is written with a Forecasted Cost of 0 (Sch_Activities.AddRowWith, R-SCH-87).
+    expect(column(fx, 'tb_activities', 'Forecasted Total Cost')).toEqual([1234.56, 0]);
     expect(column(fx, 'tb_activities', 'Forecasted Completion Date')).toEqual(['2027-03-01', null]);
     // The copies of the contract are computed at the export: nothing of them is stored.
     expect(fx.get('activity', a.id).projectNumber ?? '').toBe('');
